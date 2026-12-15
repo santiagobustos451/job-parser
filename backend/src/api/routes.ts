@@ -697,7 +697,16 @@ export const routes: Route[] = [
 
   route('POST', '/api/capture', async ({ body }) => {
     const { source, cards } = parseCapture(body);
-    return { body: { results: await captureJobs(source, cards) } };
+    const results = await captureJobs(source, cards);
+    const count = (state: string) =>
+      results.filter((r) => r.state === state).length;
+    const described = cards.filter(
+      (c) => (c.description ?? '').length > 0,
+    ).length;
+    console.log(
+      `capture ${source}: ${cards.length} jobs (${described} with description): ${count('new')} new, ${count('known')} known, ${count('skipped')} skipped`,
+    );
+    return { body: { results } };
   }),
 
   route('GET', '/api/launchpad', () => {

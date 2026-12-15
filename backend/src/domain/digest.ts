@@ -13,6 +13,7 @@ export type DigestJob = {
   targetName: string;
   rank: number;
   reason: string | null;
+  workMode: 'remote' | 'hybrid' | 'onsite' | null;
   /** Remote, but the posting does not say who can apply. */
   unclear: boolean;
 };
@@ -25,9 +26,10 @@ const BOARD_PROBLEM: Partial<Record<SourceReport['status'], string>> = {
 };
 
 function jobBlock(job: DigestJob): string {
-  const place = [job.location, job.isRemote ? 'Remote' : null]
-    .filter(Boolean)
-    .join(' · ');
+  const mode = job.workMode
+    ? { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' }[job.workMode]
+    : null;
+  const place = [job.location, mode].filter(Boolean).join(' · ');
   const lines = [
     `<b>${Math.round(job.rank)}</b> · <a href="${escapeHtml(job.url)}">${escapeHtml(job.title)}</a>`,
     escapeHtml([job.company, place].filter(Boolean).join(' — ')),

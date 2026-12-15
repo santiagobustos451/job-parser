@@ -1,6 +1,6 @@
 # Plan: make the tool practical for daily use
 
-Status: P0 and P1 implemented (2026-12-14, commit `3919ce7`); P2.1 to P2.3 implemented (2026-12-15, branch `p2-broad-searches`), see the outcome sections. P3 and P4 implemented (2026-12-15). Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
+Status: P0 and P1 implemented (2026-12-14, commit `3919ce7`); P2.1 to P2.3 implemented (2026-12-15, branch `p2-broad-searches`), see the outcome sections. P3, P4 and P2.4 implemented (2026-12-15). Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
 
 ## Goal
 
@@ -80,6 +80,12 @@ Built: P2.1 (sweeps), P2.2 (targets as filters, recency weight) and P2.3 (remote
 - Remote eligibility also reads the location: a remote job whose location names only other places ("Remote (US Only)", "Remote (Europe)") is not eligible.
 - Duplicates (P4.6): normalized company + title within 30 days (migration 007, `dedupeKey`). Later copies point to the first (`duplicate_of`), are hidden from lists, scoring and the digest, and the job page lists "Also posted on". A run links a repeat's target to the original. On the local data this merged LinkedIn's per-city repeats and a LinkedIn/Computrabajo pair.
 - Not built: LinkedIn job-alert emails (P4.5, only needed if the LinkedIn source degrades). The company list starts empty.
+
+## P2.4 outcome (2026-12-15)
+
+- `domain/job-facts.ts`: `workMode` (remote / hybrid / on-site from the remote flag, location, title and the description's opening) and `payFacts` (currency from the salary fields or named in the text, "foreign" for USD/EUR/GBP/CAD/AUD/CHF, a display text with the amount per period).
+- Shown in the match list (mode · pay · date) and in the digest. Not filters.
+- Sort options on the matches page: best match, newest, pay in USD/EUR first (then pesos, then unknown; higher monthly equivalent first), remote first. The pay sort runs in code because the currency can come from the text.
 
 ## Phase P0: make it run here
 

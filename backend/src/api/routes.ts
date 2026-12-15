@@ -6,7 +6,8 @@ import {
   listJobs,
   setJobStatus,
 } from '../db/repos/jobs.ts';
-import type { JobStatusValue } from '../db/repos/jobs.ts';
+import type { JobSort, JobStatusValue } from '../db/repos/jobs.ts';
+import { payFacts, workMode } from '../domain/job-facts.ts';
 import { browserAvailability, browserSession } from '../browser/session.ts';
 import { listScreens } from '../browser/screens.ts';
 import { insertDocument, listDocuments } from '../db/repos/documents.ts';
@@ -626,8 +627,12 @@ export const routes: Route[] = [
       );
     }
     const sort = query.get('sort') ?? 'score';
-    if (sort !== 'score' && sort !== 'date') {
-      throw new ApiError(400, 'invalid_query', '"sort" must be score or date');
+    if (!['score', 'date', 'pay', 'remote'].includes(sort)) {
+      throw new ApiError(
+        400,
+        'invalid_query',
+        '"sort" must be score, date, pay or remote',
+      );
     }
     const minScoreRaw = query.get('minScore');
     const minScore = minScoreRaw === null ? undefined : Number(minScoreRaw);
@@ -643,13 +648,20 @@ export const routes: Route[] = [
           targetId: query.get('target') ?? undefined,
           status: (status as JobStatusValue | null) ?? undefined,
           minScore,
-          sort,
+          sort: sort as JobSort,
           limit: intParam(query, 'limit', 50, 1, 200),
           offset: intParam(query, 'offset', 0, 0, 1_000_000),
         },
-        (job, targetId) => ({
-          eligibility: remoteEligibility(job, regions.get(targetId) ?? []),
-        }),
+        (job, targetId) => {
+          const pay = payFacts(job);
+          return {
+            eligibility: remoteEligibility(job, regions.get(targetId) ?? []),
+            workMode: workMode(job) ?? '',
+            pay: pay.text ?? '',
+            payCurrency: pay.currency ?? '',
+            payForeign: pay.foreign ? 'yes' : '',
+          };
+        },
       ),
     };
   }),

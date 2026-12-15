@@ -6,7 +6,7 @@ import { listTargets } from '../db/repos/targets.ts';
 import { buildDigest } from '../domain/digest.ts';
 import type { DigestJob } from '../domain/digest.ts';
 import { remoteEligibility } from '../domain/filters/eligibility.ts';
-import type { StoredJob } from '../jobs/types.ts';
+import { payFacts, workMode } from '../domain/job-facts.ts';
 import { packMessages, sendTelegram } from '../notify/telegram.ts';
 
 export type DigestResult = {
@@ -16,20 +16,6 @@ export type DigestResult = {
   included: number;
   leftOut: number;
 };
-
-function salaryText(salary: StoredJob['salary']): string | null {
-  if (salary.min === null && salary.max === null) return null;
-  const amounts = [salary.min, salary.max]
-    .filter((n): n is number => n !== null)
-    .map((n) => Math.round(n).toLocaleString('en-US'));
-  return [
-    [...new Set(amounts)].join('-'),
-    salary.currency,
-    salary.interval ? `per ${salary.interval}` : null,
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
 
 /**
  * `run` is the search that just finished, or null when the digest is sent on
@@ -57,7 +43,8 @@ export async function sendDigest(options: {
       url: row.job.url,
       isRemote: row.job.isRemote,
       datePosted: row.job.datePosted,
-      salary: salaryText(row.job.salary),
+      salary: payFacts(row.job).text,
+      workMode: workMode(row.job),
       targetName: target?.name ?? row.targetId,
       rank: row.rank ?? 0,
       reason: row.llmReason,

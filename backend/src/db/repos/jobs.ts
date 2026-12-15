@@ -1,5 +1,6 @@
 import { getDb } from '../client.ts';
 import { normalizeText } from '../../domain/text.ts';
+import { monthlyPay, payFacts } from '../../domain/job-facts.ts';
 import type { Job, StoredJob } from '../../jobs/types.ts';
 
 export type JobInsertResult = {
@@ -313,11 +314,29 @@ export function setLlmScore(
 
 // --- Listing for the API ---
 
+export type JobSort = 'score' | 'date' | 'pay' | 'remote';
+
+/** ORDER BY for each sort. Built only from constants. Pay is sorted in code. */
+const ORDER_BY: Record<JobSort, string> = {
+  score: 'rank DESC, j.id DESC',
+  date: 'j.date_posted DESC, j.id DESC',
+  pay: 'rank DESC, j.id DESC',
+  remote:
+    'CASE j.is_remote WHEN 1 THEN 0 WHEN 0 THEN 2 ELSE 1 END, rank DESC, j.id DESC',
+};
+
+/** Foreign-currency pay first, then pesos, then unknown; within each, higher monthly pay first. */
+function payOrder(job: StoredJob): [number, number] {
+  const pay = payFacts(job);
+  const group = pay.foreign ? 0 : pay.currency ? 1 : 2;
+  return [group, -(monthlyPay(job) ?? 0)];
+}
+
 export type JobListFilters = {
   targetId?: string;
   status?: JobStatusValue;
   minScore?: number;
-  sort: 'score' | 'date';
+  sort: JobSort;
   limit: number;
   offset: number;
 };
@@ -343,10 +362,9 @@ export function listJobs(
     targetId: string,
   ) => Record<string, string> = () => ({}),
 ): JobListItem[] {
-  const orderBy =
-    filters.sort === 'date'
-      ? 'j.date_posted DESC, j.id DESC'
-      : 'rank DESC, j.id DESC';
+  const orderBy = ORDER_BY[filters.sort];
+  // Pay is read from the text too, so that sort needs every row; lists are small.
+  const inCode = filters.sort === 'pay';
 
   const rows = getDb()
     .prepare(
@@ -373,8 +391,8 @@ export function listJobs(
       filters.status ?? null,
       filters.minScore ?? null,
       filters.minScore ?? null,
-      filters.limit,
-      filters.offset,
+      inCode ? -1 : filters.limit,
+      inCode ? 0 : filters.offset,
     ) as (JobRow & {
     target_id: string;
     det_score: number | null;
@@ -386,7 +404,15 @@ export function listJobs(
     st_notes: string;
   })[];
 
-  return rows.map((row) => {
+  const ordered = inCode
+    ? rows
+        .map((row) => ({ row, key: payOrder(toStoredJob(row)) }))
+        .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1])
+        .map((entry) => entry.row)
+        .slice(filters.offset, filters.offset + filters.limit)
+    : rows;
+
+  return ordered.map((row) => {
     const full = toStoredJob(row);
     const { description: _description, ...job } = full;
     return {

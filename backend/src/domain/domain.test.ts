@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { remoteEligibility } from './filters/eligibility.ts';
 import { titleMatches, wantsTitle } from './filters/title.ts';
+import { payFacts, workMode } from './job-facts.ts';
 import { sweepRequest } from '../runs/search-run.ts';
 import { test } from 'node:test';
 import { fakeCv, fakeJob, fakeTarget } from '../fixtures.ts';
@@ -287,5 +288,83 @@ test('remote eligibility: a remote location naming only other places is closed',
       regions,
     ),
     'eligible',
+  );
+});
+
+test('job facts: work mode and pay', () => {
+  assert.equal(
+    workMode(fakeJob({ isRemote: true, location: 'Remote' })),
+    'remote',
+  );
+  assert.equal(
+    workMode(fakeJob({ isRemote: false, location: 'Hybrid, Córdoba' })),
+    'hybrid',
+  );
+  assert.equal(
+    workMode(
+      fakeJob({
+        isRemote: false,
+        location: 'Córdoba',
+        description: 'Modalidad híbrida, 3 días.',
+      }),
+    ),
+    'hybrid',
+  );
+  assert.equal(
+    workMode(
+      fakeJob({
+        isRemote: false,
+        location: 'Córdoba',
+        description: 'Office job.',
+      }),
+    ),
+    'onsite',
+  );
+  assert.equal(
+    workMode(
+      fakeJob({
+        isRemote: null,
+        location: 'Córdoba',
+        description: 'Trabajo 100% remoto.',
+      }),
+    ),
+    'remote',
+  );
+  assert.equal(
+    workMode(
+      fakeJob({
+        isRemote: null,
+        location: 'Córdoba',
+        description: 'Nothing here.',
+      }),
+    ),
+    null,
+  );
+
+  const usd = payFacts(
+    fakeJob({
+      salary: { min: 2300, max: 2500, currency: 'USD', interval: 'monthly' },
+    }),
+  );
+  assert.deepEqual(usd, {
+    currency: 'USD',
+    foreign: true,
+    text: 'USD 2,300-2,500 / month',
+  });
+  const ars = payFacts(
+    fakeJob({
+      description: 'Sueldo en pesos.',
+      salary: { min: null, max: null, currency: null, interval: null },
+    }),
+  );
+  assert.deepEqual(ars, { currency: 'ARS', foreign: false, text: null });
+  assert.equal(
+    payFacts(
+      fakeJob({
+        description: 'Pago en dólares.',
+        salary: { min: null, max: null, currency: null, interval: null },
+      }),
+    ).foreign,
+    true,
   );
 });

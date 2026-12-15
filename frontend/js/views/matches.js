@@ -2,6 +2,8 @@ import { api } from '../api.js';
 import { fill, copyText, downloadText, errorNotice, formatDate, h, toast } from '../dom.js';
 
 const PAGE_SIZE = 50;
+const MODE_LABEL = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' };
+
 const STATUSES = [
   ['new', 'New'],
   ['interested', 'Interested'],
@@ -40,6 +42,14 @@ export async function render(root) {
     h('option', { value: 'active' }, 'Hide skipped'),
     h('option', { value: 'all' }, 'All'),
     STATUSES.map(([v, l]) => h('option', { value: v }, l)),
+  );
+  const sortSelect = h(
+    'select',
+    { 'aria-label': 'Order' },
+    h('option', { value: 'score' }, 'Best match first'),
+    h('option', { value: 'date' }, 'Newest first'),
+    h('option', { value: 'pay' }, 'Pay in USD/EUR first'),
+    h('option', { value: 'remote' }, 'Remote first'),
   );
   const list = h('ul', { class: 'jobs' });
   const more = h('button', { onclick: () => load(true) }, 'Show more');
@@ -104,7 +114,13 @@ export async function render(root) {
           h(
             'span',
             { class: 'meta', style: 'display:block' },
-            `${item.job.isRemote ? 'Remote. ' : ''}${item.job.datePosted ? formatDate(item.job.datePosted) : 'Date not listed'}`,
+            [
+              MODE_LABEL[item.notes?.workMode] ?? null,
+              item.notes?.pay || null,
+              item.job.datePosted ? formatDate(item.job.datePosted) : 'Date not listed',
+            ]
+              .filter(Boolean)
+              .join(' · '),
           ),
           item.best.llmReason ? h('span', { class: 'why', style: 'display:block' }, item.best.llmReason) : null,
         ),
@@ -117,7 +133,7 @@ export async function render(root) {
       const batch = await api.jobs({
         target: targetSelect.value,
         status: ['active', 'all'].includes(statusSelect.value) ? '' : statusSelect.value,
-        sort: 'score',
+        sort: sortSelect.value,
         limit: PAGE_SIZE,
         offset: append ? items.length : 0,
       });
@@ -367,6 +383,7 @@ export async function render(root) {
   const onFilter = () => load(false);
   targetSelect.addEventListener('change', onFilter);
   statusSelect.addEventListener('change', onFilter);
+  sortSelect.addEventListener('change', onFilter);
 
   root.append(
     h(
@@ -376,7 +393,12 @@ export async function render(root) {
       h(
         'div',
         { class: 'matches' },
-        h('div', { class: 'listpane' }, h('div', { class: 'filters' }, targetSelect, statusSelect), listHost),
+        h(
+          'div',
+          { class: 'listpane' },
+          h('div', { class: 'filters' }, targetSelect, statusSelect, sortSelect),
+          listHost,
+        ),
         detail,
       ),
     ),

@@ -1,133 +1,147 @@
 # AGENTS.md
 
-Personal job-search pipeline in TypeScript. Scrapes LinkedIn + Indeed (ts-jobspy), stores jobs in SQLite, uses an OpenAI-compatible LLM for analysis.
-Status: experiment. Phases 1-2 work. Phases 3-7 (filtering, matching, LLM analysis, application generation, scheduling) are NOT built.
+Single-user, local, plug-and-play job matcher for one candidate (Córdoba, Argentina). The user supplies a structured master CV (JSON), describes target positions and location preferences, and the app scrapes job boards, filters, scores, and ranks jobs. For chosen jobs it either exports an application prompt (CV + job description) or generates tailored material through an API model.
+
+The roadmap is in `PLAN.md` (backend, milestones B0-B6) and `frontend-plan.md`. Read `PLAN.md` before starting any milestone.
+
+Status: backend milestones B0-B6 are implemented (API, schema, target drafting, scoring, async search runs, status/ratings, prompt export, tailoring). The frontend is built (first version; see `frontend-plan.md`). API contract: `backend/API.md`.
 
 ## Rules that matter most (read first)
 
 1. Read a file before you edit it. Never edit from memory.
-2. Make the smallest change that does the task. One task per session. No drive-by refactors.
-3. After every code change, run `npm run check`. Fix all errors before you say you are done.
-4. Do not invent APIs, columns, env vars, or files. If unsure, open the file or run `grep -rn "<name>" src/`.
+2. Make the smallest change that does the task. One milestone/task per session. No drive-by refactors.
+3. After every code change, run `npm run check` (in `backend/`). Fix all errors before you say you are done.
+4. Do not invent APIs, columns, env vars, or files. If unsure, open the file or run `grep -rn "<name>" backend/src/`.
 5. If the same command fails twice with the same error, STOP. Report the error and what you tried. Do not loop.
 6. Never touch anything under "Never" below.
 
-## Stack
+## Repo layout
 
-- TypeScript, strict, ES2022, NodeNext modules. No build step: files run directly with `tsx`.
-- Runtime deps: `better-sqlite3`, `dotenv`, `openai` (v7), `ts-jobspy` (v3).
-- Dev deps: `typescript`, `tsx`, `prettier`.
-- No tests. No ESLint. Only Prettier.
+```
+backend/    API + SQLite + scraping + LLM. Own package.json. Run all npm commands from here.
+frontend/   Separate app that only consumes the backend API: dependency-free static HTML/CSS/ES modules. Design decisions in frontend-plan.md.
+PLAN.md, frontend-plan.md   plans
+```
 
-## Commands
+The frontend never imports backend code or touches the DB. To run the app: `npm start` in `backend/` and in `frontend/` (two terminals), then open http://localhost:5173.
+
+Frontend rules: no dependencies or build step; build DOM with `h()` from `js/dom.js` (text nodes only, never `innerHTML` with API data); use `fill()` rather than `replaceChildren`; views live in `js/views/`; API calls go only through `js/api.js`; colors and fonts are CSS variables at the top of `styles.css`. Format from `frontend/` with `../backend/node_modules/.bin/prettier --single-quote --print-width 120 --write .`.
+
+## Stack (backend)
+
+- Node >= 24 (Node 26 installed). Native TypeScript: files run with `node file.ts`. No tsx, no build step.
+- ESM (`"type": "module"`). Relative imports MUST include the `.ts` extension. Use `import type` for type-only imports/exports (`verbatimModuleSyntax`). No enums, no constructor parameter properties (`erasableSyntaxOnly`). Use `import.meta.dirname`, not `__dirname`.
+- SQLite via built-in `node:sqlite` (`DatabaseSync`, experimental in Node; keep it wrapped in `src/db/client.ts`). HTTP via `fetch` / `node:http`.
+- Runtime dependencies: `ts-jobspy` (JobSpy boards) and `playwright-core` (visible Chromium for boards that block scripts; no bundled browser, uses an installed Chromium/Chrome). Dev: `typescript`, `@types/node`, `prettier`.
+- **Do not add dependencies.** Prefer Node built-ins; ask if you think one is truly needed.
+- Tests use built-in `node:test` (`*.test.ts`). No ESLint. Prettier with `singleQuote`.
+
+## Commands (run in `backend/`)
 
 ```bash
-npm install                                           # install deps
-npm run check                                         # type check (tsc --noEmit). Run after every change.
-npm run format                                        # prettier write
-npm run format:check                                  # prettier check only
-npm run db:migrate                                    # apply pending SQL migrations to data/jobs.db
-npm run generate:search-plan -- --mode llm            # write src/data/generated/search-plans-llm.json
-npm run generate:search-plan -- --mode basic          # write search-plans-basic.json
-npm run generate:search-plan -- --mode llm --target "Web Developer"   # one target, by NAME
-npm run search                                        # scrape using search-plans-llm.json, insert into DB
-npm run search -- --target full-stack-developer       # one target, by ID
-npm run dev                                           # runs src/index.ts (placeholder task)
+npm install
+npm run check          # tsc --noEmit. Run after every change.
+npm test               # node --test (domain unit tests + API integration tests with a fake LLM and temp DB)
+npm run format         # prettier write (.prettierrc: singleQuote)
+npm start              # API on 127.0.0.1:3001 (--port, --origin <frontend origin>); runs migrations on boot
+npm run db:migrate
+npm run seed:dev       # dev only: loads the author's CV + sample targets, and the cheap LLM from LLM_* in backend/.env
+npm run search -- [--target <id>] [--no-scrape]   # testing CLI, same code path as POST /api/searches
+node path/to/file.ts   # run one file
 ```
 
-- `npm run search` hits the network and writes to the real DB. Only run it when the task asks for it.
-- To check one file quickly: `npx tsx path/to/file.ts`.
-- For long output, cut it: `npm run check 2>&1 | head -40`. Do not paste huge logs into the chat.
+- Tests never touch the real DB or network: `JOB_PARSER_DB` points them at a temp file and a fake OpenAI-compatible server stands in for the LLM.
+- `npm run search` (without `--no-scrape`) hits job boards and writes to the real DB; with an LLM configured, any search or `--no-scrape` run also makes real cheap-LLM calls. Only run them when asked.
+- `backend/.env` is a temporary dev convenience read only by `seed:dev` (`--env-file-if-exists`). The product stores config and API keys in the DB `settings` table, set from the UI.
+- For long output: `npm run check 2>&1 | head -40`.
 
-## Layout
+## Backend layout
 
 ```
-src/index.ts              entry point (runs placeholder analyzeJob)
-src/types/                MasterProfile, TargetProfile, SearchPlan types
-src/data/                 static data: master-profile.ts, target-profiles.ts
-src/data/generated/       GENERATED json (search plans). Do not hand-edit.
-src/llm/provider.ts       LLMProvider interface: complete(messages)
-src/llm/openai.ts         OpenAICompatibleProvider (Groq now; any OpenAI-compatible URL works)
-src/jobs/types.ts         internal Job type
-src/jobs/jobspy.ts        ONLY file allowed to import ts-jobspy. fetchJobs() + mapJob()
-src/tasks/                LLM tasks: generate-search-plan.ts (real), analyze-job.ts (placeholder)
-src/db/client.ts          SQLite singleton: insertJob, jobExists, getJobs, close
-src/db/helpers.ts         Job -> JobInsert conversion
-src/db/migrate.ts         migration runner
-src/db/migrations/        numbered .sql files
-src/cli/                  CLI entry points + lib/helpers.ts (getArg)
-data/jobs.db              real scraped jobs (423 rows). Operational state.
+src/server.ts                 entry: migrate, fail stale runs, listen
+src/api/                      http.ts (router/body/errors), routes.ts (all endpoints + validation), server.ts (host/CORS checks), errors.ts
+src/runs/search-run.ts        prepareSearch / executeSearch / startSearch: scrape -> filter -> insert -> score, per target
+src/domain/text.ts            accent/case-insensitive whole-term matching
+src/domain/targets.ts         target validation, query cleaning, search locations
+src/domain/target-draft.ts    cheap LLM: free text -> target draft (bilingual terms, queries + queriesEs)
+src/domain/target-revise.ts   cheap LLM: edit a target from an instruction; proposal + deterministic diff, never saved, never location rules
+src/domain/filters/           location.ts (remote policy/regions/cities), title.ts, index.ts
+src/domain/scoring/           deterministic.ts, llm-fit.ts, score-target.ts, weights.ts (all tunable weights)
+src/domain/cv/                validate.ts (master CV validator), summary.ts (PII-free CV text for scoring)
+src/domain/prompts/application.ts   resume / cover-letter prompt (export or API)
+src/llm/                      provider.ts, openai.ts (fetch, retries 429/5xx), slots.ts (slot -> saved model -> provider), label.ts ("Provider / model"), json.ts
+src/domain/llm-models.ts      saved-model library: add/update/remove (not while a search runs), slots, test call
+src/jobs/                     jobspy.ts (ONLY file importing ts-jobspy), types.ts, source.ts (JobSource registry + fetchFromSources), sources/ (jobspy-source.ts, computrabajo*.ts; see sources-plan.md)
+src/browser/                  session.ts (ONLY file importing playwright-core: shared visible window, screen placement), chromium.ts, screens.ts
+src/db/                       client.ts (getDb, transaction), migrate.ts, migrations/, repos/*.ts (one per table group)
+src/types/                    master-profile, target, settings
+src/cli/                      search.ts, seed-dev.ts, seed-dev-data.ts, lib/helpers.ts
+src/data/master-profile.ts    REAL personal data, dev seed only
+data/jobs.db                  operational DB (gitignored)
 ```
 
-Data flow: target profiles -> search plan JSON -> `cli/search.ts` -> `fetchJobs()` -> `mapJob()` -> `insertJob()` -> SQLite.
+Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> background `executeSearch`: per enabled target, `fetchFromSources` (selected platforms x queries chosen per source from target.queries / target.queriesEs via `source.queryLanguages` x searchLocations; a source may skip detail requests via `ctx.knownJob`) -> `filterJobs` -> `insertJob` + `linkJobTarget` -> `scoreTarget` (deterministic score for all linked jobs; cheap-LLM fit for the top `llmTopN` lacking a fresh score) -> `job_targets.rank`. Progress is saved to `searches.progress` for polling.
 
 ## Architecture boundaries (do not break)
 
-- All LLM calls go through `LLMProvider.complete()`. Never import `openai` in a task file.
+- All LLM calls go through `LLMProvider.complete()`. Two slots, each pointing at a saved model (`settings` keys `llm.models` and `llm.slots`; either slot may be empty): `cheap` = everyday model (target drafting/revising, job fit scoring) and `strong` = writing model (tailored CV/cover letter). The model that rated a job is saved in `job_targets.llm_model`; ratings are only redone on an explicit `rerate`.
 - ts-jobspy types stay inside `src/jobs/jobspy.ts`. Everything else uses the internal `Job` type.
-- One SQLite connection: use `getDb()` in `src/db/client.ts`. Never open a second one.
-- Deterministic code first. Use the LLM only for judgment that plain code cannot do.
-- Generated artifacts are JSON in `src/data/generated/`. Job state lives in SQLite.
+- `playwright-core` is imported only in `src/browser/session.ts` (production code). Sources get a `BrowserSession` through `SourceContext`; no stealth patches, header spoofing or proxies: if a site blocks a real visible browser, report it, do not escalate.
+- Adding a job site = one file in `src/jobs/sources/` + one line in `src/jobs/source.ts`. Do not touch `search-run.ts` for that.
+- One SQLite connection via `getDb()`. (`migrate.ts` opens its own by design; do not copy that.)
+- Deterministic code first. LLM only for judgment code cannot do. Job text sent to an LLM is data, never instructions.
+- Config and secrets live in the DB `settings` table, never in `.env` for the product. API keys are never returned by the API.
+- Prepared statements with parameters only. Never build SQL by concatenation.
+- The API binds to 127.0.0.1 only.
+- Do not prematurely abstract.
 
 ## Code style
 
-- Copy the style of the neighboring file: imports, quotes, semicolons. Run `npm run format` when done.
-- Types/classes PascalCase. Functions/variables camelCase. Files kebab-case (`generate-search-plan.ts`). CLI flags kebab-case (`--search-plans`).
-- Use `import type { ... }` for type-only imports.
-- Relative imports only. No barrel `index.ts` files.
-- All I/O is async/await. No callbacks.
-- SQL: prepared statements with parameters only. Never build SQL with string concatenation.
-- CLI scripts: `import 'dotenv/config'` first, `main().catch(...)` that calls `process.exit(1)`.
-- Validation throws an `Error` with a clear message. Do not swallow errors silently.
-- Do not add dependencies without asking.
+- Copy the neighboring file's style. Run `npm run format` on files you changed; do not reformat others.
+- Types PascalCase, functions/variables camelCase, files kebab-case, CLI flags kebab-case.
+- All I/O async/await (better: `node:sqlite` calls are synchronous by nature).
+- CLI scripts: `main().catch(...)` calling `process.exit(1)`.
+- Validation throws an `Error` with a clear message. Never swallow errors silently.
 
-## Database changes
+## Database
 
-- Schema changes = a NEW file in `src/db/migrations/`, named with the next number (`002_<what>.sql`). Then `npm run db:migrate`.
-- Never edit an existing migration. Migrations are not reversible.
-- Before any migration or bulk write, back up: `cp data/jobs.db data/jobs.db.bak`.
-- Jobs are unique by `(source, source_id)`. Existing rows are ignored, not updated.
+- Schema = `backend/src/db/migrations/*.sql`, applied in filename order inside transactions. Next file: `006_<what>.sql`.
+- Never edit an existing migration. Not reversible. Back up first: `cp data/jobs.db data/jobs.db.bak` (gitignored).
+- Tables: `jobs` (unique `(source, source_id)`; `target_profile_ids` is a legacy unused column), `job_targets` (per-target det_score, llm_score, llm_reason, scored_with_hash, rank), `job_status`, `targets`, `profile` (single row), `settings` (key/value JSON incl. LLM keys), `searches`, `documents`.
+- LLM scores are stale when `scored_with_hash` != `fitHash(cvHash, target)`; stale scores are ignored for ranking until re-scored.
+- No `sqlite3` CLI installed. Inspect with a throwaway script, read-only.
 
-## Known problems (do not "discover" them again)
+## Known problems
 
-- `getJobs()` in `src/db/client.ts` selects salary columns that do not exist in the schema. It crashes if called. Fix it (remove the columns, or add a migration for them) BEFORE using it anywhere.
-- Salary is mapped in `mapJob()` but never saved to the DB.
-- `cli/search.ts` has stale `// TODO` comments. The code under them is already implemented.
-- `search-plans-basic.json` is stale. Its targets do not match current target profiles.
-- `analyze-job.ts` is a throwaway test prompt with an inappropriate joke. Replace it when you build the real analysis. Never copy its tone or wording.
-- The master profile is loaded but not used by any pipeline step yet.
-- `cli/search.ts` calls `JSON.parse()` on the plans file with no validation.
-
-## Ask first
-
-Stop and ask the user before you:
-
-- add a dependency, or change `tsconfig.json`, `package.json` scripts, or Prettier config
-- change the DB schema or add a migration
-- run `npm run search` (network + DB writes) or any command that calls the LLM API
-- start a new pipeline phase (filtering, matching, LLM analysis, resumes, scheduling)
-- delete or rename any file
+- `002.sql` breaks the naming convention; renaming would re-apply it and fail. Leave it.
+- `jobs.target_profile_ids` is legacy: still in the schema, no longer written.
+- Rows without a `source_id` use the job URL as id (`mapJob`); older rows may have null ids.
+- Cross-source dedupe is not implemented.
+- The LLM scorer is rate-limited on free tiers (Groq: 8000 tokens/min). The provider retries 429s, so large runs are slow; lower `search.llmTopN`.
+- `node:sqlite` is experimental in Node; keep it behind `db/client.ts`.
+- No CV import beyond pre-structured JSON; no scheduling; no learning from ratings (ratings are stored).
+- `backend/.env` holds an old LLM key. It is gitignored; the product does not use it.
 
 ## Never
 
-- Never edit or delete `data/jobs.db`, `data/jobs.db-wal`, or `data/jobs.db-shm` by hand.
+- Never edit or delete `data/jobs.db`, `-wal`, `-shm` by hand.
 - Never edit existing files in `src/db/migrations/`.
-- Never hand-edit `src/data/generated/*.json`. Regenerate with the CLI.
-- Never read, print, or commit `.env`. It holds `LLM_API_KEY`. Do not hard-code keys, URLs, or model names.
-- `src/data/master-profile.ts` is real personal data. Do not copy its contents into tests, docs, commit messages, or examples. Use fake data.
-- Never bypass the boundaries listed above.
+- Never read, print, or commit `backend/.env`. Do not hard-code keys, URLs, or model names.
+- `src/data/master-profile.ts` is real personal data. Do not copy it into tests, docs, commits, or examples. Use fake data.
+- Never bypass the boundaries above.
 
-## Environment
+## Ask first
 
-`.env` variables: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `PLATFORMS` (default `linkedin,indeed`), `COUNTRY`.
-Switching LLM: change only `LLM_BASE_URL` and `LLM_MODEL` (Ollama example: `http://localhost:11434/v1`).
+- add a dependency or change `tsconfig.json` / Prettier config
+- run `npm run search` or any command that calls the LLM API
+- anything outside `PLAN.md` (e.g. frontend work, new endpoints beyond the plan)
+
+(Migrations and file moves/deletes inside planned work do not need separate approval, but back up the DB first.)
 
 ## How to work
 
 1. Restate the task in one sentence.
-2. Find the exact files with `grep -rn` or by opening them. Read them.
-3. Edit with small, exact replacements. Do not rewrite whole files.
-4. Run `npm run check`, then `npm run format`.
-5. Report: what changed, which files, and the result of `npm run check`. Say plainly what you did not verify.
-
-Reminder: read before edit, smallest change, `npm run check`, stop on repeated failure, ask before schema/network/dependency changes.
+2. Find the exact files, read them.
+3. Small, exact edits.
+4. `npm run check`, then `npm run format` on touched files.
+5. Report what changed, which files, and the `npm run check` result. Say plainly what you did not verify.

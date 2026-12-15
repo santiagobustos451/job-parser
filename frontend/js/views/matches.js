@@ -1,0 +1,362 @@
+import { api } from '../api.js';
+import { fill, copyText, downloadText, errorNotice, formatDate, h, toast } from '../dom.js';
+
+const PAGE_SIZE = 50;
+const STATUSES = [
+  ['new', 'New'],
+  ['interested', 'Interested'],
+  ['applied', 'Applied'],
+  ['skipped', 'Skipped'],
+];
+const KIND_LABEL = { resume: 'Resume', cover_letter: 'Cover letter' };
+
+const band = (rank) => (rank === null ? '' : rank >= 70 ? 'high' : rank >= 50 ? 'mid' : '');
+
+export async function render(root) {
+  let targets = [];
+  let items = [];
+  let selectedId = null;
+  let exhausted = false;
+  let health = null;
+  let llm = { models: [], slots: { cheap: null, strong: null } };
+
+  try {
+    [targets, health] = await Promise.all([api.targets(), api.health()]);
+    llm = (await api.getSettings()).llm;
+  } catch (error) {
+    root.append(h('div', { class: 'page' }, errorNotice(error)));
+    return;
+  }
+
+  const targetSelect = h(
+    'select',
+    { 'aria-label': 'Target' },
+    h('option', { value: '' }, 'All targets'),
+    targets.map((t) => h('option', { value: t.id }, t.name)),
+  );
+  const statusSelect = h(
+    'select',
+    { 'aria-label': 'Status', value: 'active' },
+    h('option', { value: 'active' }, 'Hide skipped'),
+    h('option', { value: 'all' }, 'All'),
+    STATUSES.map(([v, l]) => h('option', { value: v }, l)),
+  );
+  const list = h('ul', { class: 'jobs' });
+  const more = h('button', { onclick: () => load(true) }, 'Show more');
+  const listHost = h('div');
+  const detail = h('div', { class: 'detailpane' });
+
+  function visible() {
+    return statusSelect.value === 'active' ? items.filter((i) => i.status.status !== 'skipped') : items;
+  }
+
+  function drawList() {
+    const shown = visible();
+    fill(list, ...shown.map(row));
+    fill(
+      listHost,
+      shown.length === 0
+        ? h(
+            'div',
+            { class: 'empty' },
+            h('h2', null, 'No matches yet'),
+            h(
+              'p',
+              null,
+              items.length ? 'Everything here is skipped or filtered out.' : 'Run a search to find and rank jobs.',
+            ),
+            h('a', { class: 'btn primary', href: '#/search' }, 'Go to search'),
+          )
+        : [list, exhausted ? null : more],
+    );
+  }
+
+  function row(item) {
+    const rank = item.best.rank;
+    const meta = [item.job.company, item.job.location].filter(Boolean);
+    return h(
+      'li',
+      null,
+      h(
+        'button',
+        {
+          class: `job ${band(rank)}`,
+          'aria-current': item.job.id === selectedId ? 'true' : null,
+          onclick: () => select(item.job.id),
+        },
+        h('span', { class: 'gauge', 'aria-hidden': 'true' }, h('i', { style: `height:${rank ?? 0}%` })),
+        h('span', { class: 'score', title: 'Fit score out of 100' }, rank === null ? '-' : Math.round(rank)),
+        h(
+          'span',
+          null,
+          h('span', { class: 'title' }, item.job.title),
+          item.status.status === 'new'
+            ? null
+            : h('span', { class: 'tag' }, STATUSES.find(([v]) => v === item.status.status)[1]),
+          meta.map((m) => h('span', { class: 'meta', style: 'display:block' }, m)),
+          item.best.llmReason ? h('span', { class: 'why', style: 'display:block' }, item.best.llmReason) : null,
+        ),
+      ),
+    );
+  }
+
+  async function load(append = false) {
+    try {
+      const batch = await api.jobs({
+        target: targetSelect.value,
+        status: ['active', 'all'].includes(statusSelect.value) ? '' : statusSelect.value,
+        sort: 'score',
+        limit: PAGE_SIZE,
+        offset: append ? items.length : 0,
+      });
+      items = append ? items.concat(batch) : batch;
+      exhausted = batch.length < PAGE_SIZE;
+      drawList();
+      if (!append && !visible().some((i) => i.job.id === selectedId)) {
+        const first = visible()[0];
+        if (first) select(first.job.id);
+        else fill(detail);
+      }
+    } catch (error) {
+      fill(listHost, errorNotice(error));
+    }
+  }
+
+  async function select(id) {
+    selectedId = id;
+    drawList();
+    try {
+      drawDetail(await api.job(id));
+    } catch (error) {
+      fill(detail, errorNotice(error));
+    }
+  }
+
+  function updateItem(id, patch) {
+    const item = items.find((i) => i.job.id === id);
+    if (item) {
+      item.status = { ...item.status, ...patch };
+      drawList();
+    }
+  }
+
+  function drawDetail(d) {
+    const { job } = d;
+    let status = d.status;
+    const best = d.scores[0];
+    const kind = h(
+      'select',
+      { 'aria-label': 'What to write', value: 'both' },
+      h('option', { value: 'both' }, 'Resume and cover letter'),
+      h('option', { value: 'resume' }, 'Resume only'),
+      h('option', { value: 'cover_letter' }, 'Cover letter only'),
+    );
+    const asFile = h('input', { type: 'checkbox', checked: true });
+    const promptHost = h('div');
+    const docsHost = h('div', { class: 'stack' });
+    // Any saved model can write a draft; the writing model is the default.
+    const strongReady = llm.models.length > 0;
+    const modelPicker = h(
+      'select',
+      { 'aria-label': 'Model to write with' },
+      llm.models.map((m) =>
+        h('option', { value: m.id }, m.id === llm.slots.strong ? `${m.label} (writing model)` : m.label),
+      ),
+    );
+    modelPicker.value = llm.slots.strong ?? llm.models[0]?.id ?? '';
+
+    const segButtons = STATUSES.map(([value, label]) =>
+      h('button', { 'aria-pressed': String(status.status === value), onclick: () => patch({ status: value }) }, label),
+    );
+    const thumbs = [
+      [1, 'Good match'],
+      [-1, 'Poor match'],
+    ].map(([value, label]) =>
+      h(
+        'button',
+        {
+          'aria-pressed': String(status.rating === value),
+          onclick: () => patch({ rating: status.rating === value ? 0 : value }),
+        },
+        label,
+      ),
+    );
+    const notes = h('textarea', {
+      rows: 3,
+      placeholder: 'Notes for yourself',
+      value: status.notes,
+      'aria-label': 'Notes',
+    });
+    notes.addEventListener('change', () => patch({ notes: notes.value }));
+
+    async function patch(change) {
+      try {
+        status = await api.patchJob(job.id, change);
+        segButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(status.status === STATUSES[i][0])));
+        thumbs.forEach((b, i) => b.setAttribute('aria-pressed', String(status.rating === [1, -1][i])));
+        updateItem(job.id, status);
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+    }
+
+    async function copyPrompt() {
+      try {
+        const { prompt } = await api.promptFor(job.id, kind.value, asFile.checked);
+        if (await copyText(prompt)) {
+          toast('Prompt copied. Paste it into your AI of choice');
+          fill(promptHost);
+        } else {
+          fill(
+            promptHost,
+            h('p', { class: 'help' }, 'Copying was blocked. Select all and copy it by hand, or download it.'),
+            h('textarea', { rows: 8, readonly: true, value: prompt }),
+            h('button', { onclick: () => downloadText('application-prompt.txt', prompt) }, 'Download as text'),
+          );
+        }
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+    }
+
+    async function generate(event) {
+      const button = event.currentTarget;
+      const kinds = kind.value === 'both' ? ['resume', 'cover_letter'] : [kind.value];
+      button.disabled = true;
+      button.textContent = 'Writing...';
+      try {
+        for (const k of kinds) await api.tailor(job.id, k, modelPicker.value || undefined);
+        toast('Done. Your draft is below');
+        drawDetail(await api.job(job.id));
+      } catch (error) {
+        toast(error.message, 'error');
+        button.disabled = false;
+        button.textContent = 'Write with API';
+      }
+    }
+
+    const docs = d.documents.filter((doc) => doc.kind !== 'prompt');
+    docsHost.append(
+      ...docs.map((doc) =>
+        h(
+          'details',
+          { class: 'doc' },
+          h(
+            'summary',
+            null,
+            `${KIND_LABEL[doc.kind]}, ${formatDate(doc.createdAt.replace(' ', 'T') + 'Z')}${doc.model ? ` (${doc.model})` : ''}`,
+          ),
+          h('pre', null, doc.content),
+          h(
+            'div',
+            { class: 'row' },
+            h('button', { onclick: async () => (await copyText(doc.content)) && toast('Copied') }, 'Copy'),
+          ),
+        ),
+      ),
+    );
+
+    const meta = [job.company, job.location].filter(Boolean).join(', ');
+    fill(
+      detail,
+      h(
+        'div',
+        { class: 'head' },
+        h('h2', null, job.title),
+        h('p', null, meta || 'Company and location not listed'),
+        h(
+          'p',
+          { class: 'help' },
+          `${job.isRemote ? 'Remote. ' : ''}${formatDate(job.datePosted)}. Found on ${job.source}.`,
+        ),
+        h(
+          'div',
+          null,
+          h(
+            'a',
+            { href: job.directUrl ?? job.url, target: '_blank', rel: 'noopener noreferrer' },
+            'Open the original posting',
+          ),
+        ),
+      ),
+      best
+        ? h(
+            'section',
+            { class: 'stack' },
+            h('h3', null, 'Why it ranks here'),
+            best.llmReason
+              ? h('p', null, best.llmReason)
+              : h('p', { class: 'help' }, 'Not rated by the AI model yet. Ranked by keywords and title only.'),
+            h(
+              'p',
+              { class: 'help' },
+              `Keyword score ${best.detScore ?? '-'}${best.llmScore === null ? '' : `, AI fit ${best.llmScore}${best.llmModel ? ` (rated by ${best.llmModel})` : ''}`}. Matched target: ${targets.find((t) => t.id === best.targetId)?.name ?? best.targetId}.`,
+            ),
+          )
+        : null,
+      h(
+        'section',
+        { class: 'stack' },
+        h('h3', null, 'Your decision'),
+        h(
+          'div',
+          { class: 'row' },
+          h('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, segButtons),
+          h('div', { class: 'seg', role: 'group', 'aria-label': 'Rating' }, thumbs),
+        ),
+        notes,
+      ),
+      h(
+        'section',
+        { class: 'stack' },
+        h('h3', null, 'Apply'),
+        h('p', { class: 'help' }, 'Copy a prompt with your full CV and this job, or have your writing model draft it.'),
+        h(
+          'div',
+          { class: 'row' },
+          kind,
+          strongReady ? modelPicker : null,
+          h('button', { class: 'primary', onclick: copyPrompt }, 'Copy prompt'),
+          h('label', { class: 'row' }, asFile, 'Ask for a PDF/DOCX file'),
+          h(
+            'button',
+            {
+              onclick: generate,
+              disabled: !strongReady,
+              title: strongReady ? '' : 'Add a model in settings to use this',
+            },
+            'Write with API',
+          ),
+        ),
+        strongReady ? null : h('p', { class: 'help' }, 'To write drafts here, add a model in settings.'),
+        promptHost,
+        docsHost,
+      ),
+      h(
+        'section',
+        { class: 'stack' },
+        h('h3', null, 'Job description'),
+        h('div', { class: 'desc' }, job.description || 'No description was listed.'),
+      ),
+    );
+  }
+
+  const onFilter = () => load(false);
+  targetSelect.addEventListener('change', onFilter);
+  statusSelect.addEventListener('change', onFilter);
+
+  root.append(
+    h(
+      'div',
+      { class: 'page wide' },
+      h('h1', null, 'Matches'),
+      h(
+        'div',
+        { class: 'matches' },
+        h('div', { class: 'listpane' }, h('div', { class: 'filters' }, targetSelect, statusSelect), listHost),
+        detail,
+      ),
+    ),
+  );
+  await load(false);
+}

@@ -1,0 +1,40 @@
+export type LlmConfig = {
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+};
+
+/** A saved model. The label is derived from the address and model name. */
+export type LlmModel = LlmConfig & { id: string; label: string };
+
+export type LlmSlots = { cheap: string | null; strong: string | null };
+
+export type SearchSettings = {
+  platforms: string[];
+  country: string;
+  resultsWanted: number;
+  hoursOld: number;
+  /** How many top jobs per target get a cheap-LLM fit score. */
+  llmTopN: number;
+  /** Result pages read per query by browser-driven sources. */
+  maxPagesPerQuery: number;
+};
+
+export type BrowserSettings = {
+  /** Chromium/Chrome binary. Null = look for an installed one. */
+  executablePath: string | null;
+  /** Which display the window opens on. */
+  screen: 'secondary' | 'primary' | number;
+  /** Leave the window open after a search finishes. */
+  keepOpen: boolean;
+};
+
+export type Settings = {
+  llmModels: LlmModel[];
+  llmSlots: LlmSlots;
+  /** The models the slots point to, or null when the slot is empty. */
+  llmCheap: LlmModel | null;
+  llmStrong: LlmModel | null;
+  search: SearchSettings;
+  browser: BrowserSettings;
+};

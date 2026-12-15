@@ -1,0 +1,1 @@
+ALTER TABLE jobs ADD COLUMN target_profile_ids TEXT NOT NULL DEFAULT '[]';

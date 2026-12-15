@@ -1,0 +1,3 @@
+node_modules
+package-lock.json
+src/jobs/sources/__fixtures__

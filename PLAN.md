@@ -1,471 +1,145 @@
-# Job Application Automation — Development Plan
+# Plan: plug-and-play job matcher (backend first)
 
-## Goal
+## Product
 
-Build a personal job-search pipeline that:
+Single user, local install. The user supplies a pre-structured master CV (JSON), describes target positions, sets location preferences per target, and presses Search. The app scrapes, filters, scores, and returns jobs ranked best-first. For jobs the user likes, the app produces an application prompt (CV + job description) to paste into any AI site, or generates the tailored material through an API model.
 
-1. Searches multiple job sources.
-2. Normalizes and deduplicates listings.
-3. Applies cheap deterministic filtering and preliminary matching.
-4. Uses an LLM only on a small shortlist of promising jobs.
-5. Produces useful application outputs such as a tailored resume and cover letter.
-6. Automates safe application steps where practical and creates notifications/actions for anything that still needs human involvement.
+Out of scope for now: PDF CV import, accounts/multi-user, learning from ratings (ratings are stored from day one), scheduling, cross-source dedupe, DOCX export.
 
-The system should minimize unnecessary LLM usage. The LLM is the expensive final reasoning/generation layer, not the scraper/filter engine.
+## Architecture
 
----
+Two separate applications in one repo:
 
-## Core Source of Truth
-
-### Master Profile
-
-The master profile represents factual, reusable information about the candidate.
-
-It answers:
-
-> What can we truthfully say about this person?
-
-It contains things such as:
-
-- identity/contact information
-- work experience
-- projects
-- education
-- skills
-- languages
-
-The master profile is not tailored to a particular job and should remain the canonical source of truth.
-
-Generated resumes and application documents must not become new sources of truth.
-
----
-
-## Job Pipeline
-
-```text
-Master Profile
-      |
-      v
-Target Profiles / Job Targets
-      |
-      v
-Search Queries
-      |
-      v
-Job Sources (JobSpy + custom sources)
-      |
-      v
-Raw Job Results
-      |
-      v
-Normalize -> internal Job type
-      |
-      v
-Hard Filtering
-      |
-      v
-Deduplication
-      |
-      v
-Preliminary Matching
-      |
-      v
-Shortlist
-      |
-      v
-LLM Analysis / Prioritization
-      |
-      +----------------------+
-      |                      |
-      v                      v
-Tailored Resume        Cover Letter
-      |
-      v
-Application Actions / Notifications
+```
+backend/    HTTP JSON API + SQLite + scraping + LLM (this plan)
+frontend/   consumes the API only (see frontend-plan.md)
 ```
 
----
+- The frontend knows nothing about SQLite, ts-jobspy or LLMs; it talks to `/api/*` only.
+- Backend binds to `127.0.0.1` only. CORS allows only the configured frontend origin. No auth (single user, local).
+- Long operations (scraping) are async runs: `POST` returns a run id immediately, the client polls `GET`.
+- One SQLite connection (`getDb()`), prepared statements only, as today.
+- Existing boundaries stay: LLM calls only through `LLMProvider`; ts-jobspy only inside `jobs/jobspy.ts`; deterministic code before LLM.
 
-## Architecture Principles
+## Dependencies (minimize; Node 26 is installed)
 
-### 1. External data gets normalized at the boundary
+Node's built-ins replace most of the current runtime deps:
 
-JobSpy and future scrapers should produce external/source-specific data. The application converts that into its own internal `Job` model.
+| Today               | Replace with                                   | Notes                                                                 |
+| ------------------- | ---------------------------------------------- | --------------------------------------------------------------------- |
+| `better-sqlite3`    | `node:sqlite` (`DatabaseSync`)                 | No native build. Same sync prepared-statement style. Marked experimental by Node; wrap it in `db/client.ts` so it is swappable. |
+| `openai`            | `fetch` against `{baseUrl}/chat/completions`   | `OpenAICompatibleProvider` becomes ~40 lines; removes the SDK and `undici`. |
+| `dotenv`            | nothing                                        | Config lives in the `settings` table, set from the UI. No `.env`.     |
+| `tsx`               | Node native TypeScript (type stripping)        | Needs `.ts` extensions in relative imports, `erasableSyntaxOnly`, no enums or constructor parameter properties. |
+| HTTP framework      | `node:http` + small router                     | Hand-written validators, no zod.                                      |
+| tests               | `node:test`                                    | Scoring and filters only.                                             |
 
-Downstream code should depend on the internal model, not JobSpy's data structure.
+Result: runtime = `ts-jobspy` only (it brings axios, cheerio, etc., unavoidable for scraping). Dev = `typescript`, `@types/node`, `prettier`. Set `"engines": {"node": ">=24"}`.
 
-### 2. Acquisition, filtering, reasoning, and generation are separate
+Migrating the dependency set is part of B0 and each swap is verified with `npm run check` plus a smoke run before moving on.
 
-- Acquisition finds jobs.
-- Filtering removes jobs that clearly do not belong.
-- Preliminary matching cheaply estimates relevance.
-- The LLM performs expensive contextual reasoning.
-- Generation creates application materials.
+## CLI (testing only)
 
-### 3. Prefer deterministic work where deterministic work is sufficient
+The CLI stays as thin wrappers over the same backend functions, for development and quality checks (e.g. `score` over existing DB jobs, `search` for one target). It is not a user interface: no new CLI features beyond what testing needs, and no logic lives in `cli/` that the API does not also use.
 
-Do not spend tokens asking an LLM to perform tasks that can be handled reliably with ordinary code.
+## LLM slots
 
-### 4. Do not prematurely abstract
+| Slot     | Required | Used for                                              |
+| -------- | -------- | ----------------------------------------------------- |
+| `cheap`  | yes      | target drafting from free text, job fit scoring       |
+| `strong` | no       | tailored CV / cover letter via API                    |
 
-Introduce abstractions when a real repeated concept or boundary exists. Avoid building a generic framework before the actual requirements are known.
+Each slot = `{ baseUrl, model, apiKey }`, stored in the `settings` table. API keys are write-only through the API (responses return `hasKey: true`, never the key). If `strong` is unset, the tailor endpoint returns 409 and the UI only offers "copy prompt".
 
-### 5. Preserve source data when useful
+## Data model (new migrations, never edit 001/002)
 
-The normalized `Job` model should contain what the application needs, but keeping access to the raw source result during development may be useful when new fields become relevant.
+- `settings` (key TEXT PK, value JSON): llm.cheap, llm.strong (including API keys, set from the UI), platforms, country, results per query, hours old. No `.env` anywhere.
+- `profile` (id=1 single row): `master_cv` JSON (validated against `MasterProfile`), `updated_at`, `hash`.
+- `targets`: id (slug), name, description (user's free text), search_terms JSON, preferred_keywords JSON, excluded_title_keywords JSON, queries JSON, remote_policy (`remote_ok` | `remote_only` | `onsite_only`), remote_regions JSON, onsite_cities JSON, allow_unspecified_remote, enabled.
+- `jobs`: existing columns kept. Fix `is_remote` nullability; add salary columns only if wanted (decide in B1).
+- `job_targets` (job_id, target_id, det_score, llm_score, llm_reason, scored_with_hash): replaces the `target_profile_ids` JSON column. Migration backfills from it and seeds `targets` from `src/data/target-profiles.ts`.
+- `job_status` (job_id PK, status `new|interested|skipped|applied`, rating -1/0/1, notes, updated_at).
+- `searches` (id, started_at, finished_at, state `running|done|failed`, per-target counts JSON, error).
+- `documents` (id, job_id, kind `prompt|resume|cover_letter`, content, model, created_at).
 
----
+Back up `data/jobs.db` before each migration.
 
-## Current Project Structure
+## API (v1)
 
-```text
-src/
-├── data/
-│   └── profile.ts
-├── jobs/
-│   ├── jobspy.ts
-│   └── types.ts
-├── tasks/
-│   └── analyze-job.ts
-├── llm/
-│   ├── provider.ts
-│   └── openai.ts
-├── types/
-│   └── profile.ts
-└── index.ts
+```
+GET    /api/health
+GET    /api/profile                 master CV or 404
+PUT    /api/profile                 body: MasterProfile JSON; 400 with field errors if invalid
+GET    /api/settings                keys masked
+PUT    /api/settings
+GET    /api/targets
+POST   /api/targets                 create
+PUT    /api/targets/:id
+DELETE /api/targets/:id
+POST   /api/targets/draft           {description} -> proposed target (cheap LLM); NOT saved
+POST   /api/searches                {targetIds?} -> 202 {id}; 409 if one is running
+GET    /api/searches/:id            state + progress + counts
+GET    /api/jobs                    ?target=&status=&minScore=&sort=score|date&limit=&offset=
+GET    /api/jobs/:id                full description + scores + status + documents
+PATCH  /api/jobs/:id                {status?, rating?, notes?}
+POST   /api/jobs/:id/prompt         -> {prompt} (CV + description + instructions); stored as a document
+POST   /api/jobs/:id/tailor         {kind: resume|cover_letter} -> strong LLM; stored as a document
 ```
 
-### Existing components
+Errors: `{ "error": { "code": string, "message": string, "details"?: ... } }` with proper status codes. Validation throws clear errors, never silently swallowed.
 
-- `data/profile.ts` — candidate master profile data.
-- `types/profile.ts` — profile types.
-- `llm/provider.ts` — application-level LLM interface and response types.
-- `llm/openai.ts` — OpenAI-compatible provider implementation.
-- `tasks/analyze-job.ts` — first experimental LLM task.
-- `jobs/jobspy.ts` — JobSpy adapter/fetcher.
-- `jobs/types.ts` — internal job model.
+## Search run pipeline
 
----
+For each enabled target (serial, one run at a time):
 
-## LLM Layer
+1. Queries: use stored `queries` (generated at target save/draft time, user-editable), not a separate JSON file step.
+2. Scrape via `fetchJobs()` with settings (platforms, country, results, hours old). No hardcoded country.
+3. Normalize to `Job`.
+4. Universal + profile filters, now data-driven from the `targets` row (remote policy, regions, cities, excluded title keywords).
+5. Insert or merge by `(source, source_id)`; link in `job_targets`.
+6. Deterministic score for new jobs: title match to search terms, preferred-keyword and CV-skill hits, recency, location fit. Cheap, no LLM.
+7. LLM fit for the top N unscored jobs per target: `{score 0-100, reason}`; description truncated; cached by `(job, cv hash)` so re-runs cost nothing. Job text is passed as data, never as instructions.
+8. Final rank = blend of det_score and llm_score (llm only if present). Weights live in one config file.
 
-The application should talk to an application-level `LLMProvider` abstraction rather than directly to the OpenAI SDK from individual tasks.
+## Prompt export
 
-Current conceptual boundary:
+`POST /api/jobs/:id/prompt` builds one self-contained text: role instruction, full master CV, job description, output format requirements, and the rule "do not invent experience not in the CV". Language follows the job posting. This is a pure function with no LLM and no network.
 
-```text
-Task
-  |
-  v
-LLMProvider
-  |
-  v
-OpenAICompatibleProvider
-  |
-  v
-OpenAI-compatible API
+## Code layout inside `backend/src/`
+
+```
+api/         server.ts, router, handlers per resource, validation, errors
+domain/      scoring/, filters/ (moved), prompts/
+jobs/        jobspy.ts, types.ts, source.ts, sources/ (see sources-plan.md)
+browser/     session.ts, chromium.ts, screens.ts (visible Chromium via playwright-core)
+llm/         provider.ts, openai.ts, slots.ts (getLLM('cheap'|'strong'))
+db/          client.ts, migrate.ts, migrations/, repositories per table
+runs/        search-run.ts (orchestrates the pipeline, owns run state)
 ```
 
-The provider is responsible for API-specific mechanics and translating provider responses into the application's `LLMResponse` type.
+See "Dependencies" below: the backend leans on Node built-ins and keeps ts-jobspy and playwright-core (added for sources-plan.md) as its only runtime dependencies.
 
-Tasks are responsible for prompt/task logic.
+## Milestones
 
----
+All implemented in `backend/` (contract in `backend/API.md`, tests via `npm test`):
 
-## Job Acquisition
+- [x] **B0** Restructure, native Node, dependency swap, bug fixes.
+- [x] **B1** Schema (`003_core.sql`): settings, profile, targets, job_targets, job_status, searches, documents; backfill from legacy column.
+- [x] **B2** HTTP server with profile/settings/targets CRUD, validation, error shape, host/CORS checks.
+- [x] **B3** Target drafting through the cheap LLM slot.
+- [x] **B4** Deterministic + LLM scoring; `search --no-scrape` re-scores stored jobs.
+- [x] **B5** Async search runs with polling and per-target progress; `GET /api/jobs` ranked.
+- [x] **B6** Status/rating, prompt export, tailoring via the strong slot.
 
-### JobSpy
+Next: frontend (see `frontend-plan.md`), then rating-based learning, scheduling, PDF CV import, more sources, cross-source dedupe.
 
-`ts-jobspy` is currently installed and working.
+## Decisions (settled)
 
-JobSpy provides a rich source-specific job record including fields such as:
+- Repo layout: sibling folders `backend/` and `frontend/`, each with its own `package.json`.
+- Dependencies: as minimal as possible (table above).
+- CLI: kept for testing only.
+- API keys: stored in the `settings` table, set from the UI, never returned by the API, no `.env`. Single-user localhost app, so plaintext in the local DB is acceptable.
 
-- source/site
-- source ID
-- title
-- company
-- location
-- URLs
-- posting date
-- remote status
-- salary fields
-- description
-- various company metadata
+## Still open
 
-The application should not make JobSpy's full object its internal domain model.
-
-### Custom Sources
-
-Future job sources should be treated as additional adapters that ultimately produce the application's internal `Job` type.
-
-Conceptually:
-
-```text
-JobSource
-  ├── JobSpy
-  ├── Custom source A
-  ├── Custom source B
-  └── ...
-```
-
-Do not modify/fork JobSpy unless there is a concrete reason to do so.
-
----
-
-## Internal Job Model
-
-The first-pass internal model is intentionally small and based on the actual JobSpy output.
-
-Conceptually:
-
-```ts
-type Job = {
-  source: string;
-  sourceId: string | null;
-
-  title: string;
-  company: string | null;
-  location: string | null;
-
-  url: string;
-  directUrl: string | null;
-
-  datePosted: string | null;
-  description: string;
-  isRemote: boolean | null;
-
-  salary: {
-    min: number | null;
-    max: number | null;
-    currency: string | null;
-    interval: string | null;
-  };
-};
-```
-
-This model should remain conservative. Do not parse the description into sophisticated semantic fields unless there is a concrete downstream need.
-
----
-
-## Target Profiles / Job Targets
-
-### Purpose
-
-The master profile describes the candidate.
-
-A `TargetProfile` describes the kind of work we are currently trying to find.
-
-This is necessary because the candidate has multiple plausible job directions rather than one universal search identity.
-
-Examples might eventually include:
-
-- Frontend Developer
-- Full Stack Developer
-- PHP/Symfony Developer
-- Technical Support
-- Unity Developer
-- Other target roles
-
-A target profile can be derived from the master profile, but it is not a replacement for it and must not contain invented candidate facts.
-
-### Important distinction
-
-A target profile should separate:
-
-1. **Retrieval** — what terms/queries should we search for?
-2. **Filtering** — what should definitely be excluded?
-3. **Matching** — what signals indicate relevance?
-
-These should not be collapsed into a single keyword list.
-
-### Current design direction
-
-A first-pass target profile may contain concepts like:
-
-```ts
-type TargetProfile = {
-  name: string;
-
-  searchTerms: string[];
-  requiredKeywords?: string[];
-  preferredKeywords?: string[];
-  excludedKeywords?: string[];
-
-  locations?: string[];
-  remoteOnly?: boolean;
-};
-```
-
-This is a design draft, not a finalized contract.
-
-The next design task is to decide the minimum information a target profile needs to:
-
-- generate search queries
-- apply cheap filters
-- perform preliminary matching
-
----
-
-## Filtering and Matching Strategy
-
-### Hard Filtering
-
-Use deterministic rules for conditions that clearly eliminate a job, such as:
-
-- impossible location constraints
-- already-seen/already-applied jobs
-- obvious spam or invalid listings
-- explicit requirements that make a listing clearly impossible
-
-Avoid overly aggressive keyword exclusion.
-
-### Deduplication
-
-JobSpy can perform source-level/content deduplication, but this is not the application's final dedupe layer.
-
-Our own deduplication must eventually work across all job sources.
-
-The same real-world job can appear at multiple URLs, sources, or with different source IDs.
-
-### Preliminary Matching
-
-This should be cheap and deterministic enough to reduce the number of jobs sent to the LLM.
-
-It can use signals such as:
-
-- title relevance
-- keyword presence
-- target-profile matches
-- location compatibility
-- exclusions
-
-The preliminary score is only a routing/filtering mechanism, not the final decision about whether an application is worthwhile.
-
----
-
-## LLM Role
-
-The LLM should operate on a relatively small shortlist, ideally around the daily volume we actually want to review.
-
-Its eventual responsibilities include:
-
-1. Assessing compatibility between the master profile and shortlisted jobs.
-2. Summarizing or prioritizing the shortlist.
-3. Selecting relevant evidence from the master profile.
-4. Producing tailored application materials for jobs worth pursuing.
-5. Identifying actions that should be automated versus actions that require human involvement.
-
-For example:
-
-```text
-500 scraped jobs
-      |
-      v
-cheap filtering / dedupe / preliminary matching
-      |
-      v
-~10 shortlisted jobs
-      |
-      v
-LLM analysis and prioritization
-      |
-      v
-~1-3 application candidates
-      |
-      v
-Tailored resume + cover letter + application actions
-```
-
-The exact numbers are not fixed; this is the intended architecture.
-
----
-
-## Application Actions
-
-The eventual system should not assume every application is an email.
-
-Some actions can be automated; others should create a human action/notification.
-
-Examples:
-
-- generate and prepare an email
-- submit something automatically where safe and appropriate
-- open a LinkedIn profile and tell the user to send a message
-- remind the user to complete a manual application
-
-The system should represent these as application actions rather than forcing everything through a single delivery mechanism.
-
----
-
-## Development Sequence
-
-### Phase 1 — Foundation (current)
-
-- [x] TypeScript project setup
-- [x] Master profile data/types
-- [x] LLM provider abstraction
-- [x] OpenAI-compatible provider
-- [x] Basic LLM task experiment
-- [x] Install and test `ts-jobspy`
-- [x] Inspect real JobSpy results
-- [x] Create initial internal `Job` model
-- [x] Normalize JobSpy output into `Job`
-
-### Phase 2 — Search Model
-
-- [ ] Design `TargetProfile`
-- [ ] Decide how target profiles produce search queries
-- [ ] Define search configuration/criteria
-- [ ] Support multiple searches per target
-- [ ] Combine results from searches
-
-### Phase 3 — Job Processing
-
-- [ ] Implement hard filters
-- [ ] Implement cross-source deduplication
-- [ ] Implement preliminary relevance matching
-- [ ] Persist/track seen and processed jobs
-- [ ] Produce a shortlist suitable for LLM processing
-
-### Phase 4 — LLM Triage
-
-- [ ] Design the LLM's job-compatibility analysis
-- [ ] Analyze a small daily batch of shortlisted jobs
-- [ ] Compare/prioritize results
-- [ ] Decide which jobs should proceed to application generation
-
-### Phase 5 — Application Generation
-
-- [ ] Select relevant evidence from master profile
-- [ ] Tailor resume content
-- [ ] Generate cover letters
-- [ ] Generate final document artifacts (e.g. DOCX)
-
-### Phase 6 — Application Workflow
-
-- [ ] Represent application actions
-- [ ] Automate safe/reliable delivery steps
-- [ ] Generate human-action notifications
-- [ ] Track application state
-
-### Phase 7 — Hardening / Automation
-
-- [ ] Scheduled searches
-- [ ] Source health monitoring
-- [ ] Logging and error handling
-- [ ] Usage/cost tracking
-- [ ] Better deduplication
-- [ ] Prompt/version tracking
-- [ ] Persistence and reporting
-
----
-
-## Immediate Next Step
-
-Design `TargetProfile`.
-
-Question to answer:
-
-> What is the minimum information needed to describe a type of job we want, generate useful search queries, apply cheap filters, and perform preliminary matching?
-
-Do not build the full search/filter framework until this model is clear.
+- Whether to keep `node:sqlite` if it still prints experimental warnings or changes API on the Node version the user runs; fallback is `better-sqlite3` behind the same `db/client.ts` interface.

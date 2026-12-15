@@ -1,0 +1,59 @@
+{
+  "target_position": "Technical Project Lead / AI Operations Analyst",
+  "target_role": "A technical project leadership or business analysis position focused on delivering complex, data-intensive projects using AI-assisted research, internal tooling, and structured quality controls.",
+  "core_responsibilities": [
+    "Lead project delivery from requirements definition through validation, reporting, and final handover.",
+    "Translate contractual obligations, business requirements, and stakeholder expectations into executable workflows, milestones, and acceptance criteria.",
+    "Design AI-assisted research and analysis workflows with human validation, clear decision rules, and auditable outputs.",
+    "Define requirements for internal tools and coordinate their development, testing, and quality assurance.",
+    "Analyze large application catalogs, datasets, or business inventories to identify redundancies, inconsistencies, and opportunities for optimization.",
+    "Coordinate analysts and technical contributors, allocate work packages, manage dependencies, and plan capacity against delivery targets.",
+    "Produce stakeholder reports covering progress, risks, decisions, unresolved questions, and upcoming milestones.",
+    "Establish data quality controls, confidentiality safeguards, and review procedures to ensure reliable deliverables."
+  ],
+  "relevant_skills": [
+    "Technical project management and delivery ownership",
+    "Business analysis and requirements engineering",
+    "AI-assisted research and human-in-the-loop workflows",
+    "Prompt design, output validation, and AI governance",
+    "Python, SQL, SQLite, and internal tooling",
+    "Data quality assurance and process optimization",
+    "Capacity planning, workload estimation, and risk management",
+    "Stakeholder communication and client-facing reporting",
+    "Software asset management, application rationalization, and redundancy analysis"
+  ],
+  "target_job_titles": {
+    "primary_targets": [
+      "Technical Project Manager",
+      "AI Operations Analyst",
+      "Technical Business Analyst",
+      "AI Implementation Analyst",
+      "Project Lead, Technical Operations"
+    ],
+    "adjacent_targets": [
+      "Business Systems Analyst",
+      "AI Workflow Specialist",
+      "Technical Delivery Manager",
+      "Process Automation Analyst",
+      "Software Asset Management Analyst",
+      "IT Project Coordinator",
+      "Solutions Analyst"
+    ]
+  },
+  "ideal_position_characteristics": [
+    "Remote-friendly, preferably international.",
+    "Combines technical understanding with ownership of delivery and business outcomes.",
+    "Values practical AI implementation, process design, and analytical judgment rather than requiring machine-learning research expertise.",
+    "Offers responsibility for workflows, internal tools, quality standards, and coordination across people or teams.",
+    "Ideally pays in USD or offers compensation competitive with international technical roles."
+  ],
+  "positioning_statement": "Technical professional with a software development background and experience leading an enterprise-scale application analysis project. Skilled at translating business requirements into operational workflows, directing internal tooling development, coordinating analysts, and delivering validated, client-facing results. Experienced in designing human-in-the-loop AI-assisted research processes, data quality controls, capacity plans, and structured stakeholder reporting.",
+  "search_recommendation": {
+    "priority_titles": [
+      "Technical Business Analyst",
+      "AI Operations Analyst",
+      "Technical Project Manager"
+    ],
+    "specialization_note": "Treat software asset management as a valuable specialization, not a restriction on the search. The target should capture the combination of technical analysis, AI-enabled workflows, project ownership, and delivery coordination without implying ML engineering expertise or personal implementation of every tooling component."
+  }
+}

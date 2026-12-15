@@ -1,0 +1,1 @@
+ALTER TABLE targets ADD COLUMN queries_es TEXT NOT NULL DEFAULT '[]';

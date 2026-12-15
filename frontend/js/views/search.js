@@ -1,0 +1,248 @@
+import { api } from '../api.js';
+import { fill, errorNotice, h, toast } from '../dom.js';
+
+const STATE = { pending: 'Waiting', running: 'Searching', done: 'Done', failed: 'Failed' };
+
+export async function render(root) {
+  const page = h('div', { class: 'page' });
+  root.append(page);
+  let timer = null;
+  let stopped = false;
+
+  const button = h('button', { class: 'primary' }, 'Search for new jobs');
+  const rescore = h(
+    'button',
+    {
+      class: 'quiet',
+      title:
+        'Score the jobs you already have and rate the ones that have no AI rating yet, without searching the job boards',
+    },
+    'Re-rate saved jobs',
+  );
+  const rerate = h('button', { class: 'quiet' }, 'Rate again with the current model');
+  const status = h('div', { class: 'stack' });
+  const history = h('div', { class: 'stack' });
+
+  let targets = [];
+  let browserBoards = [];
+  let modelLabel = 'the current model';
+  let hasModel = true;
+  const picker = h('select', { 'aria-label': 'Target' }, h('option', { value: '' }, 'All active targets'));
+
+  function setBusy(busy) {
+    button.disabled = rescore.disabled = busy;
+    rerate.disabled = busy || !hasModel;
+  }
+
+  async function start(scrape, again = false) {
+    setBusy(true);
+    try {
+      const run = await api.startSearch({
+        scrape,
+        rerate: again || undefined,
+        targetIds: picker.value ? [picker.value] : undefined,
+      });
+      follow(run.id);
+    } catch (error) {
+      setBusy(false);
+      toast(error.message, 'error');
+    }
+  }
+  button.onclick = () => start(true);
+  rescore.onclick = () => start(false);
+  rerate.onclick = () => {
+    if (
+      confirm(
+        `Rate the best jobs of ${picker.value ? 'this target' : 'every active target'} again with ${modelLabel}? This uses your AI provider and can take a few minutes. Existing ratings are replaced.`,
+      )
+    )
+      start(false, true);
+  };
+
+  function drawRun(run) {
+    const p = run.progress;
+    const names = Object.fromEntries(targets.map((t) => [t.id, t.name]));
+    const rows = Object.entries(p.targets ?? {});
+    const errors = rows.flatMap(([id, t]) => t.errors.map((e) => `${names[id] ?? id}: ${e}`));
+    fill(
+      status,
+      h(
+        'h2',
+        null,
+        run.state === 'running' ? 'Search in progress' : run.state === 'done' ? 'Search finished' : 'Search failed',
+      ),
+      run.error ? h('div', { class: 'notice error' }, run.error) : null,
+      p.llm === 'not_configured'
+        ? h('div', { class: 'notice' }, 'No AI model is set, so jobs are ranked by keywords only.')
+        : null,
+      rows.length
+        ? h(
+            'table',
+            null,
+            h(
+              'thead',
+              null,
+              h(
+                'tr',
+                null,
+                h('th', null, 'Target'),
+                h('th', null, 'Status'),
+                p.scrape
+                  ? [
+                      h('th', { class: 'num' }, 'Found'),
+                      h('th', { class: 'num' }, 'Matching'),
+                      h('th', { class: 'num' }, 'New'),
+                      h('th', { class: 'num', title: 'Jobs found again that were already saved' }, 'Seen before'),
+                    ]
+                  : null,
+                h('th', { class: 'num' }, 'Rated'),
+              ),
+            ),
+            h(
+              'tbody',
+              null,
+              rows.map(([id, t]) =>
+                h(
+                  'tr',
+                  null,
+                  h('td', null, names[id] ?? id),
+                  h('td', null, STATE[t.state]),
+                  p.scrape
+                    ? [
+                        h('td', { class: 'num' }, t.fetched),
+                        h('td', { class: 'num' }, t.kept),
+                        h('td', { class: 'num' }, t.inserted),
+                        h('td', { class: 'num' }, t.existing),
+                      ]
+                    : null,
+                  h('td', { class: 'num' }, t.llmScored),
+                ),
+              ),
+            ),
+          )
+        : null,
+      errors.length
+        ? h(
+            'details',
+            null,
+            h('summary', null, `${errors.length} problem${errors.length === 1 ? '' : 's'}`),
+            h(
+              'ul',
+              null,
+              errors.map((e) => h('li', { class: 'help' }, e)),
+            ),
+          )
+        : null,
+      run.state === 'done'
+        ? h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/matches' }, 'See matches'))
+        : null,
+    );
+  }
+
+  async function follow(id) {
+    if (stopped) return;
+    try {
+      const run = await api.search(id);
+      drawRun(run);
+      if (run.state === 'running') {
+        timer = setTimeout(() => follow(id), 2000);
+      } else {
+        setBusy(false);
+        loadHistory();
+      }
+    } catch (error) {
+      fill(status, errorNotice(error));
+      setBusy(false);
+    }
+  }
+
+  async function loadHistory() {
+    try {
+      const runs = await api.searches(5);
+      fill(
+        history,
+        runs.length ? h('h2', null, 'Recent searches') : null,
+        runs.length
+          ? h(
+              'table',
+              null,
+              h(
+                'tbody',
+                null,
+                runs.map((r) =>
+                  h(
+                    'tr',
+                    null,
+                    h('td', null, new Date(r.startedAt.replace(' ', 'T') + 'Z').toLocaleString()),
+                    h('td', null, STATE[r.state] ?? r.state),
+                    h('td', null, r.progress.scrape === false ? 'Re-rated saved jobs' : 'Searched job boards'),
+                  ),
+                ),
+              ),
+            )
+          : null,
+      );
+    } catch {
+      fill(history);
+    }
+  }
+
+  try {
+    targets = await api.targets();
+    const settings = await api.getSettings().catch(() => null);
+    if (settings) {
+      const cheap = settings.llm.models.find((m) => m.id === settings.llm.slots.cheap);
+      hasModel = !!cheap;
+      if (cheap) modelLabel = cheap.label;
+      const chosen = settings.search.platforms;
+      browserBoards = settings.supportedPlatforms.filter((p) => p.needsBrowser && chosen.includes(p.id));
+    }
+    for (const t of targets) picker.append(h('option', { value: t.id }, t.name));
+  } catch (error) {
+    page.append(errorNotice(error));
+    return;
+  }
+
+  page.append(
+    h('h1', null, 'Search'),
+    h(
+      'p',
+      { class: 'lead' },
+      'Looks for jobs on the boards you chose in settings, drops the ones that do not fit where you can work, and ranks the rest. A search can take a few minutes.',
+    ),
+    hasModel
+      ? null
+      : h(
+          'div',
+          { class: 'notice' },
+          'No everyday model is set, so jobs are ranked by keywords only. ',
+          h('a', { href: '#/settings' }, 'Add one in settings'),
+          '.',
+        ),
+    h('div', { class: 'row' }, picker, button, rescore, rerate),
+    browserBoards.length
+      ? h(
+          'p',
+          { class: 'help' },
+          `${browserBoards.map((p) => p.label).join(', ')} ${browserBoards.length === 1 ? 'is' : 'are'} read through a browser window that opens while searching. Leave it alone until the search finishes. You can choose which screen it opens on in settings.`,
+        )
+      : null,
+    status,
+    history,
+  );
+
+  rerate.disabled = !hasModel;
+
+  // Pick up a search that is already running (for example after a page reload).
+  const recent = await api.searches(1).catch(() => []);
+  if (recent[0]?.state === 'running') {
+    setBusy(true);
+    follow(recent[0].id);
+  }
+  loadHistory();
+
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}

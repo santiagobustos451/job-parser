@@ -1,0 +1,105 @@
+import type { Job } from '../../jobs/types.ts';
+import type { Target } from '../../types/target.ts';
+import { locationMatch } from '../filters/location.ts';
+import { containsTerm } from '../text.ts';
+import { DET_WEIGHTS, RANK_SHARES } from './weights.ts';
+
+export type ScoreBreakdown = {
+  title: number;
+  keywords: number;
+  skills: number;
+  recency: number;
+  location: number;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/** Best fraction of any search term's words found in the title (1 = full phrase). */
+function titleRatio(title: string, searchTerms: string[]): number {
+  let best = 0;
+  for (const term of searchTerms) {
+    if (containsTerm(title, term)) {
+      return 1;
+    }
+    const words = term.split(/\s+/).filter((word) => word.length >= 2);
+    if (words.length === 0) {
+      continue;
+    }
+    const hits = words.filter((word) => containsTerm(title, word)).length;
+    best = Math.max(best, hits / words.length);
+  }
+  return best;
+}
+
+function recencyRatio(datePosted: string | null, now: number): number {
+  if (!datePosted) {
+    return 0.3;
+  }
+  const posted = Date.parse(datePosted);
+  if (Number.isNaN(posted)) {
+    return 0.3;
+  }
+  const ageDays = Math.max(0, (now - posted) / DAY_MS);
+  if (ageDays <= 3) {
+    return 1;
+  }
+  return Math.max(0, 1 - (ageDays - 3) / 27);
+}
+
+/** Cheap, explainable 0-100 relevance score. No network, no LLM. */
+export function scoreJob(
+  job: Job,
+  target: Target,
+  cvSkills: string[],
+  now: number = Date.now(),
+): { score: number; breakdown: ScoreBreakdown } {
+  const text = `${job.title}\n${job.description}`;
+
+  const keywordHits = target.preferredKeywords.filter((k) =>
+    containsTerm(text, k),
+  ).length;
+  const keywordRatio =
+    target.preferredKeywords.length === 0
+      ? 0
+      : Math.min(1, keywordHits / Math.min(target.preferredKeywords.length, 4));
+
+  const skillHits = cvSkills.filter(
+    (s) => s.trim().length >= 2 && containsTerm(text, s),
+  ).length;
+
+  const match = locationMatch(job, target);
+
+  const breakdown: ScoreBreakdown = {
+    title: round1(
+      titleRatio(job.title, target.searchTerms) * DET_WEIGHTS.title,
+    ),
+    keywords: round1(keywordRatio * DET_WEIGHTS.keywords),
+    skills: round1(Math.min(1, skillHits / 5) * DET_WEIGHTS.skills),
+    recency: round1(recencyRatio(job.datePosted, now) * DET_WEIGHTS.recency),
+    location: round1(
+      (match === 'explicit' ? 1 : match === 'generic' ? 0.5 : 0) *
+        DET_WEIGHTS.location,
+    ),
+  };
+
+  const score = round1(
+    breakdown.title +
+      breakdown.keywords +
+      breakdown.skills +
+      breakdown.recency +
+      breakdown.location,
+  );
+  return { score, breakdown };
+}
+
+export function computeRank(detScore: number, llmScore: number | null): number {
+  const rank =
+    llmScore === null
+      ? detScore
+      : RANK_SHARES.det * detScore + RANK_SHARES.llm * llmScore;
+  return round1(rank);
+}

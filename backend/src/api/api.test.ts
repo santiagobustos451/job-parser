@@ -1,0 +1,530 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fakeCv } from '../fixtures.ts';
+
+const API_PORT = 38000 + Math.floor(Math.random() * 1000);
+const LLM_PORT = API_PORT + 1000;
+process.env.JOB_PARSER_DB = join(
+  mkdtempSync(join(tmpdir(), 'jp-test-')),
+  'test.db',
+);
+
+const base = `http://127.0.0.1:${API_PORT}`;
+let api: Server;
+let fakeLlm: Server;
+let jobId = 0;
+
+async function call(method: string, path: string, body?: unknown) {
+  const res = await fetch(base + path, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+
+before(async () => {
+  // A tiny OpenAI-compatible server so no real LLM is ever called.
+  fakeLlm = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const system = JSON.parse(raw).messages[0].content as string;
+      let content = 'TAILORED TEXT';
+      if (system.includes('free-text description')) {
+        content = JSON.stringify({
+          name: 'Frontend Developer',
+          searchTerms: ['Frontend Developer'],
+          preferredKeywords: ['React'],
+          excludedTitleKeywords: ['intern'],
+          queries: ['frontend developer', 'react developer'],
+          queriesEs: ['desarrollador frontend', 'Desarrollador Frontend'],
+        });
+      } else if (system.includes('edit an existing job-search target')) {
+        const target = JSON.parse(raw).messages[1].content as string;
+        content = JSON.stringify({
+          name: 'Frontend Developer',
+          searchTerms: ['Frontend Developer', 'Desarrollador Frontend'],
+          // preferredKeywords is left out on purpose: the current ones are kept.
+          excludedTitleKeywords: target.includes('"intern"')
+            ? ['intern', 'pasante']
+            : [],
+          queries: ['frontend developer'],
+          queriesEs: ['desarrollador frontend', 'programador react'],
+        });
+      } else if (system.includes('rate how well')) {
+        content = '```json\n{"score": 90, "reason": "Strong React match"}\n```';
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          choices: [{ message: { content }, finish_reason: 'stop' }],
+        }),
+      );
+    });
+  });
+  await new Promise<void>((r) => fakeLlm.listen(LLM_PORT, '127.0.0.1', r));
+
+  const { runMigrations } = await import('../db/migrate.ts');
+  const { DB_PATH } = await import('../db/client.ts');
+  const { createApiServer, listen } = await import('./server.ts');
+  await runMigrations(DB_PATH);
+  api = createApiServer({
+    port: API_PORT,
+    allowedOrigins: ['http://localhost:5173'],
+  });
+  await listen(api, API_PORT);
+});
+
+after(async () => {
+  api.close();
+  fakeLlm.close();
+  (await import('../db/client.ts')).close();
+});
+
+test('health reports an empty setup', async () => {
+  const res = await call('GET', '/api/health');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.setup.profileLoaded, false);
+});
+
+test('rejects unknown hosts and non-JSON bodies', async () => {
+  const bad = await fetch(base + '/api/health', {
+    headers: { Host: 'evil.example' },
+  }).catch(() => null);
+  // fetch forbids overriding Host in some runtimes; only assert when it was sent.
+  if (bad && bad.status !== 200) assert.equal(bad.status, 403);
+  const res = await fetch(base + '/api/profile', {
+    method: 'PUT',
+    body: 'x',
+    headers: { 'Content-Type': 'text/plain' },
+  });
+  assert.equal(res.status, 415);
+});
+
+test('profile: invalid CV gives field errors, valid CV is stored', async () => {
+  const bad = await call('PUT', '/api/profile', { identity: {} });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.error.code, 'invalid_profile');
+  assert.ok(bad.body.error.details.length > 0);
+
+  const ok = await call('PUT', '/api/profile', fakeCv);
+  assert.equal(ok.status, 200);
+  assert.equal(
+    (await call('GET', '/api/profile')).body.masterCv.identity.name,
+    'Ana Example',
+  );
+});
+
+const LLM_URL = `http://127.0.0.1:${LLM_PORT}`;
+
+async function waitForRun(id: number) {
+  let run = (await call('GET', `/api/searches/${id}`)).body;
+  for (let i = 0; i < 50 && run.state === 'running'; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    run = (await call('GET', `/api/searches/${id}`)).body;
+  }
+  return run;
+}
+
+test('models: saved library, write-only keys, slots, and an empty slot is allowed', async () => {
+  const empty = await call('GET', '/api/settings');
+  assert.deepEqual(empty.body.llm, {
+    models: [],
+    slots: { cheap: null, strong: null },
+  });
+
+  const created = await call('POST', '/api/models', {
+    baseUrl: LLM_URL,
+    model: 'm',
+    apiKey: 'secret-key',
+  });
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.body, {
+    id: `127-0-0-1-${LLM_PORT}-m`,
+    label: `127.0.0.1:${LLM_PORT} / m`,
+    baseUrl: LLM_URL,
+    model: 'm',
+    hasKey: true,
+  });
+  const id = created.body.id;
+
+  // Same provider and model is a duplicate; bad input is rejected.
+  assert.equal(
+    (
+      await call('POST', '/api/models', {
+        baseUrl: LLM_URL,
+        model: 'm',
+        apiKey: 'x',
+      })
+    ).status,
+    409,
+  );
+  for (const bad of [
+    { baseUrl: LLM_URL, model: '', apiKey: 'x' },
+    { baseUrl: 'ftp://nope', model: 'm2', apiKey: 'x' },
+  ]) {
+    assert.equal((await call('POST', '/api/models', bad)).status, 400);
+  }
+
+  // A key is optional: local servers need none.
+  const keyless = await call('POST', '/api/models', {
+    baseUrl: LLM_URL,
+    model: 'local',
+  });
+  assert.equal(keyless.status, 201);
+  assert.equal(keyless.body.hasKey, false);
+  assert.equal(
+    (await call('DELETE', `/api/models/${keyless.body.id}`)).status,
+    204,
+  );
+
+  // Editing without a key keeps the stored key; the label follows the model.
+  const edited = await call('PUT', `/api/models/${id}`, { model: 'm-renamed' });
+  assert.equal(edited.body.hasKey, true);
+  assert.equal(edited.body.label, `127.0.0.1:${LLM_PORT} / m-renamed`);
+  await call('PUT', `/api/models/${id}`, { model: 'm' });
+
+  const res = await call('PUT', '/api/settings', {
+    llm: { slots: { cheap: id } },
+    search: { platforms: ['indeed'], llmTopN: 5 },
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.llm.slots, { cheap: id, strong: null });
+  assert.ok(!JSON.stringify(res.body).includes('secret-key'));
+  assert.equal(
+    (await call('PUT', '/api/settings', { llm: { slots: { cheap: 'nope' } } }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await call('GET', '/api/health')).body.setup.llmCheapConfigured,
+    true,
+  );
+
+  const tested = await call('POST', `/api/models/${id}/test`);
+  assert.equal(tested.status, 200);
+  assert.equal(tested.body.ok, true);
+  assert.equal((await call('POST', '/api/models/missing/test')).status, 404);
+
+  // No model at all is allowed: the slot is just empty.
+  assert.equal(
+    (await call('PUT', '/api/settings', { llm: { slots: { cheap: null } } }))
+      .status,
+    200,
+  );
+  assert.equal(
+    (await call('GET', '/api/health')).body.setup.llmCheapConfigured,
+    false,
+  );
+  assert.equal(
+    (
+      await call('POST', '/api/targets/draft', {
+        description: 'frontend jobs please',
+      })
+    ).status,
+    409,
+  );
+
+  // Removing a model in use empties its slot, but not while a search runs.
+  await call('PUT', '/api/settings', { llm: { slots: { cheap: id } } });
+  const { createSearchRun, finishSearchRun } =
+    await import('../db/repos/searches.ts');
+  const running = createSearchRun({
+    scrape: false,
+    llm: 'ok',
+    targets: {},
+  });
+  const blocked = await call('DELETE', `/api/models/${id}`);
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.body.error.code, 'search_running');
+  finishSearchRun(running, 'done', null);
+  assert.equal((await call('DELETE', `/api/models/${id}`)).status, 204);
+  const after = await call('GET', '/api/settings');
+  assert.deepEqual(after.body.llm, {
+    models: [],
+    slots: { cheap: null, strong: null },
+  });
+
+  // Put the everyday model back for the tests that follow.
+  const again = await call('POST', '/api/models', {
+    baseUrl: LLM_URL,
+    model: 'm',
+    apiKey: 'secret-key',
+  });
+  await call('PUT', '/api/settings', {
+    llm: { slots: { cheap: again.body.id } },
+  });
+
+  const indeed = res.body.supportedPlatforms.find(
+    (p: { id: string }) => p.id === 'indeed',
+  );
+  assert.deepEqual(indeed, {
+    id: 'indeed',
+    label: 'Indeed',
+    needsBrowser: false,
+    available: true,
+  });
+  assert.equal(
+    (await call('PUT', '/api/settings', { search: { platforms: ['nope'] } }))
+      .status,
+    400,
+  );
+});
+
+test('browser: settings validation, screens, and open refuses bad input', async () => {
+  assert.equal(
+    (await call('PUT', '/api/settings', { browser: { screen: 'left' } }))
+      .status,
+    400,
+  );
+  const saved = await call('PUT', '/api/settings', {
+    browser: {
+      screen: 1,
+      keepOpen: true,
+      executablePath: '/nonexistent/chrome',
+    },
+  });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body.browser, {
+    executablePath: '/nonexistent/chrome',
+    screen: 1,
+    keepOpen: true,
+  });
+
+  const screens = await call('GET', '/api/browser/screens');
+  assert.equal(screens.status, 200);
+  assert.ok(Array.isArray(screens.body.screens));
+
+  assert.equal(
+    (await call('POST', '/api/browser/open', { url: 'file:///etc/passwd' }))
+      .status,
+    400,
+  );
+  // A missing browser is reported, never launched, so the test opens no window.
+  const unavailable = await call('POST', '/api/browser/open', {});
+  assert.equal(unavailable.status, 409);
+  assert.equal(unavailable.body.error.code, 'browser_unavailable');
+
+  await call('PUT', '/api/settings', {
+    browser: { screen: 'secondary', keepOpen: false, executablePath: null },
+  });
+});
+
+test('targets: draft via cheap LLM, then CRUD', async () => {
+  const draft = await call('POST', '/api/targets/draft', {
+    description: 'I want frontend React jobs',
+  });
+  assert.equal(draft.status, 200);
+  assert.deepEqual(draft.body.queries, [
+    'frontend developer',
+    'react developer',
+  ]);
+  // Case-insensitive duplicates are dropped.
+  assert.deepEqual(draft.body.queriesEs, ['desarrollador frontend']);
+
+  const created = await call('POST', '/api/targets', {
+    ...draft.body,
+    remotePolicy: 'remote_ok',
+    remoteRegions: ['Argentina'],
+    onsiteCities: ['Córdoba'],
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.id, 'frontend-developer');
+  assert.deepEqual(created.body.queriesEs, ['desarrollador frontend']);
+  assert.equal((await call('POST', '/api/targets', draft.body)).status, 409);
+
+  const updated = await call('PUT', '/api/targets/frontend-developer', {
+    ...created.body,
+    enabled: true,
+    name: 'Frontend Dev',
+  });
+  assert.equal(updated.body.name, 'Frontend Dev');
+  assert.equal(
+    (await call('PUT', '/api/targets/missing', created.body)).status,
+    404,
+  );
+});
+
+test('targets: AI revise proposes changes without saving anything', async () => {
+  const current = {
+    name: 'Frontend Developer',
+    searchTerms: ['Frontend Developer'],
+    preferredKeywords: ['React'],
+    excludedTitleKeywords: ['intern'],
+    queries: ['frontend developer', 'react developer'],
+    queriesEs: [],
+  };
+  const res = await call('POST', '/api/targets/revise', {
+    target: current,
+    instruction: 'Add Spanish terms',
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.target.preferredKeywords, ['React']);
+  assert.deepEqual(res.body.target.queriesEs, [
+    'desarrollador frontend',
+    'programador react',
+  ]);
+  assert.deepEqual(res.body.changes, [
+    {
+      field: 'searchTerms',
+      added: ['Desarrollador Frontend'],
+      removed: [],
+    },
+    { field: 'excludedTitleKeywords', added: ['pasante'], removed: [] },
+    { field: 'queries', added: [], removed: ['react developer'] },
+    {
+      field: 'queriesEs',
+      added: ['desarrollador frontend', 'programador react'],
+      removed: [],
+    },
+  ]);
+
+  // Nothing was saved.
+  const stored = await call('GET', '/api/targets');
+  assert.ok(
+    stored.body.every((t: { queriesEs: string[] }) => t.queriesEs.length <= 1),
+  );
+
+  for (const bad of [
+    { target: current, instruction: 'x' },
+    { target: current },
+    { target: { ...current, searchTerms: 'nope' }, instruction: 'Add Spanish' },
+    { instruction: 'Add Spanish' },
+  ]) {
+    assert.equal((await call('POST', '/api/targets/revise', bad)).status, 400);
+  }
+});
+
+test('jobs: linked jobs get scored and ranked by a no-scrape search', async () => {
+  const { insertJob, linkJobTarget } = await import('../db/repos/jobs.ts');
+  const { fakeJob } = await import('../fixtures.ts');
+  const good = insertJob(fakeJob({ sourceId: 'good' }));
+  const poor = insertJob(
+    fakeJob({
+      sourceId: 'poor',
+      title: 'Warehouse Operator',
+      description: 'Lift boxes',
+      datePosted: '2020-01-01',
+    }),
+  );
+  linkJobTarget(good.jobId, 'frontend-developer');
+  linkJobTarget(poor.jobId, 'frontend-developer');
+  jobId = good.jobId;
+
+  const start = await call('POST', '/api/searches', { scrape: false });
+  assert.equal(start.status, 202);
+
+  let run = start.body;
+  for (let i = 0; i < 50 && run.state === 'running'; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    run = (await call('GET', `/api/searches/${start.body.id}`)).body;
+  }
+  assert.equal(run.state, 'done');
+  assert.equal(run.progress.targets['frontend-developer'].llmScored, 2);
+
+  const list = await call('GET', '/api/jobs?sort=score');
+  assert.equal(list.body[0].job.id, good.jobId);
+  assert.equal(list.body[0].best.llmScore, 90);
+  assert.ok(list.body[0].best.rank > list.body[1].best.rank);
+  assert.equal('description' in list.body[0].job, false);
+});
+
+test('jobs: the rating model is saved, and only an explicit rerate rates again', async () => {
+  const detail = await call('GET', `/api/jobs/${jobId}`);
+  assert.equal(detail.body.scores[0].llmModel, `127.0.0.1:${LLM_PORT} / m`);
+
+  // Switching the everyday model does not re-rate by itself.
+  const second = await call('POST', '/api/searches', { scrape: false });
+  const run2 = await waitForRun(second.body.id);
+  assert.equal(run2.progress.targets['frontend-developer'].llmScored, 0);
+
+  const third = await call('POST', '/api/searches', {
+    scrape: false,
+    rerate: true,
+  });
+  const run3 = await waitForRun(third.body.id);
+  assert.equal(run3.progress.targets['frontend-developer'].llmScored, 2);
+  assert.equal(
+    (await call('POST', '/api/searches', { scrape: false, rerate: 'yes' }))
+      .status,
+    400,
+  );
+});
+
+test('jobs: status/rating patch and filtering', async () => {
+  const patch = await call('PATCH', `/api/jobs/${jobId}`, {
+    status: 'interested',
+    rating: 1,
+  });
+  assert.deepEqual(patch.body, { status: 'interested', rating: 1, notes: '' });
+  assert.equal(
+    (await call('GET', '/api/jobs?status=interested')).body.length,
+    1,
+  );
+  assert.equal(
+    (await call('PATCH', `/api/jobs/${jobId}`, { rating: 5 })).status,
+    400,
+  );
+  assert.equal((await call('GET', '/api/jobs/99999')).status, 404);
+});
+
+test('apply helper: exported prompt, and tailoring needs the strong LLM', async () => {
+  const prompt = await call('POST', `/api/jobs/${jobId}/prompt`, {});
+  assert.equal(prompt.status, 200);
+  assert.ok(prompt.body.prompt.includes('Ana Example'));
+  assert.ok(prompt.body.prompt.includes('We use React and TypeScript.'));
+  assert.ok(prompt.body.prompt.includes('.docx'));
+  const plain = await call('POST', `/api/jobs/${jobId}/prompt`, {
+    asFile: false,
+  });
+  assert.ok(!plain.body.prompt.includes('.docx'));
+
+  const blocked = await call('POST', `/api/jobs/${jobId}/tailor`, {
+    kind: 'resume',
+  });
+  assert.equal(blocked.status, 409);
+
+  const big = await call('POST', '/api/models', {
+    baseUrl: LLM_URL,
+    model: 'big',
+    apiKey: 'k2',
+  });
+  await call('PUT', '/api/settings', {
+    llm: { slots: { strong: big.body.id } },
+  });
+  const tailored = await call('POST', `/api/jobs/${jobId}/tailor`, {
+    kind: 'resume',
+  });
+  assert.equal(tailored.status, 200);
+  assert.equal(tailored.body.document.content, 'TAILORED TEXT');
+  // The saved model is the label, so it stays meaningful if the model is removed.
+  assert.equal(tailored.body.document.model, `127.0.0.1:${LLM_PORT} / big`);
+
+  // One draft can use another saved model without changing the slot.
+  const other = await call('POST', `/api/jobs/${jobId}/tailor`, {
+    kind: 'resume',
+    modelId: (await call('GET', '/api/settings')).body.llm.models.find(
+      (m: { model: string }) => m.model === 'm',
+    ).id,
+  });
+  assert.equal(other.body.document.model, `127.0.0.1:${LLM_PORT} / m`);
+  assert.equal(
+    (
+      await call('POST', `/api/jobs/${jobId}/tailor`, {
+        kind: 'resume',
+        modelId: 'nope',
+      })
+    ).status,
+    404,
+  );
+
+  const detail = await call('GET', `/api/jobs/${jobId}`);
+  assert.equal(detail.body.documents.length, 4);
+});

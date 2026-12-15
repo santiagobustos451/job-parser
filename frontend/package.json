@@ -1,0 +1,12 @@
+{
+  "name": "job-parser-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node serve.js"
+  }
+}

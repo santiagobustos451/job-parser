@@ -1,68 +1,22 @@
 # Dependencies
 node_modules/
 
-# Build output
-dist/
-build/
-
-# Logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# Runtime data
-pids
-*.pid
-*.seed
-*.pid.lock
-
-# Coverage directory used by tools like istanbul
-coverage/
-*.lcov
-
-# nyc test coverage
-.nyc_output/
-
-# Dependency directories
-package-lock.json
-yarn.lock
-
-# Optional npm cache directory
-.npm/
-
-# Optional eslint cache
-.eslintcache
-
-# Optional REPL history
-.node_repl_history
-
-# dotenv environment variables file
+# Secrets (keep .env.example tracked)
 .env
-.env.local
-.env.production
+.env.*
+!.env.example
 
-# OS generated files
+# Operational state (scraped jobs, SQLite WAL/SHM, manual backups)
+**/data/*.db
+**/data/*.db-wal
+**/data/*.db-shm
+**/data/*.db.bak
+**/data/browser-profile/
+
+
+# OS / editor
 .DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
+*.log
 
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-*~
-
-# Temporary files
+# Saved pages used as scraper fixtures while exploring
 tmp/
-temp/
-
-# Database files
-data/*.db
-data/*.db-wal
-data/*.db-shm

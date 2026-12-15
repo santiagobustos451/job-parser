@@ -1,0 +1,653 @@
+import {
+  getJob,
+  getJobScores,
+  getJobStatus,
+  listJobs,
+  setJobStatus,
+} from '../db/repos/jobs.ts';
+import type { JobStatusValue } from '../db/repos/jobs.ts';
+import { browserAvailability, browserSession } from '../browser/session.ts';
+import { listScreens } from '../browser/screens.ts';
+import { insertDocument, listDocuments } from '../db/repos/documents.ts';
+import { getProfile, saveProfile } from '../db/repos/profile.ts';
+import { getSearchRun, listSearchRuns } from '../db/repos/searches.ts';
+import {
+  getSettings,
+  setBrowserSettings,
+  setSearchSettings,
+} from '../db/repos/settings.ts';
+import { listSources } from '../jobs/source.ts';
+import {
+  createTarget,
+  deleteTarget,
+  getTarget,
+  listTargets,
+  updateTarget,
+} from '../db/repos/targets.ts';
+import { validateMasterProfile } from '../domain/cv/validate.ts';
+import { cvSkills } from '../domain/cv/summary.ts';
+import {
+  buildApplicationMessages,
+  buildApplicationPrompt,
+} from '../domain/prompts/application.ts';
+import type { ApplicationKind } from '../domain/prompts/application.ts';
+import { draftTarget } from '../domain/target-draft.ts';
+import {
+  MAX_INSTRUCTION_LENGTH,
+  MIN_INSTRUCTION_LENGTH,
+  parseEditableTarget,
+  reviseTarget,
+} from '../domain/target-revise.ts';
+import { parseTargetInput } from '../domain/targets.ts';
+import { slugify } from '../domain/text.ts';
+import { getLLM, providerFor, tryGetLLM } from '../llm/slots.ts';
+import {
+  addModel,
+  applySlots,
+  findModel,
+  removeModel,
+  testModel,
+  updateModel,
+} from '../domain/llm-models.ts';
+import { startSearch } from '../runs/search-run.ts';
+import type {
+  BrowserSettings,
+  LlmModel,
+  SearchSettings,
+} from '../types/settings.ts';
+import { ApiError } from './errors.ts';
+import { route } from './http.ts';
+import type { Route } from './http.ts';
+
+type Obj = Record<string, unknown>;
+
+function asObject(body: unknown, what = 'Body'): Obj {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new ApiError(400, 'invalid_body', `${what} must be a JSON object`);
+  }
+  return body as Obj;
+}
+
+function parseId(value: string | undefined): number {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id < 1) {
+    throw new ApiError(400, 'invalid_id', 'Id must be a positive integer');
+  }
+  return id;
+}
+
+function intParam(
+  query: URLSearchParams,
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const raw = query.get(name);
+  if (raw === null) {
+    return fallback;
+  }
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new ApiError(
+      400,
+      'invalid_query',
+      `"${name}" must be an integer from ${min} to ${max}`,
+    );
+  }
+  return value;
+}
+
+function requireJob(id: number) {
+  const job = getJob(id);
+  if (!job) {
+    throw new ApiError(404, 'job_not_found', `Job ${id} not found`);
+  }
+  return job;
+}
+
+function requireProfile() {
+  const profile = getProfile();
+  if (!profile) {
+    throw new ApiError(409, 'profile_missing', 'Upload your master CV first');
+  }
+  return profile;
+}
+
+// --- Settings ---
+
+function publicModel(model: LlmModel) {
+  return {
+    id: model.id,
+    label: model.label,
+    baseUrl: model.baseUrl,
+    model: model.model,
+    hasKey: model.apiKey !== '',
+  };
+}
+
+async function settingsResponse() {
+  const settings = getSettings();
+  const supportedPlatforms = await Promise.all(
+    listSources().map(async (source) => {
+      const availability = await source.availability();
+      return {
+        id: source.id,
+        label: source.label,
+        needsBrowser: source.needsBrowser,
+        available: availability.ok,
+        ...(availability.ok ? {} : { reason: availability.reason }),
+      };
+    }),
+  );
+  return {
+    llm: {
+      models: settings.llmModels.map(publicModel),
+      slots: settings.llmSlots,
+    },
+    search: settings.search,
+    browser: settings.browser,
+    supportedPlatforms,
+  };
+}
+
+function parseSearchSettings(value: unknown): SearchSettings {
+  const o = asObject(value, 'search');
+  const current = getSettings().search;
+  const next: SearchSettings = { ...current };
+
+  if (o.platforms !== undefined) {
+    const known = listSources().map((s) => s.id);
+    if (
+      !Array.isArray(o.platforms) ||
+      o.platforms.length === 0 ||
+      o.platforms.some((p) => typeof p !== 'string' || !known.includes(p))
+    ) {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        `search.platforms must be a non-empty subset of: ${known.join(', ')}`,
+      );
+    }
+    next.platforms = o.platforms as string[];
+  }
+  if (o.country !== undefined) {
+    if (typeof o.country !== 'string' || o.country.trim() === '') {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        'search.country must be a non-empty string',
+      );
+    }
+    next.country = o.country.trim();
+  }
+  for (const [field, min, max] of [
+    ['resultsWanted', 1, 100],
+    ['hoursOld', 1, 24 * 60],
+    ['llmTopN', 0, 100],
+    ['maxPagesPerQuery', 1, 10],
+  ] as const) {
+    if (o[field] !== undefined) {
+      const n = o[field];
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < min || n > max) {
+        throw new ApiError(
+          400,
+          'invalid_settings',
+          `search.${field} must be an integer from ${min} to ${max}`,
+        );
+      }
+      next[field] = n;
+    }
+  }
+  return next;
+}
+
+function parseBrowserSettings(value: unknown): BrowserSettings {
+  const o = asObject(value, 'browser');
+  const next: BrowserSettings = { ...getSettings().browser };
+
+  if (o.executablePath !== undefined) {
+    if (o.executablePath !== null && typeof o.executablePath !== 'string') {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        'browser.executablePath must be a string or null',
+      );
+    }
+    next.executablePath = o.executablePath?.trim() || null;
+  }
+  if (o.screen !== undefined) {
+    const ok =
+      o.screen === 'secondary' ||
+      o.screen === 'primary' ||
+      (typeof o.screen === 'number' &&
+        Number.isInteger(o.screen) &&
+        o.screen >= 0);
+    if (!ok) {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        'browser.screen must be "secondary", "primary" or a display index',
+      );
+    }
+    next.screen = o.screen as BrowserSettings['screen'];
+  }
+  if (o.keepOpen !== undefined) {
+    if (typeof o.keepOpen !== 'boolean') {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        'browser.keepOpen must be true or false',
+      );
+    }
+    next.keepOpen = o.keepOpen;
+  }
+  return next;
+}
+
+// --- Routes ---
+
+export const routes: Route[] = [
+  route('GET', '/api/health', () => ({
+    body: {
+      status: 'ok',
+      setup: {
+        llmCheapConfigured: getSettings().llmCheap !== null,
+        llmStrongConfigured: getSettings().llmStrong !== null,
+        profileLoaded: getProfile() !== null,
+        targetCount: listTargets().length,
+      },
+    },
+  })),
+
+  // Profile
+  route('GET', '/api/profile', () => {
+    const profile = getProfile();
+    if (!profile) {
+      throw new ApiError(404, 'profile_missing', 'No master CV uploaded yet');
+    }
+    return { body: profile };
+  }),
+  route('PUT', '/api/profile', ({ body }) => {
+    const result = validateMasterProfile(body);
+    if (!result.ok) {
+      throw new ApiError(
+        400,
+        'invalid_profile',
+        'Master CV is not valid',
+        result.errors,
+      );
+    }
+    return { body: saveProfile(result.value) };
+  }),
+
+  // Settings
+  route('GET', '/api/settings', async () => ({
+    body: await settingsResponse(),
+  })),
+  route('PUT', '/api/settings', async ({ body }) => {
+    const o = asObject(body);
+    // Parse everything first so an invalid field changes nothing.
+    const llm = o.llm === undefined ? {} : asObject(o.llm, 'llm');
+    const search =
+      o.search === undefined ? undefined : parseSearchSettings(o.search);
+    const browser =
+      o.browser === undefined ? undefined : parseBrowserSettings(o.browser);
+
+    // Slots are validated and saved together, so they go first: if they are
+    // invalid nothing else is written.
+    if (llm.slots !== undefined) applySlots(llm.slots);
+    if (search !== undefined) setSearchSettings(search);
+    if (browser !== undefined) setBrowserSettings(browser);
+    return { body: await settingsResponse() };
+  }),
+
+  // Saved models
+  route('POST', '/api/models', ({ body }) => ({
+    status: 201,
+    body: publicModel(addModel(body)),
+  })),
+  route('PUT', '/api/models/:id', ({ params, body }) => ({
+    body: publicModel(updateModel(params.id as string, body)),
+  })),
+  route('DELETE', '/api/models/:id', ({ params }) => {
+    removeModel(params.id as string);
+    return { status: 204, body: null };
+  }),
+  route('POST', '/api/models/:id/test', async ({ params }) => ({
+    body: await testModel(params.id as string),
+  })),
+
+  // Browser window
+  route('GET', '/api/browser/screens', async () => ({
+    body: { screens: await listScreens() },
+  })),
+  route('POST', '/api/browser/open', async ({ body }) => {
+    const url = body === undefined ? undefined : asObject(body).url;
+    if (url !== undefined) {
+      let valid = false;
+      try {
+        valid =
+          typeof url === 'string' &&
+          ['http:', 'https:'].includes(new URL(url).protocol);
+      } catch {
+        // falls through to the 400 below
+      }
+      if (!valid) {
+        throw new ApiError(
+          400,
+          'invalid_body',
+          '"url" must be an http:// or https:// address',
+        );
+      }
+    }
+    const availability = await browserAvailability();
+    if (!availability.ok) {
+      throw new ApiError(409, 'browser_unavailable', availability.reason);
+    }
+    try {
+      await browserSession.open(url as string | undefined);
+    } catch (error) {
+      throw new ApiError(
+        500,
+        'browser_failed',
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+    return { body: { ok: true } };
+  }),
+
+  // Targets
+  route('GET', '/api/targets', () => ({ body: listTargets() })),
+  route('POST', '/api/targets/draft', async ({ body }) => {
+    const o = asObject(body);
+    const description =
+      typeof o.description === 'string' ? o.description.trim() : '';
+    if (description.length < 10) {
+      throw new ApiError(
+        400,
+        'invalid_body',
+        '"description" must be at least 10 characters',
+      );
+    }
+    const profile = getProfile();
+    const llm = getLLM('cheap');
+    try {
+      const draft = await draftTarget(
+        llm,
+        description,
+        profile ? cvSkills(profile.masterCv) : [],
+      );
+      return { body: { ...draft, description } };
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(
+        502,
+        'llm_failed',
+        error instanceof Error ? error.message : 'LLM request failed',
+      );
+    }
+  }),
+  route('POST', '/api/targets/revise', async ({ body }) => {
+    const o = asObject(body);
+    const instruction =
+      typeof o.instruction === 'string' ? o.instruction.trim() : '';
+    if (
+      instruction.length < MIN_INSTRUCTION_LENGTH ||
+      instruction.length > MAX_INSTRUCTION_LENGTH
+    ) {
+      throw new ApiError(
+        400,
+        'invalid_body',
+        `"instruction" must be ${MIN_INSTRUCTION_LENGTH}-${MAX_INSTRUCTION_LENGTH} characters`,
+      );
+    }
+    const current = parseEditableTarget(o.target);
+    const llm = getLLM('cheap');
+    try {
+      return { body: await reviseTarget(llm, current, instruction) };
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(
+        502,
+        'llm_failed',
+        error instanceof Error ? error.message : 'LLM request failed',
+      );
+    }
+  }),
+  route('POST', '/api/targets', ({ body }) => {
+    const input = parseTargetInput(body);
+    const requestedId = (body as Obj).id;
+    const id =
+      typeof requestedId === 'string' && requestedId
+        ? slugify(requestedId)
+        : slugify(input.name);
+    if (getTarget(id)) {
+      throw new ApiError(409, 'target_exists', `Target "${id}" already exists`);
+    }
+    return { status: 201, body: createTarget(id, input) };
+  }),
+  route('PUT', '/api/targets/:id', ({ params, body }) => {
+    const target = updateTarget(params.id as string, parseTargetInput(body));
+    if (!target) {
+      throw new ApiError(
+        404,
+        'target_not_found',
+        `Target "${params.id}" not found`,
+      );
+    }
+    return { body: target };
+  }),
+  route('DELETE', '/api/targets/:id', ({ params }) => {
+    if (!deleteTarget(params.id as string)) {
+      throw new ApiError(
+        404,
+        'target_not_found',
+        `Target "${params.id}" not found`,
+      );
+    }
+    return { status: 204, body: null };
+  }),
+
+  // Searches
+  route('POST', '/api/searches', ({ body }) => {
+    const o = body === undefined ? {} : asObject(body);
+    if (
+      o.targetIds !== undefined &&
+      (!Array.isArray(o.targetIds) ||
+        o.targetIds.some((t) => typeof t !== 'string'))
+    ) {
+      throw new ApiError(
+        400,
+        'invalid_body',
+        '"targetIds" must be an array of strings',
+      );
+    }
+    if (o.scrape !== undefined && typeof o.scrape !== 'boolean') {
+      throw new ApiError(400, 'invalid_body', '"scrape" must be a boolean');
+    }
+    if (o.rerate !== undefined && typeof o.rerate !== 'boolean') {
+      throw new ApiError(400, 'invalid_body', '"rerate" must be a boolean');
+    }
+    const id = startSearch({
+      targetIds: o.targetIds as string[] | undefined,
+      scrape: (o.scrape as boolean | undefined) ?? true,
+      rerate: (o.rerate as boolean | undefined) ?? false,
+    });
+    return { status: 202, body: getSearchRun(id) };
+  }),
+  route('GET', '/api/searches', ({ query }) => ({
+    body: listSearchRuns(intParam(query, 'limit', 10, 1, 50)),
+  })),
+  route('GET', '/api/searches/:id', ({ params }) => {
+    const run = getSearchRun(parseId(params.id));
+    if (!run) {
+      throw new ApiError(
+        404,
+        'search_not_found',
+        `Search ${params.id} not found`,
+      );
+    }
+    return { body: run };
+  }),
+
+  // Jobs
+  route('GET', '/api/jobs', ({ query }) => {
+    const status = query.get('status');
+    if (
+      status !== null &&
+      !['new', 'interested', 'skipped', 'applied'].includes(status)
+    ) {
+      throw new ApiError(
+        400,
+        'invalid_query',
+        '"status" must be new, interested, skipped, or applied',
+      );
+    }
+    const sort = query.get('sort') ?? 'score';
+    if (sort !== 'score' && sort !== 'date') {
+      throw new ApiError(400, 'invalid_query', '"sort" must be score or date');
+    }
+    const minScoreRaw = query.get('minScore');
+    const minScore = minScoreRaw === null ? undefined : Number(minScoreRaw);
+    if (minScore !== undefined && !Number.isFinite(minScore)) {
+      throw new ApiError(400, 'invalid_query', '"minScore" must be a number');
+    }
+    return {
+      body: listJobs({
+        targetId: query.get('target') ?? undefined,
+        status: (status as JobStatusValue | null) ?? undefined,
+        minScore,
+        sort,
+        limit: intParam(query, 'limit', 50, 1, 200),
+        offset: intParam(query, 'offset', 0, 0, 1_000_000),
+      }),
+    };
+  }),
+  route('GET', '/api/jobs/:id', ({ params }) => {
+    const job = requireJob(parseId(params.id));
+    return {
+      body: {
+        job,
+        status: getJobStatus(job.id),
+        scores: getJobScores(job.id),
+        documents: listDocuments(job.id),
+      },
+    };
+  }),
+  route('PATCH', '/api/jobs/:id', ({ params, body }) => {
+    const job = requireJob(parseId(params.id));
+    const o = asObject(body);
+    const current = getJobStatus(job.id);
+
+    if (
+      o.status !== undefined &&
+      !['new', 'interested', 'skipped', 'applied'].includes(o.status as string)
+    ) {
+      throw new ApiError(
+        400,
+        'invalid_body',
+        '"status" must be new, interested, skipped, or applied',
+      );
+    }
+    if (o.rating !== undefined && ![-1, 0, 1].includes(o.rating as number)) {
+      throw new ApiError(400, 'invalid_body', '"rating" must be -1, 0, or 1');
+    }
+    if (o.notes !== undefined && typeof o.notes !== 'string') {
+      throw new ApiError(400, 'invalid_body', '"notes" must be a string');
+    }
+
+    const next = {
+      status: (o.status as JobStatusValue | undefined) ?? current.status,
+      rating: (o.rating as -1 | 0 | 1 | undefined) ?? current.rating,
+      notes: (o.notes as string | undefined) ?? current.notes,
+    };
+    setJobStatus(job.id, next);
+    return { body: next };
+  }),
+
+  // Apply helper
+  route('POST', '/api/jobs/:id/prompt', ({ params, body }) => {
+    const job = requireJob(parseId(params.id));
+    const kind = parseKind(
+      body === undefined ? undefined : asObject(body).kind,
+      'both',
+    );
+    const asFile = body === undefined ? true : asObject(body).asFile !== false;
+    const prompt = buildApplicationPrompt(
+      requireProfile().masterCv,
+      job,
+      kind,
+      asFile,
+    );
+    const document = insertDocument(job.id, 'prompt', prompt, null);
+    return { body: { prompt, document } };
+  }),
+  route('POST', '/api/jobs/:id/tailor', async ({ params, body }) => {
+    const job = requireJob(parseId(params.id));
+    const kind = parseKind(asObject(body).kind, undefined);
+    if (kind === 'both') {
+      throw new ApiError(
+        400,
+        'invalid_body',
+        '"kind" must be resume or cover_letter',
+      );
+    }
+    const requestedModel = asObject(body).modelId;
+    if (requestedModel !== undefined && typeof requestedModel !== 'string') {
+      throw new ApiError(400, 'invalid_body', '"modelId" must be a string');
+    }
+    const llm =
+      requestedModel === undefined
+        ? tryGetLLM('strong')
+        : providerFor(findModel(requestedModel));
+    if (!llm) {
+      throw new ApiError(
+        409,
+        'llm_not_configured',
+        'No writing model is set. Use the exported prompt, or add one in settings',
+      );
+    }
+    const { system, user } = buildApplicationMessages(
+      requireProfile().masterCv,
+      job,
+      kind,
+    );
+    try {
+      const response = await llm.complete([system, user]);
+      if (!response.content) {
+        throw new Error('The model returned no text');
+      }
+      const document = insertDocument(
+        job.id,
+        kind,
+        response.content,
+        llm.label,
+      );
+      return { body: { document } };
+    } catch (error) {
+      throw new ApiError(
+        502,
+        'llm_failed',
+        error instanceof Error ? error.message : 'LLM request failed',
+      );
+    }
+  }),
+];
+
+function parseKind(
+  value: unknown,
+  fallback: ApplicationKind | undefined,
+): ApplicationKind {
+  if (value === undefined && fallback) {
+    return fallback;
+  }
+  if (value === 'resume' || value === 'cover_letter' || value === 'both') {
+    return value;
+  }
+  throw new ApiError(
+    400,
+    'invalid_body',
+    '"kind" must be resume, cover_letter, or both',
+  );
+}

@@ -1,0 +1,37 @@
+# Backend API (v1)
+
+Base URL `http://127.0.0.1:3001` (`npm start`, `--port`, `--origin <frontend origin>`). JSON only: bodies need `Content-Type: application/json`. Default allowed browser origins: `http://localhost:5173`, `http://127.0.0.1:5173`.
+
+Errors: `{ "error": { "code", "message", "details"? } }`. Common codes: `invalid_*` (400), `*_not_found` (404), `profile_missing` / `llm_not_configured` / `search_running` / `target_exists` (409), `llm_failed` / `llm_bad_output` (502).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/health` | `{status, setup:{llmCheapConfigured, llmStrongConfigured, profileLoaded, targetCount}}`; drives the setup checklist |
+| GET | `/api/profile` | `{masterCv, hash, updatedAt}`; 404 `profile_missing` if none |
+| PUT | `/api/profile` | Body = master CV JSON (`identity`, `experience`, `education`, `skills`, `languages`). 400 `invalid_profile` with `details: [{path, message}]` |
+| GET | `/api/settings` | `{llm:{models:[{id,label,baseUrl,model,hasKey}], slots:{cheap,strong}}, search, browser, supportedPlatforms:[{id,label,needsBrowser,available,reason?}]}`. Platform ids are job sources (one per JobSpy site, more later); unavailable ones cannot be selected. `label` is generated ("Groq / openai/gpt-oss-20b"); API keys are never returned. Either slot may be null (no model): searches then rank by keywords and the AI features return 409 `llm_not_configured` |
+| PUT | `/api/settings` | Partial: `{llm?:{slots?:{cheap?: id\|null, strong?: id\|null}}, search?:{platforms?,country?,resultsWanted?,hoursOld?,llmTopN?,maxPagesPerQuery? (1-10, browser-driven sources)}, browser?:{screen?: "secondary"\|"primary"\|index, executablePath?: string\|null, keepOpen?: boolean}}`. Each slot must be the id of a saved model or null |
+| GET | `/api/browser/screens` | `{screens:[{index,x,y,width,height,primary}]}`; `[]` when displays cannot be detected (Linux/X11 only for now) |
+| POST | `/api/browser/open` | `{url?}` (http/https only, else 400). Opens the shared browser window and keeps it open until the user closes it. 409 `browser_unavailable` (with reason) if Chromium or `playwright-core` is missing; 500 `browser_failed` if it cannot launch |
+| POST | `/api/models` | `{baseUrl?, model, apiKey?}` -> 201 `{id,label,baseUrl,model,hasKey}`. `baseUrl` defaults to OpenAI. 409 `model_exists` for the same provider and model (edit it instead), 400 `invalid_model` |
+| PUT | `/api/models/:id` | Partial `{baseUrl?, model?, apiKey?}`. Omitting `apiKey` keeps the stored key. The label follows the new address/model. 404 `model_not_found` |
+| DELETE | `/api/models/:id` | 204. Slots that used it become null. 409 `search_running` while a search is running |
+| POST | `/api/models/:id/test` | One tiny completion to check address, model and key -> `{ok, label, ms}`; 502 `llm_failed` with the provider's message |
+| GET | `/api/targets` | All targets |
+| POST | `/api/targets/draft` | `{description}` -> unsaved draft `{name, searchTerms, preferredKeywords, excludedTitleKeywords, queries, queriesEs, description}` via the cheap LLM. Title and keyword lists are bilingual (English and Spanish); `queriesEs` are Spanish search queries |
+| POST | `/api/targets/revise` | `{target:{name,searchTerms,preferredKeywords,excludedTitleKeywords,queries,queriesEs}, instruction}` (instruction 3-1000 chars) -> `{target, changes}`, a proposal that is **not saved**. `changes` is `[{field:'name',from,to} \| {field,added[],removed[]}]`, computed in code. Only those six fields can change: never location rules, `id` or `enabled`. 400 on bad input, 502 `llm_bad_output` / `llm_failed` |
+| POST | `/api/targets` | Target body (below). Optional `id`; defaults to a slug of `name`. 201 |
+| PUT | `/api/targets/:id` | Full replace |
+| DELETE | `/api/targets/:id` | 204. Removes the target's job links, not the jobs |
+| POST | `/api/searches` | `{targetIds?: string[], scrape?: boolean, rerate?: boolean}` -> 202 run. `scrape:false` only re-scores stored jobs. Jobs that already have a fresh AI rating are not rated again unless `rerate:true`, which re-rates the top `llmTopN` jobs of each target with the current everyday model. 409 if one is running or no CV |
+| GET | `/api/searches` | Recent runs, newest first (`?limit`) |
+| GET | `/api/searches/:id` | `{id, state: running\|done\|failed, startedAt, finishedAt, error, progress}`; poll every ~2s. `progress.targets[id]` = `{state, fetched, rejectedLocation, rejectedTitle, kept, inserted, existing, scored, llmScored, llmFailed, errors[]}`; `progress.llm` = `ok\|not_configured` |
+| GET | `/api/jobs` | `?target=&status=&minScore=&sort=score\|date&limit=&offset=`. Items: `{job (no description), status:{status,rating,notes}, best:{targetId, rank, detScore, llmScore, llmReason}}`, best first |
+| GET | `/api/jobs/:id` | `{job (full), status, scores[] per target (each with `llmModel`, the label of the model that rated it), documents[]}` |
+| PATCH | `/api/jobs/:id` | `{status?: new\|interested\|skipped\|applied, rating?: -1\|0\|1, notes?}` |
+| POST | `/api/jobs/:id/prompt` | `{kind?: resume\|cover_letter\|both, asFile?: boolean (default true: prompt asks the model for a .docx/.pdf)}` -> `{prompt, document}` (CV + job + instructions, no LLM) |
+| POST | `/api/jobs/:id/tailor` | `{kind: resume\|cover_letter, modelId?}` -> `{document}` via the writing model, or the saved model `modelId`. `document.model` is the label. 409 `llm_not_configured` if no writing model and no `modelId`; 404 for an unknown `modelId` |
+
+Target body: `{name, description?, searchTerms[], preferredKeywords?[], excludedTitleKeywords?[], queries?[], queriesEs?[], remotePolicy?: remote_ok\|remote_only\|onsite_only, remoteRegions?[], onsiteCities?[], allowUnspecifiedRemote?, enabled?}`. `queries` defaults to `searchTerms`. Job boards are queried with `queries` x (`onsiteCities` and/or "Remote"); `remoteRegions` is only used to filter results.
+
+Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.6 x LLM fit when the cheap LLM has scored the job. Only the top `llmTopN` jobs per target by deterministic score get an LLM score.

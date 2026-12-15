@@ -1,0 +1,168 @@
+import { getDb, transaction } from '../client.ts';
+import { modelLabel } from '../../llm/label.ts';
+import type {
+  BrowserSettings,
+  LlmConfig,
+  LlmModel,
+  LlmSlots,
+  SearchSettings,
+  Settings,
+} from '../../types/settings.ts';
+
+export const defaultSearchSettings: SearchSettings = {
+  platforms: ['indeed'],
+  country: 'Argentina',
+  resultsWanted: 20,
+  hoursOld: 72,
+  llmTopN: 15,
+  maxPagesPerQuery: 3,
+};
+
+export const defaultBrowserSettings: BrowserSettings = {
+  executablePath: null,
+  screen: 'secondary',
+  keepOpen: false,
+};
+
+function readKey<T>(key: string): T | null {
+  const row = getDb()
+    .prepare('SELECT value FROM settings WHERE key = ?')
+    .get(key) as { value: string } | undefined;
+  return row ? (JSON.parse(row.value) as T) : null;
+}
+
+function writeKey(key: string, value: unknown): void {
+  getDb()
+    .prepare(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    )
+    .run(key, JSON.stringify(value));
+}
+
+function deleteKey(key: string): void {
+  getDb().prepare('DELETE FROM settings WHERE key = ?').run(key);
+}
+
+type StoredModel = LlmConfig & { id: string };
+
+const EMPTY_SLOTS: LlmSlots = { cheap: null, strong: null };
+
+/**
+ * Turns the old `llm.cheap` / `llm.strong` keys into the model library, once.
+ * Identical configs become one model used by both slots.
+ */
+function convertLegacyModels(): void {
+  if (readKey('llm.models') !== null) {
+    return;
+  }
+  const cheap = readKey<LlmConfig>('llm.cheap');
+  const strong = readKey<LlmConfig>('llm.strong');
+  if (!cheap && !strong) {
+    return;
+  }
+  transaction(() => {
+    const models: StoredModel[] = [];
+    const slots: LlmSlots = { ...EMPTY_SLOTS };
+    for (const [slot, config] of [
+      ['cheap', cheap],
+      ['strong', strong],
+    ] as const) {
+      if (!config) continue;
+      let existing = models.find(
+        (m) =>
+          m.baseUrl === config.baseUrl &&
+          m.model === config.model &&
+          m.apiKey === config.apiKey,
+      );
+      if (!existing) {
+        existing = { id: newModelId(models, config), ...config };
+        models.push(existing);
+      }
+      slots[slot] = existing.id;
+    }
+    writeKey('llm.models', models);
+    writeKey('llm.slots', slots);
+    deleteKey('llm.cheap');
+    deleteKey('llm.strong');
+  });
+}
+
+/** A stable id from the label, made unique among `models`. */
+export function newModelId(
+  models: { id: string }[],
+  config: LlmConfig,
+): string {
+  const base =
+    modelLabel(config.baseUrl, config.model)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'model';
+  let id = base;
+  for (let n = 2; models.some((m) => m.id === id); n++) {
+    id = `${base}-${n}`;
+  }
+  return id;
+}
+
+function toModel(stored: StoredModel): LlmModel {
+  return {
+    ...stored,
+    label: modelLabel(stored.baseUrl, stored.model),
+  };
+}
+
+export function listModels(): LlmModel[] {
+  convertLegacyModels();
+  return (readKey<StoredModel[]>('llm.models') ?? []).map(toModel);
+}
+
+export function getLlmSlots(): LlmSlots {
+  convertLegacyModels();
+  return { ...EMPTY_SLOTS, ...readKey<Partial<LlmSlots>>('llm.slots') };
+}
+
+/** Replaces the library. Slots that point to a model that is gone become null. */
+export function saveModels(models: StoredModel[]): void {
+  transaction(() => {
+    writeKey('llm.models', models);
+    const slots = getLlmSlots();
+    const ids = new Set(models.map((m) => m.id));
+    writeKey('llm.slots', {
+      cheap: slots.cheap && ids.has(slots.cheap) ? slots.cheap : null,
+      strong: slots.strong && ids.has(slots.strong) ? slots.strong : null,
+    });
+  });
+}
+
+export function setLlmSlots(slots: LlmSlots): void {
+  writeKey('llm.slots', slots);
+}
+
+export function getSettings(): Settings {
+  const llmModels = listModels();
+  const llmSlots = getLlmSlots();
+  const byId = (id: string | null) =>
+    llmModels.find((m) => m.id === id) ?? null;
+  return {
+    llmModels,
+    llmSlots,
+    llmCheap: byId(llmSlots.cheap),
+    llmStrong: byId(llmSlots.strong),
+    search: {
+      ...defaultSearchSettings,
+      ...readKey<Partial<SearchSettings>>('search'),
+    },
+    browser: {
+      ...defaultBrowserSettings,
+      ...readKey<Partial<BrowserSettings>>('browser'),
+    },
+  };
+}
+
+export function setSearchSettings(search: SearchSettings): void {
+  writeKey('search', search);
+}
+
+export function setBrowserSettings(browser: BrowserSettings): void {
+  writeKey('browser', browser);
+}

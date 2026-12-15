@@ -1,0 +1,424 @@
+import { api } from '../api.js';
+import { fill, errorNotice, h, toast } from '../dom.js';
+
+const BASE_URLS = [
+  ['https://api.openai.com/v1', 'OpenAI'],
+  ['https://api.groq.com/openai/v1', 'Groq'],
+  ['https://openrouter.ai/api/v1', 'OpenRouter'],
+  ['http://localhost:11434/v1', 'Ollama (local)'],
+];
+
+function modelsSection(initial) {
+  let state = initial;
+  const listHost = h('div');
+  const formHost = h('div');
+  const note = h('div');
+  const cheapSelect = h('select', { 'aria-label': 'Everyday model' });
+  const strongSelect = h('select', { 'aria-label': 'Writing model' });
+
+  function fillSelects(cheap, strong) {
+    const options = () => [
+      h('option', { value: '' }, 'None'),
+      ...state.models.map((m) => h('option', { value: m.id }, m.label)),
+    ];
+    fill(cheapSelect, ...options());
+    fill(strongSelect, ...options());
+    const ids = new Set(state.models.map((m) => m.id));
+    cheapSelect.value = ids.has(cheap) ? cheap : '';
+    strongSelect.value = ids.has(strong) ? strong : '';
+    fill(
+      note,
+      state.models.length === 0
+        ? h('div', { class: 'notice' }, 'No models yet. Add one below to rate jobs and use the AI helpers.')
+        : cheapSelect.value === ''
+          ? h(
+              'div',
+              { class: 'notice' },
+              'No everyday model is chosen, so jobs are ranked by keywords only and the AI helpers are off.',
+            )
+          : null,
+    );
+  }
+
+  function drawList() {
+    fill(
+      listHost,
+      state.models.length
+        ? h(
+            'ul',
+            { class: 'targets-list' },
+            state.models.map((m) => {
+              const uses = [
+                state.slots.cheap === m.id ? 'everyday model' : null,
+                state.slots.strong === m.id ? 'writing model' : null,
+              ].filter(Boolean);
+              return h(
+                'li',
+                null,
+                h(
+                  'div',
+                  null,
+                  h('div', { class: 'name' }, m.label),
+                  h(
+                    'div',
+                    { class: 'help' },
+                    `${m.baseUrl}${m.hasKey ? ', key saved' : ''}${uses.length ? `. Used as ${uses.join(' and ')}.` : ''}`,
+                  ),
+                ),
+                h(
+                  'div',
+                  { class: 'row' },
+                  h('button', { type: 'button', onclick: (e) => test(m, e.currentTarget) }, 'Test'),
+                  h('button', { type: 'button', onclick: () => showForm(m) }, 'Edit'),
+                  h('button', { type: 'button', class: 'danger', onclick: () => remove(m, uses) }, 'Remove'),
+                ),
+              );
+            }),
+          )
+        : null,
+    );
+  }
+
+  async function refresh() {
+    const keep = { cheap: cheapSelect.value, strong: strongSelect.value };
+    state = (await api.getSettings()).llm;
+    drawList();
+    fillSelects(keep.cheap, keep.strong);
+  }
+
+  async function test(model, button) {
+    button.disabled = true;
+    button.textContent = 'Testing...';
+    try {
+      const result = await api.testModel(model.id);
+      toast(`${result.label} works (${result.ms} ms)`);
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Test';
+    }
+  }
+
+  async function remove(model, uses) {
+    const warning = uses.length ? ` Your ${uses.join(' and ')} will become empty.` : '';
+    if (!confirm(`Remove ${model.label}?${warning}`)) return;
+    try {
+      await api.deleteModel(model.id);
+      toast('Model removed');
+      await refresh();
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  }
+
+  function showForm(model) {
+    const baseUrl = h('input', {
+      type: 'url',
+      list: 'base-urls',
+      value: model?.baseUrl ?? '',
+      placeholder: 'https://api.openai.com/v1',
+    });
+    const name = h('input', { type: 'text', value: model?.model ?? '', placeholder: 'Model name' });
+    const apiKey = h('input', {
+      type: 'password',
+      autocomplete: 'off',
+      placeholder: model?.hasKey
+        ? 'Key saved. Leave blank to keep it'
+        : 'Paste your API key (leave empty for a local server)',
+    });
+    const feedback = h('div');
+    async function save() {
+      const body = {
+        baseUrl: baseUrl.value.trim() || undefined,
+        model: name.value.trim(),
+        apiKey: apiKey.value.trim() || undefined,
+      };
+      try {
+        if (model) await api.updateModel(model.id, body);
+        else await api.addModel(body);
+        fill(formHost);
+        toast('Model saved');
+        await refresh();
+      } catch (error) {
+        fill(feedback, errorNotice(error));
+      }
+    }
+    fill(
+      formHost,
+      h(
+        'div',
+        { class: 'block' },
+        h('h3', null, model ? `Edit ${model.label}` : 'Add a model'),
+        h(
+          'div',
+          { class: 'two' },
+          h('label', { class: 'field' }, h('span', null, 'API address'), baseUrl),
+          h('label', { class: 'field' }, h('span', null, 'Model'), name),
+        ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, 'API key'),
+          apiKey,
+          h('span', { class: 'help' }, 'Stored on this computer only. It is never shown again.'),
+        ),
+        feedback,
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { type: 'button', class: 'primary', onclick: save }, 'Save model'),
+          h('button', { type: 'button', onclick: () => fill(formHost) }, 'Cancel'),
+        ),
+      ),
+    );
+  }
+
+  drawList();
+  fillSelects(state.slots.cheap, state.slots.strong);
+
+  return {
+    el: h(
+      'section',
+      { class: 'block' },
+      h(
+        'div',
+        null,
+        h('h2', null, 'Models'),
+        h('p', { class: 'help' }, 'Save the AI models you can use, then choose which one does each job.'),
+      ),
+      h(
+        'div',
+        { class: 'two' },
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, 'Everyday model'),
+          cheapSelect,
+          h(
+            'span',
+            { class: 'help' },
+            'Suggests search settings and rates how well jobs fit. Pick something cheap and fast.',
+          ),
+        ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, 'Writing model (optional)'),
+          strongSelect,
+          h(
+            'span',
+            { class: 'help' },
+            'Writes tailored resumes and cover letters. Without one, copy a prompt into any AI site.',
+          ),
+        ),
+      ),
+      note,
+      listHost,
+      formHost,
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => showForm(null) }, 'Add a model')),
+    ),
+    readSlots: () => ({ cheap: cheapSelect.value || null, strong: strongSelect.value || null }),
+  };
+}
+
+export async function render(root) {
+  let data;
+  try {
+    data = await api.getSettings();
+  } catch (error) {
+    root.append(h('div', { class: 'page' }, errorNotice(error)));
+    return;
+  }
+
+  const models = modelsSection(data.llm);
+
+  const s = data.search;
+  const platforms = data.supportedPlatforms.map((p) => ({
+    name: p.id,
+    label: p.label,
+    available: p.available,
+    reason: p.reason,
+    box: h('input', {
+      type: 'checkbox',
+      checked: s.platforms.includes(p.id),
+      disabled: !p.available,
+    }),
+  }));
+  const country = h('input', { type: 'text', value: s.country });
+  const num = (value, min, max) => h('input', { type: 'number', min, max, value });
+  const results = num(s.resultsWanted, 1, 100);
+  const hours = num(s.hoursOld, 1, 1440);
+  const topN = num(s.llmTopN, 0, 100);
+  const maxPages = num(s.maxPagesPerQuery, 1, 10);
+  const b = data.browser;
+  const screenSelect = h(
+    'select',
+    { 'aria-label': 'Screen for the browser window' },
+    h('option', { value: 'secondary' }, 'Second screen (or this one if there is only one)'),
+    h('option', { value: 'primary' }, 'Main screen'),
+  );
+  const chromePath = h('input', {
+    type: 'text',
+    value: b.executablePath ?? '',
+    placeholder: 'Leave blank to find Chrome or Chromium automatically',
+  });
+  const keepOpen = h('input', { type: 'checkbox', checked: b.keepOpen });
+  const screensHelp = h('span', { class: 'help' });
+  const openUrl = h('input', { type: 'url', placeholder: 'https://... (optional)', 'aria-label': 'Address to open' });
+  const feedback = h('div');
+
+  api
+    .browserScreens()
+    .then(({ screens }) => {
+      screens.forEach((sc) =>
+        screenSelect.append(
+          h(
+            'option',
+            { value: String(sc.index) },
+            `Display ${sc.index + 1}: ${sc.width}x${sc.height}${sc.primary ? ' (main)' : ''}`,
+          ),
+        ),
+      );
+      screenSelect.value = String(b.screen);
+      fill(
+        screensHelp,
+        screens.length
+          ? `Detected: ${screens.map((sc) => `${sc.width}x${sc.height}${sc.primary ? ' (main)' : ''}`).join(', ')}`
+          : 'Screens could not be detected, so the window opens wherever the system puts it.',
+      );
+    })
+    .catch(() => {
+      screenSelect.value = String(b.screen);
+    });
+  screenSelect.value = String(b.screen);
+
+  async function openWindow() {
+    try {
+      await api.openBrowser(openUrl.value.trim());
+      toast('Browser window opened');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  }
+
+  async function save() {
+    try {
+      await api.putSettings({
+        llm: { slots: models.readSlots() },
+        search: {
+          platforms: platforms.filter((p) => p.box.checked).map((p) => p.name),
+          country: country.value,
+          resultsWanted: Number(results.value),
+          hoursOld: Number(hours.value),
+          llmTopN: Number(topN.value),
+          maxPagesPerQuery: Number(maxPages.value),
+        },
+        browser: {
+          screen: ['secondary', 'primary'].includes(screenSelect.value)
+            ? screenSelect.value
+            : Number(screenSelect.value),
+          executablePath: chromePath.value.trim() || null,
+          keepOpen: keepOpen.checked,
+        },
+      });
+      fill(feedback);
+      toast('Settings saved');
+    } catch (error) {
+      fill(feedback, errorNotice(error));
+    }
+  }
+
+  root.append(
+    h(
+      'div',
+      { class: 'page' },
+      h('h1', null, 'Settings'),
+      models.el,
+      h(
+        'section',
+        { class: 'block' },
+        h('h2', null, 'Search'),
+        h(
+          'fieldset',
+          null,
+          h('span', { class: 'field-title' }, 'Job boards'),
+          platforms.map((p) =>
+            h(
+              'label',
+              { class: 'check', title: p.available ? '' : p.reason },
+              p.box,
+              p.available ? p.label : `${p.label} (unavailable: ${p.reason})`,
+            ),
+          ),
+        ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, 'Country'),
+          country,
+          h('span', { class: 'help' }, 'Used by job boards that need a country, such as Indeed.'),
+        ),
+        h(
+          'div',
+          { class: 'two' },
+          h('label', { class: 'field' }, h('span', null, 'Results per query'), results),
+          h('label', { class: 'field' }, h('span', null, 'Only jobs from the last (hours)'), hours),
+        ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, 'Jobs to rate with AI per target'),
+          topN,
+          h(
+            'span',
+            { class: 'help' },
+            'Only the best-looking jobs are rated by the model. Lower this if your provider limits requests.',
+          ),
+        ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, 'Result pages per search (browser-based boards)'),
+          maxPages,
+          h(
+            'span',
+            { class: 'help' },
+            'Each page has up to 20 jobs. More pages means slower, more polite-to-the-site searches.',
+          ),
+        ),
+      ),
+      h(
+        'section',
+        { class: 'block' },
+        h(
+          'div',
+          null,
+          h('h2', null, 'Browser window'),
+          h(
+            'p',
+            { class: 'help' },
+            'Some job boards only work in a real browser window, which opens by itself while searching.',
+          ),
+        ),
+        h('label', { class: 'field' }, h('span', null, 'Open it on'), screenSelect, screensHelp),
+        h('label', { class: 'field' }, h('span', null, 'Chrome or Chromium location'), chromePath),
+        h('label', { class: 'check' }, keepOpen, 'Keep the window open after a search finishes'),
+        h(
+          'div',
+          { class: 'row' },
+          openUrl,
+          h('button', { type: 'button', onclick: openWindow }, 'Open browser window'),
+        ),
+        h('span', { class: 'help' }, 'Use this to look at a site yourself, or to log in or accept cookies once.'),
+      ),
+      feedback,
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: save }, 'Save settings')),
+      h(
+        'datalist',
+        { id: 'base-urls' },
+        BASE_URLS.map(([value, label]) => h('option', { value }, label)),
+      ),
+    ),
+  );
+}

@@ -1,6 +1,6 @@
 # Plan: make the tool practical for daily use
 
-Status: P0 and P1 implemented (2026-12-14, commit `3919ce7`); P2.1 to P2.3 implemented (2026-12-15, branch `p2-broad-searches`), see the outcome sections. P3 implemented (2026-12-15). P2.4, P2.5, P2.6, P4 and P5 not started. Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
+Status: P0 and P1 implemented (2026-12-14, commit `3919ce7`); P2.1 to P2.3 implemented (2026-12-15, branch `p2-broad-searches`), see the outcome sections. P3 and P4 implemented (2026-12-15). Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
 
 ## Goal
 
@@ -72,6 +72,14 @@ Built: P2.1 (sweeps), P2.2 (targets as filters, recency weight) and P2.3 (remote
 - Telegram (`notify/telegram.ts`): token and chat in `settings` key `notify`; the token is never returned by the API. Settings page has "Find my chat" (takes the chat that last wrote to the bot) and "Send test message".
 - Scheduling: the daily run goes on the user's main PC (Linux Mint), not the Windows PC it was built on. `./setup.sh --daily HH:MM` (Linux, systemd user timer with `Persistent=true`) or `setup.ps1 -DailyAt HH:mm` (Windows scheduled task) install it; both run while the user is logged in, catch up after a missed start, and log to `backend/data/daily.log`. `--remove-daily` / `-RemoveDaily` undo it. The same setup scripts check Node 24+, install packages, run migrations and look for a browser; `start.sh` / `start.ps1` start the app.
 - Not verified: a real Telegram send (needs the user's bot token); the Linux scripts on a real Linux machine (run under Git Bash with a stand-in for `systemctl`); a scheduled run on either system.
+
+## P4 outcome (2026-12-15)
+
+- New sources, one file each in `jobs/sources/`: Get on Board (public API, USD monthly pay on many postings), Remotive, RemoteOK, Himalayas (searched for jobs open to the run's country), We Work Remotely (site-wide RSS), company job boards (Greenhouse, Lever, Ashby JSON for the user's list in `search.companyBoards`, Settings → Search), Bumeran (visible browser: the source opens the search page and reads the results the page itself receives, plus its job links). Plain HTTP calls to Bumeran's own API are refused by Cloudflare.
+- Live check (4 search words each, 72 h): Get on Board 5 jobs, Himalayas 12, We Work Remotely 9, RemoteOK 4 (all US/UK/Europe only), Bumeran 2, company boards 50 for gitlab + toptal (43 closed to Argentina), Remotive 0 (nothing that recent).
+- Remote eligibility also reads the location: a remote job whose location names only other places ("Remote (US Only)", "Remote (Europe)") is not eligible.
+- Duplicates (P4.6): normalized company + title within 30 days (migration 007, `dedupeKey`). Later copies point to the first (`duplicate_of`), are hidden from lists, scoring and the digest, and the job page lists "Also posted on". A run links a repeat's target to the original. On the local data this merged LinkedIn's per-city repeats and a LinkedIn/Computrabajo pair.
+- Not built: LinkedIn job-alert emails (P4.5, only needed if the LinkedIn source degrades). The company list starts empty.
 
 ## Phase P0: make it run here
 

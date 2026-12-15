@@ -289,6 +289,17 @@ export async function render(root) {
             { href: job.directUrl ?? job.url, target: '_blank', rel: 'noopener noreferrer' },
             'Open the original posting',
           ),
+          d.copies?.length
+            ? h(
+                'p',
+                { class: 'help' },
+                'Also posted on: ',
+                d.copies.map((c, i) => [
+                  i ? ', ' : '',
+                  h('a', { href: c.url, target: '_blank', rel: 'noopener noreferrer' }, c.source),
+                ]),
+              )
+            : null,
         ),
       ),
       best

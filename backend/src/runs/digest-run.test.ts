@@ -141,3 +141,51 @@ test('findTelegramChat: the latest chat that wrote to the bot', async () => {
     name: 'Ana',
   });
 });
+
+test('duplicates: the same company and title from another board is hidden and linked', async () => {
+  const {
+    insertJob: insert,
+    listCopies,
+    dedupeKey,
+  } = await import('../db/repos/jobs.ts');
+  assert.equal(
+    dedupeKey({ company: 'Acme Inc.', title: 'Full-Stack Developer' }),
+    'acme|full stack developer',
+  );
+  assert.equal(dedupeKey({ company: 'Confidencial', title: 'Dev' }), null);
+  assert.equal(dedupeKey({ company: null, title: 'Dev' }), null);
+
+  const first = insert(
+    fakeJob({
+      source: 'linkedin',
+      sourceId: 'd1',
+      company: 'Dupe Co',
+      title: 'Data Analyst',
+    }),
+  );
+  const second = insert(
+    fakeJob({
+      source: 'getonbrd',
+      sourceId: 'd2',
+      company: 'DUPE CO S.A.',
+      title: 'Data  Analyst',
+    }),
+  );
+  assert.equal(first.duplicateOf, undefined);
+  assert.equal(second.duplicateOf, first.jobId);
+  // Seen again later: still reported as a repeat.
+  assert.equal(
+    insert(fakeJob({ source: 'getonbrd', sourceId: 'd2' })).duplicateOf,
+    first.jobId,
+  );
+  assert.deepEqual(
+    listCopies(first.jobId).map((c) => c.source),
+    ['getonbrd'],
+  );
+  assert.deepEqual(
+    listCopies(second.jobId).map((c) => c.source),
+    ['linkedin'],
+  );
+  linkJobTarget(second.jobId, 't1');
+  assert.ok(!listUndigested().some((row) => row.job.id === second.jobId));
+});

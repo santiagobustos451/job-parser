@@ -2,6 +2,7 @@ import {
   getJob,
   getJobScores,
   getJobStatus,
+  listCopies,
   listJobs,
   setJobStatus,
 } from '../db/repos/jobs.ts';
@@ -660,6 +661,7 @@ export const routes: Route[] = [
         status: getJobStatus(job.id),
         scores: getJobScores(job.id),
         documents: listDocuments(job.id),
+        copies: listCopies(job.id),
       },
     };
   }),

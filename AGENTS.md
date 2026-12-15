@@ -73,7 +73,7 @@ src/domain/cv/                validate.ts (master CV validator), summary.ts (PII
 src/domain/prompts/application.ts   resume / cover-letter prompt (export or API)
 src/llm/                      provider.ts, openai.ts (fetch, retries 429/5xx), slots.ts (slot -> saved model -> provider), label.ts ("Provider / model"), json.ts
 src/domain/llm-models.ts      saved-model library: add/update/remove (not while a search runs), slots, test call
-src/jobs/                     jobspy.ts (ONLY file importing ts-jobspy), types.ts, remote.ts (work mode from text), source.ts (JobSource registry + fetchFromSources, per-board SourceReport), sources/ (jobspy-source.ts, linkedin*.ts, computrabajo*.ts; see sources-plan.md and practical-plan.md)
+src/jobs/                     jobspy.ts (ONLY file importing ts-jobspy), types.ts, remote.ts (work mode from text), source.ts (JobSource registry + fetchFromSources, per-board SourceReport), sources/ (jobspy-source.ts, linkedin*.ts, computrabajo*.ts, bumeran.ts (browser), getonbrd.ts, remotive.ts, remoteok.ts, himalayas.ts, weworkremotely.ts, company-boards.ts (Greenhouse/Lever/Ashby from `search.companyBoards`), feed-util.ts; see sources-plan.md and practical-plan.md)
 src/browser/                  session.ts (ONLY file importing playwright-core: shared visible window, screen placement), chromium.ts, screens.ts
 src/notify/telegram.ts        Telegram Bot API over fetch (send, find chat); used by runs/digest-run.ts and domain/digest.ts
 src/db/                       client.ts (getDb, transaction), migrate.ts, migrations/, repos/*.ts (one per table group)
@@ -110,7 +110,7 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 
 ## Database
 
-- Schema = `backend/src/db/migrations/*.sql`, applied in filename order inside transactions. Next file: `007_<what>.sql`.
+- Schema = `backend/src/db/migrations/*.sql`, applied in filename order inside transactions. Next file: `008_<what>.sql`.
 - Never edit an existing migration. Not reversible. Back up first: `cp data/jobs.db data/jobs.db.bak` (gitignored).
 - Tables: `jobs` (unique `(source, source_id)`; `target_profile_ids` is a legacy unused column), `job_targets` (per-target det_score, llm_score, llm_reason, scored_with_hash, rank), `job_status`, `targets`, `profile` (single row), `settings` (key/value JSON incl. LLM keys), `searches`, `documents`.
 - LLM scores are stale when `scored_with_hash` != `fitHash(cvHash, target)`; stale scores are ignored for ranking until re-scored.
@@ -121,7 +121,7 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 - `002.sql` breaks the naming convention; renaming would re-apply it and fail. Leave it.
 - `jobs.target_profile_ids` is legacy: still in the schema, no longer written.
 - Rows without a `source_id` use the job URL as id (`mapJob`); older rows may have null ids.
-- Cross-source dedupe is not implemented.
+- Cross-source duplicates are matched on normalized company + title within 30 days (`dedupeKey` in `db/repos/jobs.ts`); the later rows get `duplicate_of` and are hidden from lists, scoring and the digest. Confidential or unknown companies are never matched.
 - The LLM scorer is rate-limited on free tiers (Groq: 8000 tokens/min). The provider retries 429s, so large runs are slow; lower `search.llmTopN`.
 - `node:sqlite` is experimental in Node; keep it behind `db/client.ts`.
 - No CV import beyond pre-structured JSON; no scheduling; no learning from ratings (ratings are stored).

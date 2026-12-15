@@ -1,10 +1,103 @@
 import { getDb } from '../client.ts';
+import { normalizeText } from '../../domain/text.ts';
 import type { Job, StoredJob } from '../../jobs/types.ts';
 
 export type JobInsertResult = {
   jobId: number;
   isNew: boolean;
+  /** Set when the new row repeats a job already saved: that job's id. */
+  duplicateOf?: number;
 };
+
+/** Words that do not tell two companies apart. */
+const COMPANY_NOISE =
+  /\b(inc|llc|ltd|srl|s r l|sa|s a|sas|gmbh|corp|corporation|company|co|group|grupo|argentina|latam)\b/g;
+
+/**
+ * Company + title, normalized, or null when the company is unknown (a
+ * confidential poster cannot be matched safely).
+ */
+export function dedupeKey(job: Pick<Job, 'company' | 'title'>): string | null {
+  const clean = (text: string) =>
+    normalizeText(text)
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+  const company = clean(job.company ?? '')
+    .replace(COMPANY_NOISE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const title = clean(job.title).replace(/\s+/g, ' ').trim();
+  if (!company || company === 'confidencial' || !title) return null;
+  return `${company}|${title}`;
+}
+
+/** Postings this far apart are treated as different openings. */
+const DUPLICATE_WINDOW_DAYS = 30;
+
+function findOriginal(key: string, beforeId: number | null): number | null {
+  const row = getDb()
+    .prepare(
+      `SELECT id FROM jobs
+       WHERE dedupe_key = ? AND duplicate_of IS NULL
+         AND (? IS NULL OR id < ?)
+         AND created_at >= datetime('now', ?)
+       ORDER BY id LIMIT 1`,
+    )
+    .get(key, beforeId, beforeId, `-${DUPLICATE_WINDOW_DAYS} days`) as
+    { id: number } | undefined;
+  return row?.id ?? null;
+}
+
+/**
+ * Fills dedupe_key for rows saved before keys existed and marks their
+ * duplicates. Cheap when nothing is missing.
+ */
+export function backfillDuplicates(): number {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      'SELECT id, company, title FROM jobs WHERE dedupe_key IS NULL ORDER BY id',
+    )
+    .all() as { id: number; company: string | null; title: string }[];
+  let marked = 0;
+  const setKey = db.prepare('UPDATE jobs SET dedupe_key = ? WHERE id = ?');
+  const setDuplicate = db.prepare(
+    'UPDATE jobs SET duplicate_of = ? WHERE id = ?',
+  );
+  for (const row of rows) {
+    // An empty string marks "looked at, no key", so the row is not read again.
+    const key = dedupeKey(row);
+    setKey.run(key ?? '', row.id);
+    if (!key) continue;
+    const original = findOriginal(key, row.id);
+    if (original !== null) {
+      setDuplicate.run(original, row.id);
+      marked++;
+    }
+  }
+  return marked;
+}
+
+/** Other places the same job was found: its duplicates, or its original and siblings. */
+export function listCopies(
+  jobId: number,
+): { id: number; source: string; url: string }[] {
+  return getDb()
+    .prepare(
+      `SELECT id, source, url FROM jobs
+       WHERE id != ? AND (
+         duplicate_of = ?
+         OR id = (SELECT duplicate_of FROM jobs WHERE id = ?)
+         OR duplicate_of = (SELECT duplicate_of FROM jobs WHERE id = ?)
+       )
+       ORDER BY id`,
+    )
+    .all(jobId, jobId, jobId, jobId) as {
+    id: number;
+    source: string;
+    url: string;
+  }[];
+}
 
 type JobRow = {
   id: number;
@@ -56,20 +149,32 @@ export function insertJob(job: Job): JobInsertResult {
   const db = getDb();
 
   const existing = db
-    .prepare('SELECT id FROM jobs WHERE source = ? AND source_id = ? LIMIT 1')
-    .get(job.source, job.sourceId) as { id: number } | undefined;
+    .prepare(
+      'SELECT id, duplicate_of FROM jobs WHERE source = ? AND source_id = ? LIMIT 1',
+    )
+    .get(job.source, job.sourceId) as
+    { id: number; duplicate_of: number | null } | undefined;
 
   if (existing) {
-    return { jobId: existing.id, isNew: false };
+    return existing.duplicate_of === null
+      ? { jobId: existing.id, isNew: false }
+      : {
+          jobId: existing.id,
+          isNew: false,
+          duplicateOf: existing.duplicate_of,
+        };
   }
 
+  const key = dedupeKey(job);
+  const original = key ? findOriginal(key, null) : null;
   const result = db
     .prepare(
       `INSERT INTO jobs (
          source, source_id, title, company, location, url, direct_url,
          date_posted, description, is_remote,
-         salary_min, salary_max, salary_currency, salary_interval
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         salary_min, salary_max, salary_currency, salary_interval,
+         dedupe_key, duplicate_of
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING id`,
     )
     .get(
@@ -87,9 +192,13 @@ export function insertJob(job: Job): JobInsertResult {
       job.salary.max,
       job.salary.currency,
       job.salary.interval,
+      key ?? '',
+      original,
     ) as { id: number };
 
-  return { jobId: result.id, isNew: true };
+  return original === null
+    ? { jobId: result.id, isNew: true }
+    : { jobId: result.id, isNew: true, duplicateOf: original };
 }
 
 export function getJob(id: number): StoredJob | null {
@@ -144,7 +253,7 @@ export function listTargetJobs(targetId: string): JobTargetRow[] {
        FROM job_targets jt
        JOIN jobs j ON j.id = jt.job_id
        LEFT JOIN job_status s ON s.job_id = j.id
-       WHERE jt.target_id = ?`,
+       WHERE jt.target_id = ? AND j.duplicate_of IS NULL`,
     )
     .all(targetId) as (JobRow & {
     det_score: number | null;
@@ -249,7 +358,8 @@ export function listJobs(
        FROM jobs j
        JOIN job_targets jt ON jt.job_id = j.id
        LEFT JOIN job_status s ON s.job_id = j.id
-       WHERE (? IS NULL OR jt.target_id = ?)
+       WHERE j.duplicate_of IS NULL
+         AND (? IS NULL OR jt.target_id = ?)
          AND (? IS NULL OR COALESCE(s.status, 'new') = ?)
          AND (? IS NULL OR COALESCE(jt.rank, -1) >= ?)
        GROUP BY j.id
@@ -372,6 +482,7 @@ export function listUndigested(): UndigestedRow[] {
        JOIN targets t ON t.id = jt.target_id AND t.enabled = 1
        LEFT JOIN job_status s ON s.job_id = j.id
        WHERE j.digested_at IS NULL
+         AND j.duplicate_of IS NULL
          AND COALESCE(s.status, 'new') != 'skipped'
        GROUP BY j.id
        ORDER BY rank DESC, j.id DESC`,

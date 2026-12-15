@@ -10,7 +10,12 @@ import {
 import type { SearchProgress, TargetProgress } from '../db/repos/searches.ts';
 import { getSettings } from '../db/repos/settings.ts';
 import { getTarget, listTargets } from '../db/repos/targets.ts';
-import { getJobBySource, insertJob, linkJobTarget } from '../db/repos/jobs.ts';
+import {
+  backfillDuplicates,
+  getJobBySource,
+  insertJob,
+  linkJobTarget,
+} from '../db/repos/jobs.ts';
 import { filterJobs } from '../domain/filters/index.ts';
 import { wantsTitle } from '../domain/filters/title.ts';
 import { uniqueStrings } from '../domain/text.ts';
@@ -150,6 +155,7 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
     }
     const settings = getSettings();
     const llm = tryGetLLM('cheap');
+    backfillDuplicates();
 
     // The boards are searched once for the whole run; each target then takes
     // the jobs that fit it.
@@ -189,8 +195,9 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
 
           for (const job of filtered.kept) {
             const stored = insertJob(job);
-            linkJobTarget(stored.jobId, target.id);
-            if (stored.isNew) {
+            // A repeat of a saved job counts as that job.
+            linkJobTarget(stored.duplicateOf ?? stored.jobId, target.id);
+            if (stored.isNew && stored.duplicateOf === undefined) {
               tp.inserted++;
             } else {
               tp.existing++;

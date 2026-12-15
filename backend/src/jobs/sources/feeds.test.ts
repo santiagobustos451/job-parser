@@ -20,6 +20,7 @@ import {
   accountCardToJob,
   accountSearchUrl,
   checkPage,
+  postedDate,
 } from './linkedin-account-parse.ts';
 
 const NOW = Date.parse('2026-12-15T12:00:00Z');
@@ -382,4 +383,28 @@ test('signed-in LinkedIn: URLs, page checks and cards', () => {
   assert.equal(job.url, 'https://www.linkedin.com/jobs/view/123');
   assert.equal(job.datePosted, '2026-12-14');
   assert.equal(job.isRemote, true);
+});
+
+test('signed-in LinkedIn: 2026 cards read their age text as a date', () => {
+  const now = new Date(NOW);
+  assert.equal(postedDate('Posted 1 day ago', now), '2026-12-14');
+  assert.equal(postedDate('Reposted 2 weeks ago', now), '2026-12-01');
+  assert.equal(postedDate('hace 3 días', now), '2026-12-12');
+  assert.equal(postedDate('Publicado hace 5 horas', now), '2026-12-15');
+  assert.equal(postedDate('Just now', now), '2026-12-15');
+  assert.equal(postedDate('Viewed', now), null);
+  const job = accountCardToJob(
+    {
+      id: '456',
+      title: 'Full Stack Developer',
+      company: 'Acme',
+      metadata: 'Córdoba, Córdoba, Argentina (Hybrid)',
+      time: null,
+      age: 'Posted 2 days ago',
+    },
+    '',
+    now,
+  );
+  assert.equal(job.datePosted, '2026-12-13');
+  assert.equal(job.isRemote, false);
 });

@@ -6,6 +6,7 @@ import { browserAvailability } from '../../browser/session.ts';
 import type { Page } from '../../browser/session.ts';
 import type { JobSource } from '../source.ts';
 import type { Job } from '../types.ts';
+import { tagFound } from '../types.ts';
 import { errorText, wantsTitle } from './feed-util.ts';
 import {
   RECOMMENDED_URL,
@@ -20,85 +21,132 @@ const MAX_PAGES = 12;
 /** Descriptions opened per run. */
 const MAX_DETAILS = 60;
 
+/** Result cards: the older list items, and the 2026 role="button" cards keyed by job id. */
+const CARD_SELECTOR =
+  'li[data-occludable-job-id], [role="button"][componentkey^="job-card-component-ref-"]';
+
 /** Runs in the page: scrolls the result list so every card loads, then reads them. */
-async function readCards(page: Page): Promise<AccountCard[]> {
+export async function readCards(page: Page): Promise<AccountCard[]> {
   await page
-    .waitForSelector('li[data-occludable-job-id]', { timeout: 15000 })
+    .waitForSelector(CARD_SELECTOR, { timeout: 15000 })
     .catch(() => null);
   for (let i = 0; i < 8; i++) {
-    await page.evaluate(() => {
-      const items = document.querySelectorAll('li[data-occludable-job-id]');
+    await page.evaluate((selector) => {
+      const items = document.querySelectorAll(selector);
       items[items.length - 1]?.scrollIntoView({ block: 'end' });
-    });
+    }, CARD_SELECTOR);
     await page.waitForTimeout(600);
   }
   return page.evaluate(() => {
     const text = (el: Element | null | undefined) =>
       (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
-    return [...document.querySelectorAll('li[data-occludable-job-id]')]
-      .map((el) => {
-        const title = el.querySelector(
-          '.job-card-list__title, .job-card-list__title--link, a[href*="/jobs/view/"]',
-        );
-        return {
-          id: el.getAttribute('data-occludable-job-id') ?? '',
-          title: text(
-            title?.querySelector('span[aria-hidden="true"]') ??
-              title?.querySelector('strong') ??
-              title,
+    // 2026 layout: title, company, place and age are plain paragraphs.
+    const current = [
+      ...document.querySelectorAll(
+        '[role="button"][componentkey^="job-card-component-ref-"]',
+      ),
+    ].map((el) => {
+      const paras = [...el.querySelectorAll('p')];
+      const titleP =
+        paras.find((p) => p.querySelector('span[aria-hidden="true"]')) ??
+        paras[0];
+      const rest = paras
+        .filter((p) => p !== titleP && !p.closest('button'))
+        .map(text);
+      return {
+        id: (el.getAttribute('componentkey') ?? '').replace(
+          'job-card-component-ref-',
+          '',
+        ),
+        title: text(
+          titleP?.querySelector('span[aria-hidden="true"]') ?? titleP,
+        ),
+        company: rest[0] ?? '',
+        metadata: rest[1] ?? '',
+        time: null,
+        age:
+          rest.find((t) =>
+            /\b(posted|ago|hace|publicad|reposted)\b/i.test(t),
+          ) ?? null,
+      };
+    });
+    const older = [
+      ...document.querySelectorAll('li[data-occludable-job-id]'),
+    ].map((el) => {
+      const title = el.querySelector(
+        '.job-card-list__title, .job-card-list__title--link, a[href*="/jobs/view/"]',
+      );
+      return {
+        id: el.getAttribute('data-occludable-job-id') ?? '',
+        title: text(
+          title?.querySelector('span[aria-hidden="true"]') ??
+            title?.querySelector('strong') ??
+            title,
+        ),
+        company: text(el.querySelector('.artdeco-entity-lockup__subtitle')),
+        metadata: text(
+          el.querySelector(
+            '.job-card-container__metadata-wrapper, .artdeco-entity-lockup__caption',
           ),
-          company: text(el.querySelector('.artdeco-entity-lockup__subtitle')),
-          metadata: text(
-            el.querySelector(
-              '.job-card-container__metadata-wrapper, .artdeco-entity-lockup__caption',
-            ),
-          ),
-          time: el.querySelector('time')?.getAttribute('datetime') ?? null,
-        };
-      })
-      .filter((c) => c.id && c.title);
+        ),
+        time: el.querySelector('time')?.getAttribute('datetime') ?? null,
+        age: null,
+      };
+    });
+    return [...older, ...current].filter((c) => c.id && c.title);
   });
 }
 
-/** Opens one card and returns its description, or '' when it did not show. */
+/** Runs in the page: the job id the detail panel shows, and its description text. */
+export function panelState(): { id: string | null; description: string } {
+  const text = (el: Element | null | undefined) =>
+    (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const panelId =
+    document
+      .querySelector(
+        '[componentkey^="JobDetailsPeopleWhoCanHelpSlot_"], [componentkey^="JobMatchRef_"]',
+      )
+      ?.getAttribute('componentkey')
+      ?.match(/_(\d+)$/)?.[1] ?? null;
+  const about = [...document.querySelectorAll('h2')].find((h) =>
+    /^(about the job|acerca del empleo)$/i.test(text(h)),
+  );
+  const body =
+    document.querySelector('#job-details, .jobs-description__content') ??
+    about?.parentElement?.parentElement?.querySelector(
+      '[data-testid="expandable-text-box"]',
+    );
+  return {
+    id: panelId ?? new URLSearchParams(location.search).get('currentJobId'),
+    description: ((body as HTMLElement | null)?.innerText ?? '')
+      .replace(/\n{3,}/g, '\n\n')
+      .replace(/\n*…\s*(more|ver más|más)\s*$/i, '')
+      .trim(),
+  };
+}
+
+/** Opens one card with a real click and returns its description, or '' when it did not show. */
 async function readDescription(page: Page, id: string): Promise<string> {
-  await page.evaluate((jobId) => {
-    const card = document.querySelector(
-      `li[data-occludable-job-id="${CSS.escape(jobId)}"]`,
-    );
-    card?.scrollIntoView({ block: 'center' });
-    (
-      card?.querySelector('a[href*="/jobs/view/"]') ??
-      card?.querySelector('[data-job-id]')
-    )?.dispatchEvent(
-      new MouseEvent('click', { bubbles: true, cancelable: true }),
-    );
-  }, id);
+  const card = page
+    .locator(
+      `[role="button"][componentkey="job-card-component-ref-${id}"], li[data-occludable-job-id="${id}"] a[href*="/jobs/view/"]`,
+    )
+    .first();
   try {
-    await page.waitForFunction(
-      (jobId) =>
-        new URLSearchParams(location.search).get('currentJobId') === jobId &&
-        (
-          document.querySelector('#job-details, .jobs-description__content')
-            ?.textContent ?? ''
-        ).trim().length > 100,
-      id,
-      { timeout: 8000 },
-    );
+    await card.scrollIntoViewIfNeeded({ timeout: 5000 });
+    await card.click({ timeout: 5000 });
   } catch {
     return '';
   }
-  return page.evaluate(() =>
-    (
-      (
-        document.querySelector(
-          '#job-details, .jobs-description__content',
-        ) as HTMLElement | null
-      )?.innerText ?? ''
-    )
-      .replace(/\n{3,}/g, '\n\n')
-      .trim(),
-  );
+  // Wait for the panel to show this job with its description.
+  for (let waited = 0; waited < 8000; waited += 400) {
+    const state = await page.evaluate(panelState);
+    if (state.id === id && state.description.length > 100) {
+      return state.description;
+    }
+    await page.waitForTimeout(400);
+  }
+  return '';
 }
 
 export function createLinkedinAccountSource(
@@ -124,13 +172,25 @@ export function createLinkedinAccountSource(
       let details = 0;
       const country = ctx.settings.country;
 
-      const plan: { label: string; url: string }[] = [
-        { label: 'recommended', url: RECOMMENDED_URL },
+      const plan: {
+        label: string;
+        url: string;
+        query: string;
+        location: string;
+      }[] = [
+        {
+          label: 'recommended',
+          url: RECOMMENDED_URL,
+          query: '(recommended)',
+          location: '',
+        },
       ];
       for (const query of request.queries) {
         for (const location of request.locations) {
           const remote = location === 'Remote';
           plan.push({
+            query,
+            location,
             label: `"${query}" in "${location}"`,
             url: accountSearchUrl(
               query,
@@ -178,6 +238,7 @@ export function createLinkedinAccountSource(
             };
           }
           const cards = await readCards(page);
+          const from = jobs.length;
           for (const card of cards) {
             if (seen.has(card.id)) continue;
             seen.add(card.id);
@@ -194,6 +255,7 @@ export function createLinkedinAccountSource(
             }
             jobs.push(accountCardToJob(card, description));
           }
+          tagFound(jobs, from, step.query, step.location);
         } catch (error) {
           errors.push(
             `LinkedIn (signed in) ${step.label}: ${errorText(error)}`,

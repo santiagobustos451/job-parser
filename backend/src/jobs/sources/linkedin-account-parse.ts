@@ -52,9 +52,31 @@ export type AccountCard = {
   company: string;
   /** "Córdoba, Córdoba, Argentina (Remote)" and similar. */
   metadata: string;
-  /** ISO datetime from the card's <time>, when shown. */
+  /** ISO datetime from the card's <time>, when shown (older layout). */
   time: string | null;
+  /** "Posted 1 day ago", "hace 3 días" (2026 layout), when shown. */
+  age?: string | null;
 };
+
+const AGE_UNITS: [RegExp, number][] = [
+  [/^(minute|minuto)s?$/, 1 / 60],
+  [/^(hour|hora)s?$/, 1],
+  [/^(day|d[ií]a)s?$/, 24],
+  [/^(week|semana)s?$/, 24 * 7],
+  [/^(month|mes)(es|s)?$/, 24 * 30],
+];
+
+/** "Posted 1 day ago" / "hace 3 días" / "Just now" -> YYYY-MM-DD, or null. */
+export function postedDate(age: string, now: Date): string | null {
+  const t = age.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  const day = (hours: number) =>
+    new Date(now.getTime() - hours * 3600_000).toISOString().slice(0, 10);
+  if (/\b(just now|ahora|hoy|today)\b/.test(t)) return day(0);
+  const m = /(\d+)\s+([a-z]+)/.exec(t);
+  if (!m) return null;
+  const unit = AGE_UNITS.find(([re]) => re.test(m[2] as string));
+  return unit ? day(Number(m[1]) * unit[1]) : null;
+}
 
 function workMode(text: string): boolean | null {
   if (/\b(remote|remoto)\b/i.test(text)) return true;
@@ -62,7 +84,11 @@ function workMode(text: string): boolean | null {
   return null;
 }
 
-export function accountCardToJob(card: AccountCard, description: string): Job {
+export function accountCardToJob(
+  card: AccountCard,
+  description: string,
+  now: Date = new Date(),
+): Job {
   const location = card.metadata.replace(/\s+/g, ' ').trim() || null;
   return {
     // The same id space as the signed-out source, so the two never duplicate.
@@ -73,7 +99,11 @@ export function accountCardToJob(card: AccountCard, description: string): Job {
     location,
     url: jobUrl(card.id),
     directUrl: null,
-    datePosted: card.time ? card.time.slice(0, 10) : null,
+    datePosted: card.time
+      ? card.time.slice(0, 10)
+      : card.age
+        ? postedDate(card.age, now)
+        : null,
     description,
     isRemote: workMode(location ?? ''),
     salary: { min: null, max: null, currency: null, interval: null },

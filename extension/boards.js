@@ -27,6 +27,22 @@
     return null;
   }
 
+  /**
+   * A full mouse press (pointer and mouse down/up, then click). Some boards (Indeed)
+   * ignore a bare element.click(). These events are not "trusted", so they never
+   * count as the user taking over from auto-advance.
+   */
+  function press(el) {
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const o = { bubbles: true, cancelable: true, view: window, clientX: r.left + 5, clientY: r.top + 5, button: 0 };
+    el.dispatchEvent(new PointerEvent('pointerdown', { ...o, pointerType: 'mouse', isPrimary: true }));
+    el.dispatchEvent(new MouseEvent('mousedown', o));
+    el.dispatchEvent(new PointerEvent('pointerup', { ...o, pointerType: 'mouse', isPrimary: true }));
+    el.dispatchEvent(new MouseEvent('mouseup', o));
+    el.dispatchEvent(new MouseEvent('click', o));
+  }
+
   const absolute = (href) => (href ? new URL(href, location.href).href : null);
 
   const linkedin = {
@@ -48,12 +64,14 @@
             datePosted: el.querySelector('time')?.getAttribute('datetime')?.slice(0, 10) ?? null,
             workMode: modeIn(text(el.querySelector('.job-search-card__location'))),
           },
-          open: () => el.querySelector('a.base-card__full-link')?.click(),
+          open: () => press(el.querySelector('a.base-card__full-link')),
         };
       });
       const signed = [...document.querySelectorAll('li[data-occludable-job-id]')].map((el) => {
         const id = el.getAttribute('data-occludable-job-id');
-        const titleEl = el.querySelector('.job-card-list__title, .job-card-list__title--link, a[class*="job-card"] strong');
+        const titleEl = el.querySelector(
+          '.job-card-list__title, .job-card-list__title--link, a[class*="job-card"] strong',
+        );
         const meta = text(el.querySelector('.job-card-container__metadata-wrapper, .artdeco-entity-lockup__caption'));
         return {
           el,
@@ -67,7 +85,7 @@
             datePosted: el.querySelector('time')?.getAttribute('datetime')?.slice(0, 10) ?? null,
             workMode: modeIn(meta),
           },
-          open: () => (el.querySelector('a[href*="/jobs/view/"]') ?? el.querySelector('div[data-job-id]'))?.click(),
+          open: () => press(el.querySelector('a[href*="/jobs/view/"]') ?? el.querySelector('div[data-job-id]')),
         };
       });
       return [...guest, ...signed].filter((c) => c.job.sourceId && c.job.title);
@@ -78,13 +96,22 @@
       const id = params.get('currentJobId') ?? location.pathname.match(/\/jobs\/view\/(?:[^/]*-)?(\d+)/)?.[1];
       const body = document.querySelector('.show-more-less-html__markup, #job-details, .jobs-description__content');
       if (!id || !body) return null;
-      const title = text(document.querySelector('.top-card-layout__title, .job-details-jobs-unified-top-card__job-title, h1'));
+      const title = text(
+        document.querySelector('.top-card-layout__title, .job-details-jobs-unified-top-card__job-title, h1'),
+      );
       return {
         sourceId: id,
         description: longText(body),
         title,
-        company: text(document.querySelector('.topcard__org-name-link, .job-details-jobs-unified-top-card__company-name')) || null,
-        location: text(document.querySelector('.topcard__flavor--bullet, .job-details-jobs-unified-top-card__primary-description-container span')) || null,
+        company:
+          text(document.querySelector('.topcard__org-name-link, .job-details-jobs-unified-top-card__company-name')) ||
+          null,
+        location:
+          text(
+            document.querySelector(
+              '.topcard__flavor--bullet, .job-details-jobs-unified-top-card__primary-description-container span',
+            ),
+          ) || null,
         url: `https://www.linkedin.com/jobs/view/${id}`,
       };
     },
@@ -104,29 +131,35 @@
     source: 'computrabajo',
     test: () => /(^|\.)computrabajo\.com$/.test(location.hostname),
     cards() {
-      return [...document.querySelectorAll('article.box_offer[data-id]')].map((el) => {
-        const link = el.querySelector('h2 a.js-o-link');
-        const spans = [...el.querySelectorAll('span')].map(text).join(' · ');
-        const age = [...el.querySelectorAll('p, span, div')].map(text).find((t) => /^(hace \d+ \S+|ayer|hoy)$/i.test(t));
-        return {
-          el,
-          title: link,
-          job: {
-            sourceId: el.getAttribute('data-id'),
-            title: text(link),
-            company: text(el.querySelector('[offer-grid-article-company-url]')) || null,
-            location: text(el.querySelector('p.fs16.fc_base.mt5:not(.dFlex) span')) || null,
-            url: absolute(link?.getAttribute('href'))?.split('#')[0] ?? location.href,
-            datePosted: relativeDate(age),
-            workMode: modeIn(spans),
-          },
-          open: () => link?.click(),
-        };
-      }).filter((c) => c.job.title);
+      return [...document.querySelectorAll('article.box_offer[data-id]')]
+        .map((el) => {
+          const link = el.querySelector('h2 a.js-o-link');
+          const spans = [...el.querySelectorAll('span')].map(text).join(' · ');
+          const age = [...el.querySelectorAll('p, span, div')]
+            .map(text)
+            .find((t) => /^(hace \d+ \S+|ayer|hoy)$/i.test(t));
+          return {
+            el,
+            title: link,
+            job: {
+              sourceId: el.getAttribute('data-id'),
+              title: text(link),
+              company: text(el.querySelector('[offer-grid-article-company-url]')) || null,
+              location: text(el.querySelector('p.fs16.fc_base.mt5:not(.dFlex) span')) || null,
+              url: absolute(link?.getAttribute('href'))?.split('#')[0] ?? location.href,
+              datePosted: relativeDate(age),
+              workMode: modeIn(spans),
+            },
+            open: () => press(link),
+          };
+        })
+        .filter((c) => c.job.title);
     },
     detail() {
-      const pane = document.querySelector('[data-offers-grid-detail-container]') ?? document.querySelector('.box_detail');
-      const id = location.hash.replace(/^#/, '').match(/^[0-9A-F]{32}$/)?.[0] ?? location.pathname.match(/([0-9A-F]{32})$/)?.[1];
+      const pane =
+        document.querySelector('[data-offers-grid-detail-container]') ?? document.querySelector('.box_detail');
+      const id =
+        location.hash.replace(/^#/, '').match(/^[0-9A-F]{32}$/)?.[0] ?? location.pathname.match(/([0-9A-F]{32})$/)?.[1];
       const body = pane?.querySelector('.fs16.t_word_wrap, div[div-link="oferta"]');
       if (!id || !body) return null;
       return {
@@ -180,9 +213,19 @@
       if (!id) return null;
       // The longest text block in the page body is the job description.
       const blocks = [...document.querySelectorAll('main div, #root div')].filter((d) => d.children.length < 40);
-      const best = blocks.map((d) => longText(d)).filter((t) => t.length < 20000).sort((a, b) => b.length - a.length)[0];
+      const best = blocks
+        .map((d) => longText(d))
+        .filter((t) => t.length < 20000)
+        .sort((a, b) => b.length - a.length)[0];
       if (!best) return null;
-      return { sourceId: id, description: best, title: text(document.querySelector('h1')), company: null, location: null, url: location.href };
+      return {
+        sourceId: id,
+        description: best,
+        title: text(document.querySelector('h1')),
+        company: null,
+        location: null,
+        url: location.href,
+      };
     },
     next() {
       const link = document.querySelector('a[aria-label="Ir a la página siguiente"][aria-disabled="false"]');
@@ -196,43 +239,64 @@
     source: 'indeed',
     test: () => location.hostname === 'ar.indeed.com',
     cards() {
-      return [...document.querySelectorAll('a[data-jk]')].map((link) => {
-        const el = link.closest('.job_seen_beacon, li, td') ?? link;
-        const jk = link.getAttribute('data-jk');
-        const loc = text(el.querySelector('[data-testid="text-location"]'));
-        return {
-          el,
-          title: link,
-          job: {
-            sourceId: `in-${jk}`,
-            title: text(link.querySelector('span[title]') ?? link),
-            company: text(el.querySelector('[data-testid="company-name"]')) || null,
-            location: loc || null,
-            url: `https://ar.indeed.com/viewjob?jk=${jk}`,
-            datePosted: relativeDate(text(el.querySelector('[data-testid="myJobsStateDate"], .date'))),
-            workMode: modeIn(`${loc} ${text(el.querySelector('[data-testid="attribute_snippet_testid"]'))}`),
-          },
-          open: () => link.click(),
-        };
-      }).filter((c) => c.job.title);
+      return [...document.querySelectorAll('a[data-jk]')]
+        .map((link) => {
+          const el = link.closest('.job_seen_beacon, li, td') ?? link;
+          const jk = link.getAttribute('data-jk');
+          const loc = text(el.querySelector('[data-testid="text-location"]'));
+          return {
+            el,
+            title: link,
+            job: {
+              sourceId: `in-${jk}`,
+              title: text(link.querySelector('span[title]') ?? link),
+              company: text(el.querySelector('[data-testid="company-name"]')) || null,
+              location: loc || null,
+              url: `https://ar.indeed.com/viewjob?jk=${jk}`,
+              datePosted: relativeDate(text(el.querySelector('[data-testid="myJobsStateDate"], .date'))),
+              workMode: modeIn(`${loc} ${text(el.querySelector('[data-testid="attribute_snippet_testid"]'))}`),
+            },
+            open: () => press(link),
+          };
+        })
+        .filter((c) => c.job.title);
     },
     detail() {
       const jk = new URLSearchParams(location.search).get('vjk') ?? new URLSearchParams(location.search).get('jk');
-      const body = document.querySelector('#jobDescriptionText');
+      // Older layout: #jobDescriptionText. Newer (2026): the block under the
+      // "full job description" heading, with title and company in vj-* test ids.
+      const heading = document.querySelector('[data-testid="vj-job-description-heading"]');
+      const body = document.querySelector('#jobDescriptionText') ?? heading?.parentElement;
       if (!jk || !body) return null;
+      let description = longText(body);
+      if (!document.querySelector('#jobDescriptionText') && heading) {
+        const head = longText(heading);
+        if (description.startsWith(head)) description = description.slice(head.length).trim();
+      }
+      const meta = (document.querySelector('[data-testid="company-info-metadata"]')?.innerText ?? '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
       return {
         sourceId: `in-${jk}`,
-        description: longText(body),
-        title: text(document.querySelector('[data-testid="jobsearch-JobInfoHeader-title"], h1, h2.jobsearch-JobInfoHeader-title')).replace(/ - job post$/i, ''),
-        company: text(document.querySelector('[data-testid="inlineHeader-companyName"]')) || null,
-        location: text(document.querySelector('[data-testid="inlineHeader-companyLocation"], [data-testid="job-location"]')) || null,
+        description,
+        title: text(
+          document.querySelector(
+            '[data-testid="vj-job-title"], [data-testid="jobsearch-JobInfoHeader-title"], h2.jobsearch-JobInfoHeader-title',
+          ),
+        ).replace(/ - job post$/i, ''),
+        company: text(document.querySelector('[data-testid="inlineHeader-companyName"]')) || meta[0] || null,
+        location:
+          text(document.querySelector('[data-testid="inlineHeader-companyLocation"], [data-testid="job-location"]')) ||
+          meta[1] ||
+          null,
         url: `https://ar.indeed.com/viewjob?jk=${jk}`,
       };
     },
     next() {
       const link = document.querySelector('a[data-testid="pagination-page-next"]');
       if (!link) return null;
-      link.click();
+      press(link);
       return 'navigated';
     },
   };

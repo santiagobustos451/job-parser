@@ -1,6 +1,6 @@
 # Plan: make the tool practical for daily use
 
-Status: P0 and P1 implemented (2026-12-14, commit `3919ce7`); P2.1 to P2.3 implemented (2026-12-15, branch `p2-broad-searches`), see the outcome sections. P3, P4 and P2.4 implemented (2026-12-15). Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
+Status: P0 and P1 implemented (2026-12-14, commit `3919ce7`); P2.1 to P2.3 implemented (2026-12-15, branch `p2-broad-searches`), see the outcome sections. P3, P4, P2.4 and P2.5 implemented (2026-12-15). P2.6 is postponed; its unfinished work is on the branch `assisted-capture-wip`. Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
 
 ## Goal
 
@@ -86,6 +86,14 @@ Built: P2.1 (sweeps), P2.2 (targets as filters, recency weight) and P2.3 (remote
 - `domain/job-facts.ts`: `workMode` (remote / hybrid / on-site from the remote flag, location, title and the description's opening) and `payFacts` (currency from the salary fields or named in the text, "foreign" for USD/EUR/GBP/CAD/AUD/CHF, a display text with the amount per period).
 - Shown in the match list (mode · pay · date) and in the digest. Not filters.
 - Sort options on the matches page: best match, newest, pay in USD/EUR first (then pesos, then unknown; higher monthly equivalent first), remote first. The pay sort runs in code because the currency can come from the text.
+
+## P2.5 outcome (2026-12-15)
+
+- New board "LinkedIn (signed in)" (`jobs/sources/linkedin-account.ts`), off until selected in Settings → Search. It uses the shared visible browser window and its saved profile: sign in once by hand with the spare account (Settings → Open browser window).
+- Each run reads the account's "recommended for you" list, then newest-first searches (search word × place, window = search hours), at most 12 result pages and 60 opened descriptions, with a few seconds between pages and jobs. Jobs already saved keep their description and are not opened again.
+- Jobs are saved as source `linkedin` with LinkedIn's job id, so they merge with the signed-out board's.
+- A sign-in page stops the board as "Blocked: not signed in"; a security check ("unusual activity", verification) stops it as "Blocked: LinkedIn asked to verify the account". Checked live without an account: the run stopped at the first page with "not signed in".
+- Not verified: reading cards and descriptions while signed in (no spare account yet). The selectors follow LinkedIn's current signed-in job pages and may need adjusting on the first real run.
 
 ## Phase P0: make it run here
 

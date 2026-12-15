@@ -1,6 +1,7 @@
 import type { BrowserSession } from '../browser/session.ts';
 import type { SearchSettings } from '../types/settings.ts';
 import { createBumeranSource } from './sources/bumeran.ts';
+import { createLinkedinAccountSource } from './sources/linkedin-account.ts';
 import { createCompanyBoardsSource } from './sources/company-boards.ts';
 import { createComputrabajoSource } from './sources/computrabajo.ts';
 import { createGetonbrdSource } from './sources/getonbrd.ts';
@@ -112,6 +113,7 @@ export type JobSource = {
 
 const sources: JobSource[] = [
   createLinkedinSource(),
+  createLinkedinAccountSource(),
   ...createJobspySources(),
   createComputrabajoSource(),
   createBumeranSource(),

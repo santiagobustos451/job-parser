@@ -16,6 +16,11 @@ import { himalayasToJob } from './himalayas.ts';
 import { createRemoteOkSource } from './remoteok.ts';
 import { remotiveToJob } from './remotive.ts';
 import { parseWwrFeed } from './weworkremotely.ts';
+import {
+  accountCardToJob,
+  accountSearchUrl,
+  checkPage,
+} from './linkedin-account-parse.ts';
 
 const NOW = Date.parse('2026-12-15T12:00:00Z');
 
@@ -329,4 +334,52 @@ test('Bumeran: maps modality, date, company and link', () => {
     ).isRemote,
     true,
   );
+});
+
+test('signed-in LinkedIn: URLs, page checks and cards', () => {
+  const url = new URL(accountSearchUrl('developer', 'Argentina', true, 72));
+  assert.equal(url.pathname, '/jobs/search/');
+  assert.equal(url.searchParams.get('f_TPR'), 'r259200');
+  assert.equal(url.searchParams.get('f_WT'), '2');
+  assert.equal(url.searchParams.get('sortBy'), 'DD');
+
+  assert.equal(
+    checkPage('https://www.linkedin.com/jobs/search/?x=1', 'Jobs'),
+    'ok',
+  );
+  assert.equal(
+    checkPage('https://www.linkedin.com/login?session_redirect=x', ''),
+    'signed_out',
+  );
+  assert.equal(
+    checkPage('https://www.linkedin.com/authwall?x', ''),
+    'signed_out',
+  );
+  assert.equal(
+    checkPage('https://www.linkedin.com/checkpoint/challenge/x', ''),
+    'checkpoint',
+  );
+  assert.equal(
+    checkPage(
+      'https://www.linkedin.com/jobs/search/',
+      'We have detected unusual activity on your account',
+    ),
+    'checkpoint',
+  );
+
+  const job = accountCardToJob(
+    {
+      id: '123',
+      title: 'Data Analyst',
+      company: 'Acme',
+      metadata: 'Argentina (Remote)',
+      time: '2026-12-14T10:00:00Z',
+    },
+    'Analyse data.',
+  );
+  assert.equal(job.source, 'linkedin');
+  assert.equal(job.sourceId, '123');
+  assert.equal(job.url, 'https://www.linkedin.com/jobs/view/123');
+  assert.equal(job.datePosted, '2026-12-14');
+  assert.equal(job.isRemote, true);
 });

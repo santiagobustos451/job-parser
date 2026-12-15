@@ -198,6 +198,14 @@ For boards that refuse automated browsers (Indeed) and for anything seen while b
 - Keyboard shortcuts for the next sweep and the next page, and an overlay on the page that marks jobs already seen, skipped or scored high, so the user only reads what is new.
 - **Auto-advance** (allowed by the signed-in automation rule in `AGENTS.md`): with the user at the screen, one key starts a sweep that scrolls the results, opens each new job so its description loads, and moves to the next page and the next sweep by itself. Any key or click pauses it.
 
+
+**Outcome (2026-12-15).** Built and used live in Firefox on Indeed and on LinkedIn signed in with the main account.
+- Scope chosen by the user: the launch pad covers Indeed and LinkedIn only (the boards the scheduled run reaches worst), 10 words each, for Córdoba and remote: 40 links. Sessions are occasional, not daily. Auto-advance opens each matching job so its description is saved.
+- The extension loads in Firefox (140+) and Chrome. `npm run extension:sign` signs it with Mozilla as an unlisted add-on for a permanent Firefox install; for testing, load it as a temporary add-on from `about:debugging`.
+- The API sends CORS headers to browser-extension origins (Firefox gives each install a random one) and logs one line per capture request.
+- Both boards had changed layout by late 2026: Indeed ignores a bare `click()` and moved the description; LinkedIn's signed-in cards are `role="button"` elements keyed `job-card-component-ref-<id>` with the description in an expandable text box. Jobs now open with a full simulated press (LinkedIn also gets Enter if the panel does not switch), and auto-advance re-finds each card before opening it because LinkedIn redraws its list.
+- Live result: Indeed results and descriptions saved; on LinkedIn, auto-advance opened and saved descriptions for the matching jobs across a 25-job page. Not yet seen live: moving to the next results page on either board.
+
 ## Phase P3: daily run and Telegram digest
 
 - `npm run search:daily`: a CLI entry over the same functions the API uses. It runs all enabled targets with a short freshness window (48 h, so a missed day is covered), then builds the digest.

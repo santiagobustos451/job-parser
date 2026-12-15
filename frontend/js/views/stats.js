@@ -50,6 +50,89 @@ function outcomeTable(rows, nameOf) {
   );
 }
 
+const WORD_COLUMNS = [
+  ['runs', 'Searches'],
+  ['fetched', 'Returned'],
+  ['kept', 'Kept'],
+  ['new', 'New'],
+  ['interested', 'Interested'],
+  ['applied', 'Applied'],
+  ['skipped', 'Skipped'],
+  ['goodMatch', 'Good match'],
+  ['poorMatch', 'Poor match'],
+];
+
+/** One row per board and search word; a select narrows it to one board. */
+function wordSection(words, boardName) {
+  const body = h('div');
+  const boards = [...new Set(words.map((w) => w.source))].sort();
+  const select = h(
+    'select',
+    { 'aria-label': 'Board' },
+    h('option', { value: '' }, 'All boards'),
+    boards.map((b) => h('option', { value: b }, boardName(b))),
+  );
+  const draw = () => {
+    const rows = words.filter((w) => !select.value || w.source === select.value);
+    if (rows.length === 0) {
+      fill(
+        body,
+        h('p', { class: 'help' }, 'No searches recorded per word yet. They are counted from the next search.'),
+      );
+      return;
+    }
+    fill(
+      body,
+      h(
+        'table',
+        null,
+        h(
+          'thead',
+          null,
+          h(
+            'tr',
+            null,
+            h('th', null, 'Board'),
+            h('th', null, 'Search word'),
+            WORD_COLUMNS.map(([, label]) => h('th', { class: 'num' }, label)),
+            h('th', { class: 'num' }, 'Kept %'),
+            h('th', { class: 'num' }, 'Avg score'),
+          ),
+        ),
+        h(
+          'tbody',
+          null,
+          rows.map((w) =>
+            h(
+              'tr',
+              null,
+              h('td', null, boardName(w.source)),
+              h('td', null, w.query || '(feed, no word)'),
+              WORD_COLUMNS.map(([field]) => h('td', { class: 'num' }, String(w[field]))),
+              h('td', { class: 'num' }, w.fetched ? `${Math.round((100 * w.kept) / w.fetched)}%` : '–'),
+              h('td', { class: 'num' }, w.avgScore === null ? '–' : String(w.avgScore)),
+            ),
+          ),
+        ),
+      ),
+    );
+  };
+  select.onchange = draw;
+  draw();
+  return h(
+    'section',
+    { class: 'stack' },
+    h('h2', null, 'By search word'),
+    h(
+      'p',
+      { class: 'help' },
+      'What each search word brings back on each board. "Returned" is what the board answered, "Kept" what one of your targets matched, "Kept %" how much of it was relevant. A word with many searches and nothing kept, or with mostly "Skipped" and "Poor match", is a candidate to drop.',
+    ),
+    select,
+    body,
+  );
+}
+
 export async function render(root) {
   const page = h('div', { class: 'page' });
   root.append(page);
@@ -109,6 +192,7 @@ export async function render(root) {
         outcomeTable(stats.sources, boardName),
       ),
       h('section', { class: 'stack' }, h('h2', null, 'By target'), outcomeTable(stats.targets, targetName)),
+      wordSection(stats.words ?? [], boardName),
       h(
         'section',
         { class: 'stack' },

@@ -68,7 +68,12 @@ export async function fetchJobs(
           country: config.country,
           dedupe: 'content',
         });
-        jobs.push(...result.jobs.map((job) => mapJob(job, config.country)));
+        jobs.push(
+          ...result.jobs.map((job) => ({
+            ...mapJob(job, config.country),
+            foundBy: { query, location },
+          })),
+        );
         // The library logs a failed board and returns no jobs: surface it.
         for (const site of result.meta?.sites ?? []) {
           if (site.error) {

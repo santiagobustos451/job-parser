@@ -21,7 +21,24 @@ export type Job = {
     currency: string | null;
     interval: string | null;
   };
+
+  /** The search word and place that found it, for per-word stats. Absent for feeds. */
+  foundBy?: FoundBy;
 };
+
+export type FoundBy = { query: string; location: string };
+
+/** Tags the jobs added to `jobs` since index `from` with the search that found them. */
+export function tagFound(
+  jobs: Job[],
+  from: number,
+  query: string,
+  location: string,
+): void {
+  for (let i = from; i < jobs.length; i++) {
+    jobs[i]!.foundBy ??= { query, location };
+  }
+}
 
 export type StoredJob = Job & {
   id: number;

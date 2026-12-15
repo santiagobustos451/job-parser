@@ -22,6 +22,11 @@ import { uniqueStrings } from '../domain/text.ts';
 import { scoreTarget } from '../domain/scoring/score-target.ts';
 import { searchLocations } from '../domain/targets.ts';
 import { fetchFromSources } from '../jobs/source.ts';
+import {
+  linkJobWord,
+  recordSearchWords,
+  type WordCount,
+} from '../db/repos/search-words.ts';
 import type { SearchRequest } from '../jobs/source.ts';
 import type { Job } from '../jobs/types.ts';
 import { tryGetLLM } from '../llm/slots.ts';
@@ -160,6 +165,27 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
     // The boards are searched once for the whole run; each target then takes
     // the jobs that fit it.
     let swept: Job[] = [];
+    // Per board, word and place: jobs returned, kept by some target, and new.
+    const words = new Map<string, WordCount & { keptIds: Set<number> }>();
+    const wordOf = (job: Job) => {
+      const query = job.foundBy?.query ?? '';
+      const location = job.foundBy?.location ?? '';
+      const key = `${job.source}\u0000${query}\u0000${location}`;
+      let entry = words.get(key);
+      if (!entry) {
+        entry = {
+          source: job.source,
+          query,
+          location,
+          fetched: 0,
+          kept: 0,
+          new: 0,
+          keptIds: new Set(),
+        };
+        words.set(key, entry);
+      }
+      return entry;
+    };
     if (options.scrape) {
       const fetched = await fetchFromSources(
         settings.search.platforms,
@@ -173,6 +199,7 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
         },
       );
       swept = fetched.jobs;
+      for (const job of swept) wordOf(job).fetched++;
       progress.fetched = fetched.jobs.length;
       progress.sources = fetched.sources;
       progress.errors = fetched.errors;
@@ -196,7 +223,15 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
           for (const job of filtered.kept) {
             const stored = insertJob(job);
             // A repeat of a saved job counts as that job.
-            linkJobTarget(stored.duplicateOf ?? stored.jobId, target.id);
+            const jobId = stored.duplicateOf ?? stored.jobId;
+            linkJobTarget(jobId, target.id);
+            const word = wordOf(job);
+            if (!word.keptIds.has(jobId)) {
+              word.keptIds.add(jobId);
+              word.kept++;
+              if (stored.isNew && stored.duplicateOf === undefined) word.new++;
+              linkJobWord(jobId, job.source, word.query, word.location, id);
+            }
             if (stored.isNew && stored.duplicateOf === undefined) {
               tp.inserted++;
             } else {
@@ -223,6 +258,12 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
       save();
     }
 
+    if (options.scrape) {
+      recordSearchWords(
+        id,
+        [...words.values()].map(({ keptIds: _ids, ...count }) => count),
+      );
+    }
     finishSearchRun(id, 'done', null);
   } catch (error) {
     finishSearchRun(

@@ -7,6 +7,7 @@ import type {
   SourceContext,
 } from '../source.ts';
 import type { Job } from '../types.ts';
+import { tagFound } from '../types.ts';
 import {
   countryFor,
   detailToJob,
@@ -208,6 +209,7 @@ export function createComputrabajoSource(
 
       for (const query of request.queries) {
         for (const location of request.locations) {
+          const from = jobs.length;
           // Queries are written for keyword boards ("Project Manager Python"); this
           // site matches the whole phrase, so an empty result retries with fewer words.
           const words = query.split(/\s+/).filter(Boolean);
@@ -243,6 +245,7 @@ export function createComputrabajoSource(
             if (words.length <= MIN_QUERY_WORDS) break;
             words.pop();
           }
+          tagFound(jobs, from, query, location);
         }
       }
       return { jobs, errors };

@@ -99,7 +99,7 @@ Built: P2.1 (sweeps), P2.2 (targets as filters, recency weight) and P2.3 (remote
 
 - Stats page (`GET /api/stats`): per board and per target, jobs saved, considered for a digest, interested, applied, skipped, good and poor match; per board, how the last 20 finished searches went (working, no jobs, blocked, failed, jobs found).
 - Learning from ratings (`POST /api/scoring/learn`, `DELETE` to reset): liked = good match or interested/applied, turned down = poor match or skipped (an explicit rating wins). With at least 10 of each, every part of the keyword score (title, keywords, skills, recency, location) is weighted by 1 + 1.5 × (its average share among liked jobs minus among turned-down jobs), kept between half and double, scaled back to 100, saved in `settings` (`scoring.weights`), and all targets are re-scored. AI ratings are unchanged.
-- Per-query stats are not built: jobs do not record which search word found them.
+- Per-word stats (added 2026-12-15, migration 008): each board tags the jobs it returns with the word and place that found them (`Job.foundBy`). A run records per board, word and place how many jobs came back, were kept and were new (`search_words`), and links kept jobs to their words (`job_words`). The Stats page shows it per board and word with the user's outcomes. Feeds without a search word count as "(feed)". "Returned" is after the board's own cheap title check.
 
 ## Phase P0: make it run here
 

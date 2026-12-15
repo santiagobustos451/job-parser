@@ -1,6 +1,7 @@
 // Remotive: public remote-jobs API with a search parameter.
 import type { JobSource } from '../source.ts';
 import type { Job } from '../types.ts';
+import { tagFound } from '../types.ts';
 import {
   errorText,
   getJson,
@@ -62,6 +63,7 @@ export function createRemotiveSource(options: FeedOptions = {}): JobSource {
       const seen = new Set<number>();
       let requests = 0;
       for (const query of request.queries) {
+        const from = jobs.length;
         try {
           requests++;
           const body = await getJson<{ jobs: RemotiveItem[] }>(
@@ -81,6 +83,7 @@ export function createRemotiveSource(options: FeedOptions = {}): JobSource {
         } catch (error) {
           errors.push(`Remotive "${query}": ${errorText(error)}`);
         }
+        tagFound(jobs, from, query, 'Remote');
       }
       return { jobs, errors, requests };
     },

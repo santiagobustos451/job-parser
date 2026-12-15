@@ -1,6 +1,7 @@
 // Get on Board (getonbrd.com): public REST API, LatAm tech jobs, often with pay.
 import type { JobSource } from '../source.ts';
 import type { Job } from '../types.ts';
+import { tagFound } from '../types.ts';
 import {
   errorText,
   getJson,
@@ -121,6 +122,7 @@ export function createGetonbrdSource(options: FeedOptions = {}): JobSource {
       const seen = new Set<string>();
       let requests = 0;
       for (const query of request.queries) {
+        const from = jobs.length;
         try {
           for (let page = 1; page <= ctx.settings.maxPagesPerQuery; page++) {
             const url = `${API}?query=${encodeURIComponent(query)}&per_page=${PER_PAGE}&page=${page}&expand=${encodeURIComponent('["company"]')}`;
@@ -144,6 +146,8 @@ export function createGetonbrdSource(options: FeedOptions = {}): JobSource {
         } catch (error) {
           errors.push(`Get on Board "${query}": ${errorText(error)}`);
         }
+        // Get on Board has no place filter here: Latin America and remote.
+        tagFound(jobs, from, query, 'Any');
       }
       return { jobs, errors, requests };
     },

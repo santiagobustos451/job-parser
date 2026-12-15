@@ -111,7 +111,7 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 
 ## Database
 
-- Schema = `backend/src/db/migrations/*.sql`, applied in filename order inside transactions. Next file: `008_<what>.sql`.
+- Schema = `backend/src/db/migrations/*.sql`, applied in filename order inside transactions. Next file: `009_<what>.sql`.
 - Never edit an existing migration. Not reversible. Back up first: `cp data/jobs.db data/jobs.db.bak` (gitignored).
 - Tables: `jobs` (unique `(source, source_id)`; `target_profile_ids` is a legacy unused column), `job_targets` (per-target det_score, llm_score, llm_reason, scored_with_hash, rank), `job_status`, `targets`, `profile` (single row), `settings` (key/value JSON incl. LLM keys), `searches`, `documents`.
 - LLM scores are stale when `scored_with_hash` != `fitHash(cvHash, target)`; stale scores are ignored for ranking until re-scored.

@@ -41,6 +41,6 @@ Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.
 
 ## Stats and learning (P5)
 
-- `GET /api/stats` → `{sources: {<source>: counts}, targets: {<targetId>: counts}, boardRuns: {runs, boards: {<boardId>: {runs, ok, empty, blocked, failed, jobs}}}, labels: {<boardId>: label}, scoring: {defaults, learned: {weights, positives, negatives, learnedAt}|null, positives, negatives, minEach}}`. counts = `{saved, digested, interested, applied, skipped, goodMatch, poorMatch}`.
+- `GET /api/stats` → `{sources: {<source>: counts}, targets: {<targetId>: counts}, words: [{source, query, runs, fetched, kept, new, saved, interested, applied, skipped, goodMatch, poorMatch, avgScore}], boardRuns: {runs, boards: {<boardId>: {runs, ok, empty, blocked, failed, jobs}}}, labels: {<boardId>: label}, scoring: {defaults, learned: {weights, positives, negatives, learnedAt}|null, positives, negatives, minEach}}`. counts = `{saved, digested, interested, applied, skipped, goodMatch, poorMatch}`. `words`: one row per board and search word (places summed), most kept first; `query` is "" for feeds that take no word; counted from migration 008 on.
 - `POST /api/scoring/learn` → `{weights, positives, negatives, separation}`; 409 `not_enough_ratings` under `minEach` of either kind, 409 `profile_missing`. Re-scores every target (keyword score only).
 - `DELETE /api/scoring/learn` → 204; back to the default weights, re-scores.

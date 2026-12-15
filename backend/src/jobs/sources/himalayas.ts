@@ -1,6 +1,7 @@
 // Himalayas: remote jobs API, searched for jobs open to the run's country.
 import type { JobSource } from '../source.ts';
 import type { Job } from '../types.ts';
+import { tagFound } from '../types.ts';
 import {
   ISO_COUNTRY,
   errorText,
@@ -76,6 +77,7 @@ export function createHimalayasSource(options: FeedOptions = {}): JobSource {
       const code = ISO_COUNTRY[country.toLowerCase()];
       let requests = 0;
       for (const query of request.queries) {
+        const from = jobs.length;
         try {
           requests++;
           const body = await getJson<{ jobs: HimalayasItem[] }>(
@@ -95,6 +97,7 @@ export function createHimalayasSource(options: FeedOptions = {}): JobSource {
         } catch (error) {
           errors.push(`Himalayas "${query}": ${errorText(error)}`);
         }
+        tagFound(jobs, from, query, 'Remote');
       }
       return { jobs, errors, requests };
     },

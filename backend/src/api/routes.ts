@@ -24,6 +24,7 @@ import {
   setLearnedWeights,
 } from '../db/repos/settings.ts';
 import { outcomesBySource, outcomesByTarget } from '../db/repos/stats.ts';
+import { wordStats } from '../db/repos/search-words.ts';
 import {
   collectSamples,
   learnWeights,
@@ -648,6 +649,7 @@ export const routes: Route[] = [
       body: {
         sources: outcomesBySource(),
         targets: outcomesByTarget(),
+        words: wordStats(),
         boardRuns: { runs: runs.length, boards },
         labels: Object.fromEntries(listSources().map((s) => [s.id, s.label])),
         scoring: {

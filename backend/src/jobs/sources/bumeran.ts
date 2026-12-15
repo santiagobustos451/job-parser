@@ -4,6 +4,7 @@
 import type { Page } from '../../browser/session.ts';
 import type { JobSource } from '../source.ts';
 import type { Job } from '../types.ts';
+import { tagFound } from '../types.ts';
 import { browserAvailability } from '../../browser/session.ts';
 import { errorText, htmlToText, isFresh, wantsTitle } from './feed-util.ts';
 
@@ -114,6 +115,7 @@ export function createBumeranSource(
       const seen = new Set<number>();
       let requests = 0;
       for (const query of request.queries) {
+        const from = jobs.length;
         try {
           for (let n = 1; n <= ctx.settings.maxPagesPerQuery; n++) {
             if (requests > 0) await sleep(2500 + Math.random() * 2000);
@@ -146,6 +148,8 @@ export function createBumeranSource(
         } catch (error) {
           errors.push(`Bumeran "${query}": ${errorText(error)}`);
         }
+        // Bumeran searches the whole country.
+        tagFound(jobs, from, query, ctx.settings.country);
       }
       return { jobs, errors, requests };
     },

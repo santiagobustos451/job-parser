@@ -6,6 +6,7 @@ import type {
 } from '../source.ts';
 import { remoteFromText } from '../remote.ts';
 import type { Job } from '../types.ts';
+import { tagFound } from '../types.ts';
 import {
   detailUrl,
   isAuthWall,
@@ -269,6 +270,12 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
       try {
         for (const query of request.queries) {
           for (const { place, remote, label } of places(query)) {
+            const from = jobs.length;
+            const where = remote
+              ? place === country
+                ? 'Remote'
+                : `Remote (${place})`
+              : place.replace(`, ${country}`, '');
             const workType: WorkType = remote ? 'remote' : 'any';
             let start = 0;
             let collected = 0;
@@ -316,6 +323,7 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
               if (cards.every((card) => ctx.knownJob('linkedin', card.id)))
                 break;
             }
+            tagFound(jobs, from, query, where);
           }
         }
       } catch (error) {

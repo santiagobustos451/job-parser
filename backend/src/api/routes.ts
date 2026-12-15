@@ -186,6 +186,7 @@ function parseSearchSettings(value: unknown): SearchSettings {
     ['hoursOld', 1, 24 * 60],
     ['llmTopN', 0, 100],
     ['maxPagesPerQuery', 1, 10],
+    ['maxQueries', 1, 30],
   ] as const) {
     if (o[field] !== undefined) {
       const n = o[field];

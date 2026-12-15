@@ -223,6 +223,7 @@ function ctxFor(
       hoursOld,
       llmTopN: 5,
       maxPagesPerQuery: 3,
+      maxQueries: 6,
     },
     knownJob: (_source, id) => known[id] ?? null,
   };

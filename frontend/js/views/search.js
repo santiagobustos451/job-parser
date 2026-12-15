@@ -1,6 +1,14 @@
 import { api } from '../api.js';
 import { fill, errorNotice, h, toast } from '../dom.js';
 
+const SOURCE_STATUS = {
+  ok: 'Working',
+  empty: 'No jobs found',
+  blocked: 'Blocked by the site',
+  failed: 'Failed',
+  unavailable: 'Not available',
+};
+const SOURCE_RANK = { empty: 0, ok: 1, unavailable: 2, failed: 3, blocked: 4 };
 const STATE = { pending: 'Waiting', running: 'Searching', done: 'Done', failed: 'Failed' };
 
 export async function render(root) {
@@ -64,6 +72,17 @@ export async function render(root) {
     const names = Object.fromEntries(targets.map((t) => [t.id, t.name]));
     const rows = Object.entries(p.targets ?? {});
     const errors = rows.flatMap(([id, t]) => t.errors.map((e) => `${names[id] ?? id}: ${e}`));
+    // One line per board, added up over the targets. The worst status wins.
+    const boards = new Map();
+    for (const [, t] of rows) {
+      for (const sr of t.sources ?? []) {
+        const b = boards.get(sr.id) ?? { label: sr.label, status: 'empty', jobs: 0, requests: null };
+        b.jobs += sr.jobs;
+        if (sr.requests !== null) b.requests = (b.requests ?? 0) + sr.requests;
+        if (SOURCE_RANK[sr.status] > SOURCE_RANK[b.status]) b.status = sr.status;
+        boards.set(sr.id, b);
+      }
+    }
     fill(
       status,
       h(
@@ -116,6 +135,38 @@ export async function render(root) {
                       ]
                     : null,
                   h('td', { class: 'num' }, t.llmScored),
+                ),
+              ),
+            ),
+          )
+        : null,
+      boards.size
+        ? h(
+            'table',
+            null,
+            h(
+              'thead',
+              null,
+              h(
+                'tr',
+                null,
+                h('th', null, 'Job board'),
+                h('th', null, 'Result'),
+                h('th', { class: 'num' }, 'Jobs found'),
+                h('th', { class: 'num', title: 'Requests sent to the board in this search' }, 'Requests'),
+              ),
+            ),
+            h(
+              'tbody',
+              null,
+              [...boards.values()].map((b) =>
+                h(
+                  'tr',
+                  null,
+                  h('td', null, b.label),
+                  h('td', null, SOURCE_STATUS[b.status]),
+                  h('td', { class: 'num' }, b.jobs),
+                  h('td', { class: 'num' }, b.requests ?? ''),
                 ),
               ),
             ),

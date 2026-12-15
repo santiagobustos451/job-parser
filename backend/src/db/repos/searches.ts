@@ -1,4 +1,5 @@
 import { getDb } from '../client.ts';
+import type { SourceReport } from '../../jobs/source.ts';
 
 export type SearchState = 'running' | 'done' | 'failed';
 
@@ -14,6 +15,8 @@ export type TargetProgress = {
   llmScored: number;
   llmFailed: number;
   errors: string[];
+  /** One entry per board searched: what it returned and whether it was blocked. */
+  sources: SourceReport[];
 };
 
 export type SearchProgress = {

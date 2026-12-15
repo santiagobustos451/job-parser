@@ -17,6 +17,7 @@ const ctx: SourceContext = {
     hoursOld: 24,
     llmTopN: 5,
     maxPagesPerQuery: 3,
+    maxQueries: 6,
   },
   browser: browserSession,
   knownJob: () => null,
@@ -25,6 +26,7 @@ const ctx: SourceContext = {
 test('registry: one source per JobSpy site, ids unique', () => {
   const ids = listSources().map((s) => s.id);
   assert.ok(ids.includes('indeed'));
+  assert.ok(ids.includes('linkedin'));
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(getSource('nope'), null);
 });
@@ -37,6 +39,9 @@ test('fetchFromSources: unknown platforms add an error and do not throw', async 
   );
   assert.deepEqual(result.jobs, []);
   assert.deepEqual(result.errors, ['nope: unknown platform']);
+  assert.equal(result.sources.length, 1);
+  assert.equal(result.sources[0]?.status, 'unavailable');
+  assert.equal(result.sources[0]?.jobs, 0);
 });
 
 test('queriesFor: language order, no repeats, and source defaults', () => {
@@ -54,6 +59,7 @@ test('queriesFor: language order, no repeats, and source defaults', () => {
     'Data Analyst',
   ]);
   assert.deepEqual(queriesFor({ base: ['a b'], es: [] }, ['es']), []);
-  assert.deepEqual(getSource('indeed')?.queryLanguages, ['base']);
+  assert.deepEqual(getSource('indeed')?.queryLanguages, ['base', 'es']);
+  assert.deepEqual(getSource('linkedin')?.queryLanguages, ['base', 'es']);
   assert.deepEqual(getSource('computrabajo')?.queryLanguages, ['es', 'base']);
 });

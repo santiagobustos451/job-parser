@@ -12,6 +12,7 @@ import { getSettings } from '../db/repos/settings.ts';
 import { getTarget, listTargets } from '../db/repos/targets.ts';
 import { getJobBySource, insertJob, linkJobTarget } from '../db/repos/jobs.ts';
 import { filterJobs } from '../domain/filters/index.ts';
+import { containsTerm } from '../domain/text.ts';
 import { scoreTarget } from '../domain/scoring/score-target.ts';
 import { searchLocations } from '../domain/targets.ts';
 import { fetchFromSources } from '../jobs/source.ts';
@@ -46,6 +47,7 @@ function emptyProgress(): TargetProgress {
     llmScored: 0,
     llmFailed: 0,
     errors: [],
+    sources: [],
   };
 }
 
@@ -126,9 +128,14 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
               settings: settings.search,
               browser: browserSession,
               knownJob: getJobBySource,
+              acceptTitle: (title) =>
+                !target.excludedTitleKeywords.some((keyword) =>
+                  containsTerm(title, keyword),
+                ),
             },
           );
           tp.errors.push(...fetched.errors);
+          tp.sources = fetched.sources;
           tp.fetched = fetched.jobs.length;
 
           const filtered = filterJobs(fetched.jobs, target);

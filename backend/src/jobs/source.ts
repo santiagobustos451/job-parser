@@ -2,6 +2,7 @@ import type { BrowserSession } from '../browser/session.ts';
 import type { SearchSettings } from '../types/settings.ts';
 import { createComputrabajoSource } from './sources/computrabajo.ts';
 import { createJobspySources } from './sources/jobspy-source.ts';
+import { createLinkedinSource } from './sources/linkedin.ts';
 import type { Job } from './types.ts';
 
 /** The target's query lists. `base` is language-agnostic (usually English), `es` is Spanish. */
@@ -36,6 +37,24 @@ export type FetchResult = {
   jobs: Job[];
   /** One entry per failed query/location scrape; the others still ran. */
   errors: string[];
+  /** Requests sent to the board, when the source counts them. */
+  requests?: number;
+  /** Set when the board refused us (rate limit, sign-in wall): why. */
+  blocked?: string;
+};
+
+export type SourceStatus =
+  'ok' | 'empty' | 'blocked' | 'failed' | 'unavailable';
+
+/** What one board did in one fetch, for the run report. */
+export type SourceReport = {
+  id: string;
+  label: string;
+  status: SourceStatus;
+  jobs: number;
+  requests: number | null;
+  errors: number;
+  ms: number;
 };
 
 export type SourceAvailability = { ok: true } | { ok: false; reason: string };
@@ -50,6 +69,11 @@ export type SourceContext = {
    * refreshes existing rows, so returning the stored job is equivalent.
    */
   knownJob(source: string, sourceId: string): Job | null;
+  /**
+   * False when the run will reject a job with this title. Lets a source skip
+   * the detail request for it. Absent = every title is wanted.
+   */
+  acceptTitle?(title: string): boolean;
 };
 
 export type JobSource = {
@@ -66,6 +90,7 @@ export type JobSource = {
 };
 
 const sources: JobSource[] = [
+  createLinkedinSource(),
   ...createJobspySources(),
   createComputrabajoSource(),
 ];
@@ -78,44 +103,86 @@ export function getSource(id: string): JobSource | null {
   return sources.find((s) => s.id === id) ?? null;
 }
 
+async function runSource(
+  id: string,
+  request: { queries: QuerySets; locations: string[] },
+  ctx: SourceContext,
+): Promise<{ result: FetchResult; report: SourceReport }> {
+  const started = Date.now();
+  const source = getSource(id);
+  const done = (
+    result: FetchResult,
+    status?: SourceStatus,
+  ): { result: FetchResult; report: SourceReport } => ({
+    result,
+    report: {
+      id,
+      label: source?.label ?? id,
+      status:
+        status ??
+        (result.blocked
+          ? 'blocked'
+          : result.jobs.length > 0
+            ? 'ok'
+            : result.errors.length > 0
+              ? 'failed'
+              : 'empty'),
+      jobs: result.jobs.length,
+      requests: result.requests ?? null,
+      errors: result.errors.length,
+      ms: Date.now() - started,
+    },
+  });
+
+  if (!source) {
+    return done({ jobs: [], errors: ['unknown platform'] }, 'unavailable');
+  }
+  try {
+    const availability = await source.availability();
+    if (!availability.ok) {
+      return done({ jobs: [], errors: [availability.reason] }, 'unavailable');
+    }
+    const queries = queriesFor(request.queries, source.queryLanguages).slice(
+      0,
+      ctx.settings.maxQueries,
+    );
+    return done(
+      await source.fetch({ queries, locations: request.locations }, ctx),
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return done({ jobs: [], errors: [message] }, 'failed');
+  }
+}
+
 /**
- * Runs every selected platform in order and merges the results. A source that
- * is unknown, unavailable, or throws adds an error and the others still run.
+ * Runs every selected platform and merges the results in the given order.
+ * Boards run at the same time, except those that drive the shared browser
+ * window, which take turns. A source that is unknown, unavailable, or throws
+ * adds an error and the others still run.
  */
 export async function fetchFromSources(
   platformIds: string[],
   request: { queries: QuerySets; locations: string[] },
   ctx: SourceContext,
-): Promise<FetchResult> {
+): Promise<FetchResult & { sources: SourceReport[] }> {
+  let browserQueue: Promise<unknown> = Promise.resolve();
+  const runs = platformIds.map((id) => {
+    if (!getSource(id)?.needsBrowser) {
+      return runSource(id, request, ctx);
+    }
+    const run = browserQueue.then(() => runSource(id, request, ctx));
+    browserQueue = run;
+    return run;
+  });
+
   const jobs: Job[] = [];
   const errors: string[] = [];
-
-  for (const id of platformIds) {
-    const source = getSource(id);
-    if (!source) {
-      errors.push(`${id}: unknown platform`);
-      continue;
-    }
-    try {
-      const availability = await source.availability();
-      if (!availability.ok) {
-        errors.push(`${id}: ${availability.reason}`);
-        continue;
-      }
-      const result = await source.fetch(
-        {
-          queries: queriesFor(request.queries, source.queryLanguages),
-          locations: request.locations,
-        },
-        ctx,
-      );
-      jobs.push(...result.jobs);
-      errors.push(...result.errors.map((e) => `${id}: ${e}`));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      errors.push(`${id}: ${message}`);
-    }
+  const reports: SourceReport[] = [];
+  for (const { result, report } of await Promise.all(runs)) {
+    jobs.push(...result.jobs);
+    errors.push(...result.errors.map((e) => `${report.id}: ${e}`));
+    reports.push(report);
   }
-
-  return { jobs, errors };
+  return { jobs, errors, sources: reports };
 }

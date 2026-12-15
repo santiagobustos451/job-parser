@@ -1,0 +1,198 @@
+# Plan: make the tool practical for daily use
+
+Status: P0 and P1 implemented (2026-12-14) on branch `p1-reliable-sources`, see "P0/P1 outcome" below. P2 onward not started. Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
+
+## Goal
+
+Every day, without attention, the tool scans LinkedIn, Indeed and Computrabajo (then a few more boards), and sends a Telegram digest of the 15-25 best new jobs. Manual searches from the UI keep working. A blocked board is reported, never silently counted as "0 jobs".
+
+## User decisions (2026-12-14)
+
+- Roles: anything that builds on the recent AI-operations project lead / analyst work; also full-stack web dev, technical PM / business analyst, support and adjacent roles (e.g. software asset management).
+- Arrangements: remote with foreign pay, remote for Argentine companies, hybrid or on-site in Córdoba. English fluent, calls included.
+- Run mode: scheduled daily plus manual. Digest by Telegram, top 15-25.
+- LinkedIn: whichever access is best for long-term use and relevance.
+- Budget: free only. Gray techniques are acceptable. Paid options are not to be suggested repeatedly.
+
+## What was measured (2026-12-14, home IP, a handful of requests)
+
+| Check | Result |
+| --- | --- |
+| `ts-jobspy` LinkedIn, "technical project manager", Córdoba | 15 jobs in 7.5 s, **0 with a description**, 2 of the first 3 irrelevant (plant supervisor, process analyst) |
+| `ts-jobspy` LinkedIn, second query right after | **HTTP 429, returned 0 jobs without throwing**: the app would record an empty, "successful" scrape |
+| `ts-jobspy` Indeed, Córdoba / Argentina | 0 and 1 jobs: effectively not working for Argentina |
+| Plain fetch of `ar.indeed.com/jobs` | 403 |
+| LinkedIn guest endpoint `jobs-guest/jobs/api/seeMoreJobPostings/search`, plain fetch | 200, 10 job cards |
+| Get on Board API `/api/v0/search/jobs` and `/categories/programming/jobs` | 200, JSON with full descriptions, LatAm-remote roles |
+| RemoteOK, Remotive, Himalayas JSON; We Work Remotely RSS | all 200 |
+| Bumeran search page, plain fetch | 200 (not yet checked whether the jobs are in the HTML) |
+| Node on this PC | v20.20.0; the backend needs >= 24 (native TypeScript, `node:sqlite`) |
+
+Conclusions: today LinkedIn gives titles only and breaks on the second query; Indeed gives almost nothing; only Computrabajo is in good shape. The scorer has no description to work with for LinkedIn jobs, so ranking there is close to title matching.
+
+## P0/P1 outcome (2026-12-14)
+
+- **Node**: 26.15.0 installed system-wide. `npm run check` and `npm test` pass.
+- **LinkedIn** (`jobs/sources/linkedin.ts`, `linkedin-parse.ts`): own source on the signed-out endpoints, as planned. Live run, 2 queries x (Córdoba + Remote), 5 results each: 18 jobs, 16 with full descriptions (the other 2 were skipped by the title filter), 31 requests, 139 s, no block.
+  - Deviation: the endpoints answer **429 to about half of all requests at random**, at 3 s or 12 s spacing alike, and accept the same request seconds later. So a 429 is retried (up to 4 tries, waits of about 4, 8, 16 s). Only a request refused 4 times in a row, a redirect, or a sign-in wall counts as a block; the pause is 30 minutes, not 2 hours.
+  - `geoId` was not needed: the free-text location ("Córdoba, Argentina", "Argentina") resolves. Remote searches use `f_WT=2`. Default relevance order is kept (date order floods the list with loose matches).
+  - Requests have a 20 s timeout; a stalled connection hung a run before this.
+- **Indeed**: the browser route is **not possible**. Cloudflare's check did not clear in a visible Chromium driven by Playwright (403 on every page after the first, 40 s wait each). Indeed stays on `ts-jobspy`, which does work: the earlier "0 jobs" was real scarcity, Indeed Argentina has few fresh postings (6 "project manager" jobs in 14 days, country-wide). Fixes in `jobs/jobspy.ts`:
+  - a "Remote" search becomes a country-wide search for the query plus "remoto" (Indeed's remote flag returns nothing for Argentina);
+  - remote/hybrid is read from the title and description when the board does not flag it (`jobs/remote.ts`);
+  - "Córdoba, X, AR" becomes "Córdoba, X, Argentina" so location rules match;
+  - Indeed also gets the Spanish queries;
+  - a board error the library swallowed (it logs and returns no jobs) is now reported, and a block stops further searches on that board.
+- **Health** (P1.4): every run stores one report per board and target (`progress.targets[id].sources[]`: status ok / empty / blocked / failed / unavailable, jobs, requests, time). The search screen shows a "Job board" table. Not done: flagging "empty" as suspicious from the last three runs.
+- **Budget** (P1.5): new setting `search.maxQueries` (default 6, in Settings) caps the queries each board gets per target; LinkedIn also has a 150-request cap per target. Boards now run at the same time (browser-driven ones take turns).
+- **Not done**: a full end-to-end search through the app with all three boards, and a fresh live check of Computrabajo.
+
+## Phase P0: make it run here
+
+1. Install Node 24+ (the installed v20 cannot run the backend).
+2. `npm ci` in `backend/` and `frontend/`, `npm test`, migrate, load the master CV, configure the everyday model.
+3. Run one real search per source and save the counts as the baseline to beat.
+
+## Phase P1: reliable LinkedIn, Indeed, Computrabajo
+
+### P1.1 LinkedIn: own source on the guest endpoints
+
+Replace the `ts-jobspy` LinkedIn path with `jobs/sources/linkedin.ts` (plain `fetch`, no login):
+
+- Search: `seeMoreJobPostings/search` with `keywords`, `geoId` (looked up once for Córdoba and Argentina and stored), `f_TPR` from `hoursOld`, `f_WT` for remote/hybrid, `sortBy=DD`, `start` in steps of 25.
+- Detail: `jobs-guest/jobs/api/jobPosting/{id}` for the description, **only** for jobs that are new (`ctx.knownJob`) and pass the title filter. This is what `ts-jobspy` cannot do and why descriptions are missing.
+- Pacing: serial, 3-6 s random delay, page cap from `search.maxPagesPerQuery`, a per-run request budget (start at ~60).
+- On 429 or a login redirect: stop LinkedIn for this run, record "blocked until" (2 h), report it. No retry loops.
+- Quoted phrases for multi-word titles to cut the irrelevant matches seen in the test.
+
+A signed-in mode on a spare account was added later as P2.5. If signed-out access degrades for good, another fallback is P4.5 (LinkedIn job-alert emails).
+
+### P1.2 Indeed: browser-driven source
+
+`ts-jobspy` Indeed is dropped for Argentina. New `jobs/sources/indeed.ts` on the Computrabajo pattern: the shared visible Chromium loads `ar.indeed.com/jobs?q=...&l=...&fromage=...&sort=date`, cards are parsed from the page, the description comes from the job view page for new jobs only.
+
+Exploration first (one hour, throwaway script): confirm a visible browser gets past Cloudflare from this PC, and how many pages before a challenge appears. If a challenge page shows, the source reports "needs attention" and the window stays open so the user can solve it once; the persistent browser profile keeps the clearance. If even that fails, Indeed is marked unavailable and its slot goes to Bumeran (P4.4).
+
+### P1.3 Computrabajo
+
+Works. Only add the health reporting below. Re-test whether search pages still need the browser: a plain fetch returned 200 today.
+
+### P1.4 Source health and honest errors
+
+- Each source returns counters with its result: requests made, pages read, jobs found, blocked (yes/no, reason).
+- A run stores them per target and source; the search screen shows a row per source: OK / empty / blocked / failed.
+- "Empty" is flagged when a source that returned jobs in its last three runs returns none.
+- `fetchJobs` in `jobs/jobspy.ts` treats "0 jobs plus a logged 429" as an error (the library swallows it today). JobSpy stays for the other boards it supports.
+
+### P1.5 Request budget per run
+
+Requests = targets x queries x locations x pages. With 4 targets this explodes. Add per-source limits in settings (`maxQueriesPerTarget`, `maxRequestsPerRun`), order queries by priority so the cap cuts the weakest, and run sources in parallel across boards (one board is never hit in parallel).
+
+## Phase P2: broad searches, local filtering
+
+Revised 2026-12-14 from the user's own experience on Computrabajo and LinkedIn: **search one general word, use the board's own location and work-mode filters, read everything that comes back newest first, and decide relevance locally.** Multi-word titles ("Full Stack Web Developer") miss most postings; the boards match loosely or by whole phrase, and the P1 test confirmed it (Indeed returned nothing for English multi-word titles).
+
+### P2.1 Sweeps instead of per-target queries
+
+A **sweep** is one broad word sent to a board with a place and a work mode: `developer` / `desarrollador`, `analyst` / `analista`, `support` / `soporte`, `project manager`, `automation` / `automatización`, `AI` / `IA`.
+
+- Sweeps belong to the run, not to a target. Each target lists the sweep words it wants; a run sends each distinct (board, word, place, mode) **once** and gives the results to every target that asked for it. Today each target repeats its own queries, so two developer targets fetch the same pages twice.
+- Places and modes per sweep: Córdoba (any mode), Argentina remote, and Latin America remote where the board has it (LinkedIn).
+- Newest first: LinkedIn `sortBy=DD`, Computrabajo's date order, Indeed `sort=date`. Paging stops at the first page whose cards are all older than the freshness window or all already known, so a daily run reads one or two pages per sweep.
+- Board filters do the coarse work: city or country, remote / hybrid / on-site (LinkedIn `f_WT`, Computrabajo's remote listing).
+
+### P2.2 Targets become filters and ranking
+
+A target no longer drives what is searched. It says which swept jobs belong to it and how they rank:
+
+- **Title terms** (EN and ES): a job joins a target when its title matches one of them ("full stack", "fullstack", "desarrollador", "analista funcional", "project manager", "líder de proyecto"...). This check runs on the card, **before** the description request, so a broad sweep does not cost a detail request for every unrelated posting. It replaces `acceptTitle`, which today only knows exclusions.
+- Excluded title words, preferred keywords and location rules stay as they are.
+- Four targets, as before: AI operations / implementation; technical PM / business analyst; full-stack web developer; support / software asset management.
+- Ranking gives recency more weight (today 10 of 100) and shows the posting date in the list; the default order in the digest is score, then newest.
+- `languages-plan.md` still applies to the title terms: each target keeps them per language.
+
+### P2.3 Remote eligibility
+
+A deterministic check on location plus description, in `domain/filters/`:
+
+- Positive: argentina, latam, latin america, south america, worldwide, anywhere, global, americas.
+- Negative: US only, must reside in, authorized to work in the US, EU/UK/Canada only, EMEA only.
+- Result: `eligible`, `unclear`, `not_eligible`. `not_eligible` is rejected, `unclear` is kept with a lower location score and a badge in the UI, so nothing is lost silently.
+- On-site jobs outside Córdoba (Buenos Aires and others) are rejected.
+
+### P2.4 Scoring inputs
+
+With descriptions present for LinkedIn and Indeed, the deterministic score and the LLM fit get real text. Add pay currency (USD/EUR vs ARS) and arrangement (remote/hybrid/on-site) as visible fields and sort keys, not as filters.
+
+### P2.5 LinkedIn signed in, on a spare account (optional second mode)
+
+Decided 2026-12-14. The signed-out source stays the default. A second LinkedIn mode drives the shared visible browser with a spare LinkedIn account.
+
+- The user signs in once, by hand, in the app's browser window (`Settings > Open browser`); the persistent profile keeps the session. The app never sees or stores the password.
+- What it adds: LinkedIn's "recommended" and "top applicant"-style lists, its full filters, and no random 429s.
+- The spare account needs a filled-in profile (headline, skills, location, "open to" roles) for the recommendations to be worth reading.
+- One sweep per page load, slow and serial, a small daily page cap, and a stop on the first checkpoint or "unusual activity" page, reported as "needs attention". If the account is restricted, the mode is switched off and the signed-out source carries on.
+- Jobs carry the same LinkedIn job id, so the two modes never duplicate each other.
+
+### P2.6 Assisted capture: the user browses, the tool reads
+
+For boards that refuse automated browsers (Indeed) and for anything seen while browsing normally (the main LinkedIn account, company career pages), the user does the browsing and the tool does the reading and filing.
+
+- A small Chrome extension, loaded unpacked from `extension/` in this repo (no store, no dependencies). On a job-board results page or job page it reads the jobs on screen and sends them to the local backend (`POST /api/capture`, bound to 127.0.0.1, accepting only this extension's origin).
+- Captures as the user goes: every results page they open or scroll is filed, deduplicated and scored in the background. A badge shows "12 captured, 4 new".
+- A **launch pad** page in the app lists today's sweeps as ready-made links per board (word, place, work mode, newest first), each marked done once captured, so a full check is a column of clicks instead of typing searches and filters.
+- Keyboard shortcuts for the next sweep and the next page, and an overlay on the page that marks jobs already seen, skipped or scored high, so the user only reads what is new.
+- **Auto-advance** (allowed by the signed-in automation rule in `AGENTS.md`): with the user at the screen, one key starts a sweep that scrolls the results, opens each new job so its description loads, and moves to the next page and the next sweep by itself. Any key or click pauses it.
+
+## Phase P3: daily run and Telegram digest
+
+- `npm run search:daily`: a CLI entry over the same functions the API uses. It runs all enabled targets with a short freshness window (48 h, so a missed day is covered), then builds the digest.
+- Windows Task Scheduler runs it once a day at a time the PC is on, plus "run as soon as possible after a missed start". The browser window opens on the secondary screen as today.
+- Digest: jobs first seen since the last digest, ranked, top 25, minimum score threshold. Each line: score, title, company, place and arrangement, pay if known, one-line LLM reason, link. Source problems (blocked, empty) go at the bottom. No new jobs = one short line.
+- Telegram: bot token and chat id stored in `settings` (write-only through the API, like the model keys), sent with `fetch` to the Bot API. A "Send test message" button in Settings.
+- `jobs` gets `first_seen_at` use and a `digested_at` mark (new migration).
+- The manual search in the UI is unchanged and shares the "one search at a time" lock.
+
+## Phase P4: more sources (each one file in `jobs/sources/`)
+
+In this order; each is checked for real volume before it is built.
+
+1. **Get on Board**: public API, verified live. LatAm tech jobs with pay ranges, Spanish and English. Plain `fetch`.
+2. **Remote feeds**: RemoteOK, Remotive, Himalayas (JSON), We Work Remotely (RSS). One fetch per feed per day, filtered by P2.3. High discard rate expected.
+3. **Company job boards**: Greenhouse, Lever, Ashby, Workable public JSON, driven by a user-kept list of companies (Córdoba software firms and LatAm-hiring remote companies). The list grows from companies seen in results.
+4. **Bumeran**: Córdoba coverage in Spanish. Plain fetch if the jobs are in the HTML, else the visible browser.
+5. **LinkedIn job-alert emails** (only if P1.1 degrades): read alert emails from a mailbox over IMAP and feed the links into the pipeline.
+6. **Cross-source duplicates**: the same job on LinkedIn, Indeed and Computrabajo. Match on normalized company + title + city, keep one row with all links. Needed once four or more sources are on.
+
+Skipped: Wellfound (DataDome), Torre (no stable endpoint found), Workana, Arc/Turing (not job listings), Hacker News (very low yield here).
+
+## Phase P5: learn from use
+
+- Per-source and per-query stats: found, kept, shown in a digest, marked interested / applied. Drop queries and sources that never produce an "interested".
+- Use the stored ratings to adjust the score weights (the long-planned "learning from ratings").
+
+## Rules this plan changes
+
+The "no stealth patches, header spoofing or proxies" rule was removed from `AGENTS.md` on 2026-12-14 at the user's request (it could be misread as forbidding the LinkedIn source and signed-in browsing). `sources-plan.md` still carries the original wording as history.
+
+Added to `AGENTS.md` on 2026-12-14 by the user: signed-in automation such as automated clicks or scrolling is permitted whenever it is meant to accelerate the user's own browsing (the user is behind the screen, like voice-assisted browsing). P2.5 and P2.6 rely on it.
+
+## Order and size
+
+| Phase | Size | Result |
+| --- | --- | --- |
+| P0 | under an hour | the app runs on this PC, baseline counts |
+| P1 | largest; LinkedIn ~1 day, Indeed ~1 day, health ~half a day | three boards scanned dependably, with descriptions |
+| P2 | ~2 days | broad sweeps shared across targets, title matching before detail requests, remote eligibility |
+| P2.5 | ~1 day | signed-in LinkedIn on a spare account: recommendations, no throttling |
+| P2.6 | ~2 days | assisted capture: extension plus launch pad, covers Indeed and anything browsed by hand |
+| P3 | ~1 day | unattended daily digest on Telegram |
+| P4 | half a day per source | wider coverage, mostly remote roles |
+| P5 | later | tuning from real use |
+
+## Open points
+
+- LinkedIn `geoId` values for Córdoba and Argentina, and the `f_WT` codes: read from the LinkedIn jobs URL during P1.1.
+- Whether Indeed's Cloudflare lets a visible browser through from this PC: P1.2 exploration.
+- Argentina volume on Get on Board and Bumeran: count by hand before building.
+- The Córdoba Cluster job board and local company career pages: a manual look, to seed the company list in P4.3.

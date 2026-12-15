@@ -251,6 +251,7 @@ export async function render(root) {
   const hours = num(s.hoursOld, 1, 1440);
   const topN = num(s.llmTopN, 0, 100);
   const maxPages = num(s.maxPagesPerQuery, 1, 10);
+  const maxQueries = num(s.maxQueries, 1, 30);
   const b = data.browser;
   const screenSelect = h(
     'select',
@@ -313,6 +314,7 @@ export async function render(root) {
           hoursOld: Number(hours.value),
           llmTopN: Number(topN.value),
           maxPagesPerQuery: Number(maxPages.value),
+          maxQueries: Number(maxQueries.value),
         },
         browser: {
           screen: ['secondary', 'primary'].includes(screenSelect.value)
@@ -379,12 +381,23 @@ export async function render(root) {
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Result pages per search (browser-based boards)'),
+          h('span', null, 'Result pages per search (LinkedIn and browser-based boards)'),
           maxPages,
           h(
             'span',
             { class: 'help' },
-            'Each page has up to 20 jobs. More pages means slower, more polite-to-the-site searches.',
+            'Each page has 10 to 20 jobs. More pages means slower, more polite-to-the-site searches.',
+          ),
+        ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, 'Search terms per board, per target'),
+          maxQueries,
+          h(
+            'span',
+            { class: 'help' },
+            "Each board gets the target's first search terms, up to this many. Fewer means faster runs and less chance of a board blocking you.",
           ),
         ),
       ),

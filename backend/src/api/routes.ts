@@ -8,6 +8,8 @@ import {
 } from '../db/repos/jobs.ts';
 import type { JobSort, JobStatusValue } from '../db/repos/jobs.ts';
 import { payFacts, workMode } from '../domain/job-facts.ts';
+import { captureJobs, parseCapture } from '../runs/capture.ts';
+import { launchLinks } from '../domain/launchpad.ts';
 import { browserAvailability, browserSession } from '../browser/session.ts';
 import { listScreens } from '../browser/screens.ts';
 import { insertDocument, listDocuments } from '../db/repos/documents.ts';
@@ -691,6 +693,20 @@ export const routes: Route[] = [
         await scoreTarget(target, profile, { llm: null, llmTopN: 0 });
     }
     return { status: 204, body: null };
+  }),
+
+  route('POST', '/api/capture', async ({ body }) => {
+    const { source, cards } = parseCapture(body);
+    return { body: { results: await captureJobs(source, cards) } };
+  }),
+
+  route('GET', '/api/launchpad', () => {
+    const search = getSettings().search;
+    return {
+      body: {
+        links: launchLinks(listTargets(), search.country, search.hoursOld),
+      },
+    };
   }),
 
   route('GET', '/api/searches', ({ query }) => ({

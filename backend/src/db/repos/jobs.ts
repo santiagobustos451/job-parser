@@ -218,6 +218,38 @@ export function getJobBySource(
   return row ? toStoredJob(row) : null;
 }
 
+/**
+ * Fills a saved job's description, date and remote flag from a later, fuller
+ * read (assisted capture). Returns true when something changed.
+ */
+export function fillJobDetails(
+  jobId: number,
+  job: Pick<Job, 'description' | 'datePosted' | 'isRemote'>,
+): boolean {
+  const result = getDb()
+    .prepare(
+      `UPDATE jobs SET
+         description = CASE WHEN length(?) > length(description) THEN ? ELSE description END,
+         date_posted = COALESCE(date_posted, ?),
+         is_remote = COALESCE(is_remote, ?)
+       WHERE id = ?
+         AND (length(?) > length(description)
+              OR (date_posted IS NULL AND ? IS NOT NULL)
+              OR (is_remote IS NULL AND ? IS NOT NULL))`,
+    )
+    .run(
+      job.description,
+      job.description,
+      job.datePosted,
+      job.isRemote === null ? null : Number(job.isRemote),
+      jobId,
+      job.description,
+      job.datePosted,
+      job.isRemote === null ? null : Number(job.isRemote),
+    );
+  return Number(result.changes) > 0;
+}
+
 export function linkJobTarget(jobId: number, targetId: string): void {
   getDb()
     .prepare(

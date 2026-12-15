@@ -1,0 +1,30 @@
+.jm-badge {
+  display: inline-block;
+  margin: 0 6px 2px 0;
+  padding: 1px 7px;
+  border-radius: 9px;
+  font: 600 11px/1.6 system-ui, sans-serif;
+  color: #fff;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.jm-high { background: #12805c; }
+.jm-mid { background: #a8730f; }
+.jm-low { background: #5e6878; }
+.jm-seen { background: #2b4bd6; }
+.jm-skip { background: #8a93a3; }
+.jm-dim { opacity: 0.55; }
+.jm-banner {
+  position: fixed;
+  z-index: 2147483647;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #1a2233;
+  color: #fff;
+  font: 14px/1.4 system-ui, sans-serif;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}

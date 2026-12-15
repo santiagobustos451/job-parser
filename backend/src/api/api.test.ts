@@ -545,3 +545,68 @@ test('stats: outcomes per board and target, and learning needs enough ratings', 
   assert.equal(learn.body.error.code, 'not_enough_ratings');
   assert.equal((await call('DELETE', '/api/scoring/learn')).status, 204);
 });
+
+test('capture: saves wanted cards, fills descriptions later, and lists launch links', async () => {
+  const card = {
+    sourceId: 'cap-1',
+    title: 'Senior Frontend Developer',
+    company: 'Capture Co',
+    location: 'Córdoba, Argentina',
+    url: 'https://example.com/jobs/cap-1',
+    datePosted: '2026-12-14',
+    workMode: 'hybrid',
+  };
+  const first = await call('POST', '/api/capture', {
+    source: 'linkedin',
+    jobs: [card, { ...card, sourceId: 'cap-2', title: 'Warehouse Lead' }],
+  });
+  assert.equal(first.status, 200);
+  const [saved, skipped] = first.body.results;
+  assert.equal(saved.state, 'new');
+  assert.equal(typeof saved.rank, 'number');
+  assert.equal(saved.status, 'new');
+  assert.equal(skipped.state, 'skipped');
+
+  const again = await call('POST', '/api/capture', {
+    source: 'linkedin',
+    jobs: [
+      { ...card, description: 'React and TypeScript, hybrid in Córdoba.' },
+    ],
+  });
+  assert.equal(again.body.results[0].state, 'known');
+  const job = await call('GET', `/api/jobs/${saved.jobId}`);
+  assert.match(job.body.job.description, /React and TypeScript/);
+  assert.match(job.body.job.location, /Hybrid/);
+
+  assert.equal(
+    (await call('POST', '/api/capture', { source: 'monster', jobs: [] }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (
+      await call('POST', '/api/capture', {
+        source: 'linkedin',
+        jobs: [{ ...card, url: 'javascript:alert(1)' }],
+      })
+    ).status,
+    400,
+  );
+
+  const pad = await call('GET', '/api/launchpad');
+  const boards = new Set(pad.body.links.map((l: { board: string }) => l.board));
+  assert.deepEqual([...boards].sort(), [
+    'bumeran',
+    'computrabajo',
+    'indeed',
+    'linkedin',
+  ]);
+  assert.ok(
+    pad.body.links.some(
+      (l: { board: string; url: string }) =>
+        l.board === 'linkedin' &&
+        l.url.includes('keywords=frontend%20developer') &&
+        l.url.includes('sortBy=DD'),
+    ),
+  );
+});

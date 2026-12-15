@@ -1,9 +1,9 @@
 /** Deterministic score components. Must sum to 100. */
 export const DET_WEIGHTS = {
-  title: 40,
-  keywords: 25,
+  title: 35,
+  keywords: 20,
   skills: 15,
-  recency: 10,
+  recency: 20,
   location: 10,
 } as const;
 

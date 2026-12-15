@@ -392,12 +392,12 @@ export async function render(root) {
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Search terms per board, per target'),
+          h('span', null, 'Search words per board, per search'),
           maxQueries,
           h(
             'span',
             { class: 'help' },
-            "Each board gets the target's first search terms, up to this many. Fewer means faster runs and less chance of a board blocking you.",
+            'Search words from all your targets are pooled and each board gets up to this many per search. Fewer means faster searches and less chance of a board blocking you.',
           ),
         ),
       ),

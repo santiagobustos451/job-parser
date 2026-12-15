@@ -21,23 +21,20 @@ Return only JSON:
 {
   "coreRole": string,                // the main profession in 1-3 words, for example "Project Manager"
   "name": string,                    // short label, 2-4 words
-  "searchTerms": string[],           // 3-8 job titles, English and Spanish forms
+  "searchTerms": string[],           // 6-14 short job-title fragments, English and Spanish, 1-2 words each
   "preferredKeywords": string[],     // 4-10 technologies or skills that signal a good match
   "excludedTitleKeywords": string[], // 0-6 words that mark a clearly different profession, English and Spanish
-  "queries": string[],               // 6-10 broad job-board search queries, in English
-  "queriesEs": string[]              // 6-10 broad search queries in Spanish
+  "queries": string[],               // 2-5 general search words, in English
+  "queriesEs": string[]              // 2-5 general search words in Spanish
 }
 
-How to write queries (this matters most):
-- Job boards match the whole phrase, so every extra word removes results. Queries must be SHORT and BROAD.
-- A query is a plain job title as it appears in postings: 1-3 words. Good: "Project Manager", "Business Analyst", "Operations Manager".
-- Never put technologies, tools, seniority, industries or locations in a query. Technologies go in preferredKeywords; ranking uses them later.
-- Cover the main role, its close synonyms, and one or two adjacent, broader roles the person could also do. Do not write several variants of the same title.
-- Bad: "Technical Project Manager Python", "Senior React Developer remote". Good: "Project Manager", "Frontend Developer".
-- "queries" are in English, "queriesEs" in Spanish. If the description is written in Spanish, still write "queries" in English.
-- queriesEs: the same idea in Spanish, as job postings in Latin America word it, for example "Gerente de Proyectos", "Analista de Negocios". Not literal translations.
-- No Boolean operators. No locations.
-- Before answering, check every query: if it has more than 3 words or contains a technology, tool or seniority word, shorten it to the plain job title.
+How searching works (this matters most):
+- The job boards are searched with ONE general word at a time ("developer", "analyst", "support"), and everything that comes back is filtered afterwards by job title. Specific searches miss most postings.
+- "queries": the few general words that cover this kind of job. 1 word each, 2 at most ("project manager"). Never technologies, tools, seniority, industries or locations. Good: "developer", "analyst". Bad: "Senior React Developer", "Technical Project Manager Python".
+- "queriesEs": the same in Spanish, as postings in Latin America word it: "desarrollador", "analista", "soporte". Not literal translations. If the description is written in Spanish, still write "queries" in English.
+- "searchTerms" decide which of the found jobs are kept: a job is kept when its title contains one of them as a phrase. So write short fragments, 1-2 words, English and Spanish: "full stack", "fullstack", "desarrollador", "business analyst", "analista funcional". A long title such as "Senior Full Stack Web Developer" would match almost nothing.
+- Cover the main role, its close synonyms, and one or two adjacent roles the person could also do.
+- No Boolean operators.
 
 excludedTitleKeywords: a job whose title contains one of these words is dropped without being read, so be conservative:
 - Only words for a profession from a different field, for example "Nurse", "Accountant" or "Driver" for a software developer. Never roles from the same field or next to it (a frontend developer may also be hired as full stack, so do not exclude "Backend").

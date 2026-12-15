@@ -53,9 +53,10 @@ test('queriesFor: language order, no repeats, and source defaults', () => {
     'Project Manager',
     'Data Analyst',
   ]);
+  // Languages take turns, so a cap on the list keeps both.
   assert.deepEqual(queriesFor(sets, ['es', 'base']), [
     'gerente de proyectos',
-    'project manager',
+    'Project Manager',
     'Data Analyst',
   ]);
   assert.deepEqual(queriesFor({ base: ['a b'], es: [] }, ['es']), []);

@@ -18,6 +18,9 @@ import {
 } from './computrabajo-parse.ts';
 import type { DetailOffer, RawCard } from './computrabajo-parse.ts';
 
+/** The detail fixture was posted on 2026-09-23; tests run "one day later". */
+const FIXTURE_NOW = () => Date.parse('2026-09-24T12:00:00');
+
 const fixtures = join(import.meta.dirname, '__fixtures__');
 const detail: DetailOffer = JSON.parse(
   readFileSync(join(fixtures, 'computrabajo-detail.json'), 'utf8'),
@@ -254,6 +257,7 @@ test('source.fetch: skips detail calls for known jobs, drops stale cards, report
     const source = createComputrabajoSource({
       detailBase: base,
       sleep: instant,
+      now: FIXTURE_NOW,
     });
     const result = await source.fetch(
       request,
@@ -286,6 +290,7 @@ test('source.fetch: pages until the reported total, and reports a block', async 
     const source = createComputrabajoSource({
       detailBase: base,
       sleep: instant,
+      now: FIXTURE_NOW,
     });
     const result = await source.fetch(request, ctxFor(browser));
     assert.deepEqual(
@@ -327,6 +332,7 @@ test('source.fetch: an empty result is not an error and retries with fewer words
     const source = createComputrabajoSource({
       detailBase: base,
       sleep: instant,
+      now: FIXTURE_NOW,
     });
     const result = await source.fetch(
       { queries: ['Technical Project Manager Python'], locations: ['Córdoba'] },
@@ -359,6 +365,7 @@ test('source.fetch: shortened searches are remembered, and stop at two words', a
     const source = createComputrabajoSource({
       detailBase: base,
       sleep: instant,
+      now: FIXTURE_NOW,
     });
     const result = await source.fetch(
       {
@@ -383,5 +390,50 @@ test('source.fetch: shortened searches are remembered, and stop at two words', a
         'zzz-yyy-en-cordoba',
       ],
     );
+  });
+});
+
+test('source.fetch: a posting older than the window is dropped by its date; a page of known jobs ends the paging', async () => {
+  await withDetailServer(async (base) => {
+    // Ten days after the fixture's posting date; the window is 72 hours.
+    const late = createComputrabajoSource({
+      detailBase: base,
+      sleep: instant,
+      now: () => Date.parse('2026-10-03T12:00:00'),
+    });
+    const old = await late.fetch(
+      request,
+      ctxFor(
+        fakeBrowser(
+          [{ total: 1, cards: [{ ...card, id: 'OLD', age: null }] }],
+          [],
+        ),
+      ),
+    );
+    assert.deepEqual(old.jobs, []);
+    assert.deepEqual(old.errors, []);
+
+    const known = detailToJob({ ...card, id: 'K' }, detail, ar);
+    const visited: string[] = [];
+    const source = createComputrabajoSource({
+      detailBase: base,
+      sleep: instant,
+      now: FIXTURE_NOW,
+    });
+    const result = await source.fetch(
+      request,
+      ctxFor(
+        fakeBrowser(
+          [
+            { total: 60, cards: [{ ...card, id: 'K' }] },
+            { total: 60, cards: [{ ...card, id: 'NEXT' }] },
+          ],
+          visited,
+        ),
+        { K: known },
+      ),
+    );
+    assert.equal(visited.length, 1);
+    assert.deepEqual(result.jobs, [known]);
   });
 });

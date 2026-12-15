@@ -9,11 +9,11 @@ const POLICIES = [
 
 const CHANGE_LABELS = {
   name: 'Name',
-  searchTerms: 'Job titles',
+  searchTerms: 'Job titles to keep',
   preferredKeywords: 'Useful keywords',
   excludedTitleKeywords: 'Skip titles containing',
-  queries: 'Search queries',
-  queriesEs: 'Spanish search queries',
+  queries: 'Search words',
+  queriesEs: 'Spanish search words',
 };
 
 const policyLabel = (p) => POLICIES.find(([v]) => v === p)?.[1] ?? p;
@@ -69,7 +69,7 @@ export async function render(root) {
                   h(
                     'div',
                     { class: 'help' },
-                    `${policyLabel(t.remotePolicy)}${t.onsiteCities.length ? `, ${t.onsiteCities.join(', ')}` : ''}. ${t.queries.length} search queries${t.queriesEs?.length ? `, ${t.queriesEs.length} in Spanish` : ''}.`,
+                    `${policyLabel(t.remotePolicy)}${t.onsiteCities.length ? `, ${t.onsiteCities.join(', ')}` : ''}. ${t.queries.length} search words${t.queriesEs?.length ? `, ${t.queriesEs.length} in Spanish` : ''}.`,
                   ),
                 ),
                 h(
@@ -307,12 +307,20 @@ export async function render(root) {
         { class: 'block' },
         h('h2', null, 'What to search for'),
         field('Name', f.name),
-        field('Job titles', f.searchTerms, 'One per line. Used to judge how close a job title is.'),
-        field('Search queries', f.queries, 'One per line. Sent to the job boards. Up to 10.'),
         field(
-          'Spanish search queries',
+          'Job titles to keep',
+          f.searchTerms,
+          'One per line, in English and Spanish. A job is kept when its title contains one of these lines as a phrase. Short works best: "full stack", "analista funcional".',
+        ),
+        field(
+          'Search words',
+          f.queries,
+          'One per line. General words sent to the job boards, such as "developer" or "analyst". Everything they return is then filtered by the job titles above. Up to 10.',
+        ),
+        field(
+          'Spanish search words',
           f.queriesEs,
-          'One per line. Used by Spanish-language boards such as Computrabajo, together with the queries above. Up to 10.',
+          'One per line, such as "desarrollador" or "analista". Sent to the boards together with the words above. Up to 10.',
         ),
         h(
           'div',

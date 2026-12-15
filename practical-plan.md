@@ -1,6 +1,6 @@
 # Plan: make the tool practical for daily use
 
-Status: P0 and P1 implemented (2026-12-14) on branch `p1-reliable-sources`, see "P0/P1 outcome" below. P2 onward not started. Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
+Status: P0 and P1 implemented (2026-12-14, commit `3919ce7`); P2.1 to P2.3 implemented (2026-12-15, branch `p2-broad-searches`), see the two outcome sections. P2.4 onward not started. Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
 
 ## Goal
 
@@ -46,6 +46,22 @@ Conclusions: today LinkedIn gives titles only and breaks on the second query; In
 - **Health** (P1.4): every run stores one report per board and target (`progress.targets[id].sources[]`: status ok / empty / blocked / failed / unavailable, jobs, requests, time). The search screen shows a "Job board" table. Not done: flagging "empty" as suspicious from the last three runs.
 - **Budget** (P1.5): new setting `search.maxQueries` (default 6, in Settings) caps the queries each board gets per target; LinkedIn also has a 150-request cap per target. Boards now run at the same time (browser-driven ones take turns).
 - **Not done**: a full end-to-end search through the app with all three boards, and a fresh live check of Computrabajo.
+
+## P2 outcome (2026-12-15)
+
+Built: P2.1 (sweeps), P2.2 (targets as filters, recency weight) and P2.3 (remote eligibility). Not built: P2.4 (pay currency and work-mode fields), P2.5, P2.6.
+
+- **One sweep per run.** `sweepRequest` (`runs/search-run.ts`) pools the targets' search words, places and remote regions; every board is asked once and each target then filters the same result. Words are taken in turns across targets and languages, so the per-board cap (`search.maxQueries`, now "per search", default 16) keeps something from each.
+- **No new fields.** A target's `queries` / `queriesEs` are now its broad search words and `searchTerms` its title phrases. A job is kept when its title contains one of the phrases (case and accents ignored). "Every word in any order" was tried first and was too loose ("Analista de Soporte Técnico" matched "analista técnico").
+- **Title check before the description request**: a source asks `ctx.acceptTitle`, which is true when any target wants the title.
+- **Newest first**: LinkedIn and Computrabajo stop paging at a page of jobs already stored. LinkedIn's signed-out endpoint ignores `sortBy=DD` (same order with and without), so its order is LinkedIn's own. Computrabajo now also drops a posting by its real date when the card shows no readable age.
+- **Latin America**: LinkedIn's remote search also runs for "Latin America" when a target lists LATAM.
+- **Eligibility** (`domain/filters/eligibility.ts`): remote jobs are `eligible`, `unclear` or `not_eligible` from their location and text. `not_eligible` is rejected with the location rejections; `unclear` halves the location score and shows "Check who can apply" in the list.
+- **Ranking**: recency is 20 of 100 (title 35, keywords 20, skills 15, location 10); the list shows the posting date.
+- **LinkedIn block rule, revised again**: four refusals in a row is certain to happen in a long run at a 50% refusal rate (it stopped the first P2 run after 11 requests). Now a request is tried 5 times and then skipped; only 12 refusals in a row over all requests count as a block.
+- **Targets**: the dev seed has the four role families (`cli/seed-dev-data.ts`). In the local database the five old sample targets are disabled, not deleted.
+- **Live run** (4 targets, 6 words per board, 1 page, 72 h): 11 min 23 s. LinkedIn 92 jobs in 127 requests with one request skipped, Indeed 12, Computrabajo 30. Kept: full-stack 33, support 18, AI operations 17. The PM / analyst target kept 0 because the 6-word test cap never reached its words; its matching is covered by unit tests only.
+- **Seen in the results, not fixed**: the same posting repeated per city on LinkedIn (cross-source duplicates, P4.6); the title list of the full-stack target is wide ("developer" alone keeps .NET and Java roles, which the ranking then sorts).
 
 ## Phase P0: make it run here
 

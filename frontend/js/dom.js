@@ -69,7 +69,8 @@ export function listFromText(text) {
 
 export function formatDate(value) {
   if (!value) return 'Date unknown';
-  const date = new Date(value);
+  // A date without a time is a calendar day, not midnight UTC.
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00` : value);
   return Number.isNaN(date.getTime())
     ? value
     : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });

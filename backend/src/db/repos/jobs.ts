@@ -215,6 +215,8 @@ export type JobListFilters = {
 
 export type JobListItem = {
   job: Omit<StoredJob, 'description'>;
+  /** Extra fields worked out from the full job (the list leaves the description out). */
+  notes: Record<string, string>;
   status: JobStatus;
   best: {
     targetId: string;
@@ -225,7 +227,13 @@ export type JobListItem = {
   };
 };
 
-export function listJobs(filters: JobListFilters): JobListItem[] {
+export function listJobs(
+  filters: JobListFilters,
+  annotate: (
+    job: StoredJob,
+    targetId: string,
+  ) => Record<string, string> = () => ({}),
+): JobListItem[] {
   const orderBy =
     filters.sort === 'date'
       ? 'j.date_posted DESC, j.id DESC'
@@ -269,9 +277,11 @@ export function listJobs(filters: JobListFilters): JobListItem[] {
   })[];
 
   return rows.map((row) => {
-    const { description: _description, ...job } = toStoredJob(row);
+    const full = toStoredJob(row);
+    const { description: _description, ...job } = full;
     return {
       job,
+      notes: annotate(full, row.target_id),
       status: {
         status: row.st_status,
         rating: row.st_rating,

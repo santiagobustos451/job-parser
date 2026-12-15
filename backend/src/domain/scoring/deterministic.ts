@@ -1,5 +1,6 @@
 import type { Job } from '../../jobs/types.ts';
 import type { Target } from '../../types/target.ts';
+import { remoteEligibility } from '../filters/eligibility.ts';
 import { locationMatch } from '../filters/location.ts';
 import { containsTerm } from '../text.ts';
 import { DET_WEIGHTS, RANK_SHARES } from './weights.ts';
@@ -18,21 +19,31 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-/** Best fraction of any search term's words found in the title (1 = full phrase). */
+/**
+ * How well the title fits the target's job titles, 0-1. A title that contains
+ * one of them as a phrase starts at 0.6 and reaches 1 when it contains two or
+ * more ("Full Stack Developer" for "full stack" + "developer"). A title that
+ * contains none gets half of its best word overlap with a term.
+ */
 function titleRatio(title: string, searchTerms: string[]): number {
-  let best = 0;
+  let matched = 0;
+  let partial = 0;
   for (const term of searchTerms) {
     if (containsTerm(title, term)) {
-      return 1;
+      matched++;
+      continue;
     }
     const words = term.split(/\s+/).filter((word) => word.length >= 2);
     if (words.length === 0) {
       continue;
     }
     const hits = words.filter((word) => containsTerm(title, word)).length;
-    best = Math.max(best, hits / words.length);
+    partial = Math.max(partial, hits / words.length);
   }
-  return best;
+  if (matched === 0) {
+    return partial * 0.5;
+  }
+  return matched >= 2 ? 1 : 0.6 + 0.4 * partial;
 }
 
 function recencyRatio(datePosted: string | null, now: number): number {
@@ -72,6 +83,8 @@ export function scoreJob(
   ).length;
 
   const match = locationMatch(job, target);
+  // A remote job that does not say who can apply counts half for location.
+  const unclear = remoteEligibility(job, target.remoteRegions) === 'unclear';
 
   const breakdown: ScoreBreakdown = {
     title: round1(
@@ -82,6 +95,7 @@ export function scoreJob(
     recency: round1(recencyRatio(job.datePosted, now) * DET_WEIGHTS.recency),
     location: round1(
       (match === 'explicit' ? 1 : match === 'generic' ? 0.5 : 0) *
+        (unclear ? 0.5 : 1) *
         DET_WEIGHTS.location,
     ),
   };

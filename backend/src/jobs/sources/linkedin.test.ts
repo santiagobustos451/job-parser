@@ -70,6 +70,7 @@ test('searchUrl: time window in seconds, remote filter only when asked', () => {
   assert.equal(remote.searchParams.get('f_TPR'), 'r172800');
   assert.equal(remote.searchParams.get('f_WT'), '2');
   assert.equal(remote.searchParams.get('start'), '10');
+  assert.equal(remote.searchParams.get('sortBy'), 'DD');
   const any = new URL(
     searchUrl({
       keywords: 'x',
@@ -203,7 +204,27 @@ test('fetch: a throttled request is retried and the run goes on', async () => {
   assert.equal(result.requests, 10);
 });
 
-test('fetch: a request refused four times stops the run and pauses the source', async () => {
+test('fetch: a request that stays refused is skipped and the run goes on', async () => {
+  // The first detail is refused five times; everything else works.
+  let detailCalls = 0;
+  const site = fakeSite((url) => {
+    if (url.pathname.endsWith('/search')) {
+      return { body: url.searchParams.get('start') === '0' ? SEARCH : '' };
+    }
+    return ++detailCalls <= 5 ? { status: 429 } : { body: DETAIL };
+  });
+  const source = createLinkedinSource({ ...quiet, fetchImpl: site.fetchImpl });
+  const result = await source.fetch(
+    { queries: ['a'], locations: ['Remote'] },
+    context(),
+  );
+  assert.equal(result.blocked, undefined);
+  assert.equal(result.jobs.length, 2);
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0]!, /refused 5 times/);
+});
+
+test('fetch: twelve refusals in a row stop the run and pause the source', async () => {
   let clock = 1_000_000;
   const site = fakeSite((url, n) =>
     n === 1 ? { body: SEARCH } : n === 2 ? { body: DETAIL } : { status: 429 },
@@ -215,21 +236,21 @@ test('fetch: a request refused four times stops the run and pauses the source', 
   });
   const request = { queries: ['a', 'b'], locations: ['Remote'] };
   const result = await source.fetch(request, context());
-  assert.match(result.blocked ?? '', /HTTP 429 on 4 tries/);
+  assert.match(result.blocked ?? '', /HTTP 429 on 12 requests/);
   assert.equal(result.jobs.length, 1);
-  assert.equal(site.calls.length, 6);
+  assert.equal(site.calls.length, 14);
   assert.match(result.errors.at(-1)!, /blocked by the site/);
 
   // While paused nothing is requested.
   const again = await source.fetch(request, context());
-  assert.equal(site.calls.length, 6);
+  assert.equal(site.calls.length, 14);
   assert.match(again.blocked ?? '', /HTTP 429/);
   assert.match(again.errors[0]!, /paused for 30 more min/);
 
   // After the pause it tries again.
   clock += 30 * 60 * 1000 + 1;
   await source.fetch(request, context());
-  assert.ok(site.calls.length > 6);
+  assert.ok(site.calls.length > 14);
 });
 
 test('fetch: a redirect to sign-in counts as a block', async () => {
@@ -273,4 +294,53 @@ test('fetch: a page without cards is reported, not silently empty', async () => 
   );
   assert.deepEqual(result.jobs, []);
   assert.match(result.errors[0]!, /unexpected page/);
+});
+
+test('fetch: remote also searches Latin America when a target lists it', async () => {
+  const site = fakeSite(() => ({ body: '' }));
+  const source = createLinkedinSource({ ...quiet, fetchImpl: site.fetchImpl });
+  await source.fetch(
+    {
+      queries: ['developer'],
+      locations: ['Córdoba', 'Remote'],
+      remoteRegions: ['Argentina', 'LATAM'],
+    },
+    context(),
+  );
+  assert.deepEqual(
+    site.calls.map((url) => [
+      url.searchParams.get('location'),
+      url.searchParams.get('f_WT'),
+    ]),
+    [
+      ['Córdoba, Argentina', null],
+      ['Argentina', '2'],
+      ['Latin America', '2'],
+    ],
+  );
+});
+
+test('fetch: a page of jobs we already have ends the paging', async () => {
+  const site = fakeSite(() => ({ body: SEARCH }));
+  const source = createLinkedinSource({ ...quiet, fetchImpl: site.fetchImpl });
+  const stored = (id: string): Job => ({
+    source: 'linkedin',
+    sourceId: id,
+    title: 'stored',
+    company: null,
+    location: null,
+    url: 'u',
+    directUrl: null,
+    datePosted: null,
+    description: 'd',
+    isRemote: true,
+    salary: { min: null, max: null, currency: null, interval: null },
+  });
+  const result = await source.fetch(
+    { queries: ['developer'], locations: ['Remote'] },
+    context({ knownJob: (_s, id) => stored(id) }),
+  );
+  // One search page, no details, no second page (the settings allow two).
+  assert.equal(site.calls.length, 1);
+  assert.equal(result.jobs.length, 3);
 });

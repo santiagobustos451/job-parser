@@ -93,7 +93,19 @@ export async function render(root) {
           item.status.status === 'new'
             ? null
             : h('span', { class: 'tag' }, STATUSES.find(([v]) => v === item.status.status)[1]),
+          item.notes?.eligibility === 'unclear'
+            ? h(
+                'span',
+                { class: 'tag', title: 'Remote, but the posting does not say whether people in your region can apply' },
+                'Check who can apply',
+              )
+            : null,
           meta.map((m) => h('span', { class: 'meta', style: 'display:block' }, m)),
+          h(
+            'span',
+            { class: 'meta', style: 'display:block' },
+            `${item.job.isRemote ? 'Remote. ' : ''}${item.job.datePosted ? formatDate(item.job.datePosted) : 'Date not listed'}`,
+          ),
           item.best.llmReason ? h('span', { class: 'why', style: 'display:block' }, item.best.llmReason) : null,
         ),
       ),

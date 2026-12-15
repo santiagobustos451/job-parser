@@ -12,10 +12,13 @@ import { getSettings } from '../db/repos/settings.ts';
 import { getTarget, listTargets } from '../db/repos/targets.ts';
 import { getJobBySource, insertJob, linkJobTarget } from '../db/repos/jobs.ts';
 import { filterJobs } from '../domain/filters/index.ts';
-import { containsTerm } from '../domain/text.ts';
+import { wantsTitle } from '../domain/filters/title.ts';
+import { uniqueStrings } from '../domain/text.ts';
 import { scoreTarget } from '../domain/scoring/score-target.ts';
 import { searchLocations } from '../domain/targets.ts';
 import { fetchFromSources } from '../jobs/source.ts';
+import type { SearchRequest } from '../jobs/source.ts';
+import type { Job } from '../jobs/types.ts';
 import { tryGetLLM } from '../llm/slots.ts';
 import type { Target } from '../types/target.ts';
 
@@ -34,6 +37,38 @@ export type PreparedSearch = {
   options: SearchOptions;
 };
 
+/** Takes items from each list in turns, so a cap on the result keeps something from every list. */
+function inTurns(lists: string[][]): string[] {
+  const out: string[] = [];
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) {
+      if (list[i] !== undefined) out.push(list[i] as string);
+    }
+  }
+  return uniqueStrings(out);
+}
+
+/**
+ * One request for the whole run: the targets' search words, places and remote
+ * regions merged, so each board is asked each thing once however many targets
+ * want it.
+ */
+export function sweepRequest(targets: Target[]): SearchRequest {
+  return {
+    queries: {
+      base: inTurns(targets.map((t) => t.queries)),
+      es: inTurns(targets.map((t) => t.queriesEs)),
+    },
+    locations: uniqueStrings(targets.flatMap(searchLocations)),
+    remoteRegions: uniqueStrings(
+      targets
+        .filter((t) => t.remotePolicy !== 'onsite_only')
+        .flatMap((t) => t.remoteRegions),
+    ),
+  };
+}
+
 function emptyProgress(): TargetProgress {
   return {
     state: 'pending',
@@ -47,7 +82,6 @@ function emptyProgress(): TargetProgress {
     llmScored: 0,
     llmFailed: 0,
     errors: [],
-    sources: [],
   };
 }
 
@@ -87,6 +121,9 @@ export function prepareSearch(options: SearchOptions): PreparedSearch {
   const progress: SearchProgress = {
     scrape: options.scrape,
     llm: tryGetLLM('cheap') ? 'ok' : 'not_configured',
+    fetched: 0,
+    sources: [],
+    errors: [],
     targets: Object.fromEntries(targets.map((t) => [t.id, emptyProgress()])),
   };
 
@@ -100,6 +137,9 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
   const progress: SearchProgress = {
     scrape: options.scrape,
     llm: tryGetLLM('cheap') ? 'ok' : 'not_configured',
+    fetched: 0,
+    sources: [],
+    errors: [],
     targets: Object.fromEntries(targets.map((t) => [t.id, emptyProgress()])),
   };
   const save = () => saveSearchProgress(id, progress);
@@ -111,6 +151,28 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
     const settings = getSettings();
     const llm = tryGetLLM('cheap');
 
+    // The boards are searched once for the whole run; each target then takes
+    // the jobs that fit it.
+    let swept: Job[] = [];
+    if (options.scrape) {
+      const fetched = await fetchFromSources(
+        settings.search.platforms,
+        sweepRequest(targets),
+        {
+          settings: settings.search,
+          browser: browserSession,
+          knownJob: getJobBySource,
+          acceptTitle: (title) =>
+            targets.some((target) => wantsTitle(title, target)),
+        },
+      );
+      swept = fetched.jobs;
+      progress.fetched = fetched.jobs.length;
+      progress.sources = fetched.sources;
+      progress.errors = fetched.errors;
+      save();
+    }
+
     for (const target of targets) {
       const tp = progress.targets[target.id] as TargetProgress;
       tp.state = 'running';
@@ -118,27 +180,9 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
 
       try {
         if (options.scrape) {
-          const fetched = await fetchFromSources(
-            settings.search.platforms,
-            {
-              queries: { base: target.queries, es: target.queriesEs },
-              locations: searchLocations(target),
-            },
-            {
-              settings: settings.search,
-              browser: browserSession,
-              knownJob: getJobBySource,
-              acceptTitle: (title) =>
-                !target.excludedTitleKeywords.some((keyword) =>
-                  containsTerm(title, keyword),
-                ),
-            },
-          );
-          tp.errors.push(...fetched.errors);
-          tp.sources = fetched.sources;
-          tp.fetched = fetched.jobs.length;
+          tp.fetched = swept.length;
 
-          const filtered = filterJobs(fetched.jobs, target);
+          const filtered = filterJobs(swept, target);
           tp.rejectedLocation = filtered.rejectedByLocation.length;
           tp.rejectedTitle = filtered.rejectedByTitle.length;
           tp.kept = filtered.kept.length;

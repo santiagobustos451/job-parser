@@ -18,7 +18,7 @@ export type SearchSettings = {
   llmTopN: number;
   /** Result pages read per query by browser-driven sources. */
   maxPagesPerQuery: number;
-  /** Most queries one board gets per target (the target's first ones). */
+  /** Most search words one board gets per run (taken in turns from the targets and languages). */
   maxQueries: number;
 };
 

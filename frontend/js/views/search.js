@@ -71,11 +71,12 @@ export async function render(root) {
     const p = run.progress;
     const names = Object.fromEntries(targets.map((t) => [t.id, t.name]));
     const rows = Object.entries(p.targets ?? {});
-    const errors = rows.flatMap(([id, t]) => t.errors.map((e) => `${names[id] ?? id}: ${e}`));
+    const errors = [...(p.errors ?? []), ...rows.flatMap(([id, t]) => t.errors.map((e) => `${names[id] ?? id}: ${e}`))];
     // One line per board, added up over the targets. The worst status wins.
     const boards = new Map();
-    for (const [, t] of rows) {
-      for (const sr of t.sources ?? []) {
+    // Searches made before boards were searched once per run kept the reports on each target.
+    for (const list of [p.sources ?? [], ...rows.map(([, t]) => t.sources ?? [])]) {
+      for (const sr of list) {
         const b = boards.get(sr.id) ?? { label: sr.label, status: 'empty', jobs: 0, requests: null };
         b.jobs += sr.jobs;
         if (sr.requests !== null) b.requests = (b.requests ?? 0) + sr.requests;
@@ -108,8 +109,11 @@ export async function render(root) {
                 h('th', null, 'Status'),
                 p.scrape
                   ? [
-                      h('th', { class: 'num' }, 'Found'),
-                      h('th', { class: 'num' }, 'Matching'),
+                      h(
+                        'th',
+                        { class: 'num', title: 'Jobs that fit this target, out of everything the boards returned' },
+                        'Matching',
+                      ),
                       h('th', { class: 'num' }, 'New'),
                       h('th', { class: 'num', title: 'Jobs found again that were already saved' }, 'Seen before'),
                     ]
@@ -128,7 +132,6 @@ export async function render(root) {
                   h('td', null, STATE[t.state]),
                   p.scrape
                     ? [
-                        h('td', { class: 'num' }, t.fetched),
                         h('td', { class: 'num' }, t.kept),
                         h('td', { class: 'num' }, t.inserted),
                         h('td', { class: 'num' }, t.existing),

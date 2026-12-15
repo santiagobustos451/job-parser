@@ -24,6 +24,7 @@ export type ComputrabajoOptions = {
   sleep?: (ms: number) => Promise<void>;
   /** Random delay between page loads, in ms. */
   pageDelay?: () => number;
+  now?: () => number;
 };
 
 /** Fewest words a query is shortened to when it finds nothing. */
@@ -79,6 +80,7 @@ export function createComputrabajoSource(
   const sleep =
     options.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
   const pageDelay = options.pageDelay ?? (() => 3000 + Math.random() * 2000);
+  const now = options.now ?? Date.now;
 
   async function fetchDetail(id: string): Promise<DetailOffer> {
     const url = `${detailBase}/offer/${id}/d/j?ipo=5&iapo=1`;
@@ -101,6 +103,7 @@ export function createComputrabajoSource(
     maxPages: number,
     errors: string[],
     label: string,
+    isKnown: (id: string) => boolean,
   ): Promise<{ cards: RawCard[]; failed: boolean }> {
     const cards: RawCard[] = [];
     let failed = false;
@@ -129,7 +132,9 @@ export function createComputrabajoSource(
       cards.push(...read.cards);
       if (
         read.cards.length === 0 ||
-        (read.total !== null && n * PAGE_SIZE >= read.total)
+        (read.total !== null && n * PAGE_SIZE >= read.total) ||
+        // Results come newest first: a page of jobs we already have means the rest is older.
+        read.cards.every((card) => card.id !== '' && isKnown(card.id))
       )
         break;
     }
@@ -168,6 +173,15 @@ export function createComputrabajoSource(
       const tried = new Map<string, boolean>();
       const page = await ctx.browser.getPage();
 
+      // Cards do not always show a readable age: the posting date settles it.
+      const fresh = (job: Job) => {
+        const posted = job.datePosted ? Date.parse(job.datePosted) : NaN;
+        return (
+          Number.isNaN(posted) ||
+          now() - posted <= (ctx.settings.hoursOld + 24) * 3600 * 1000
+        );
+      };
+
       async function addJobs(cards: RawCard[], label: string) {
         for (const card of cards) {
           if (!card.id || seen.has(card.id)) continue;
@@ -177,11 +191,12 @@ export function createComputrabajoSource(
 
           const known = ctx.knownJob('computrabajo', card.id);
           if (known) {
-            jobs.push(known);
+            if (fresh(known)) jobs.push(known);
             continue;
           }
           try {
-            jobs.push(detailToJob(card, await fetchDetail(card.id), country!));
+            const job = detailToJob(card, await fetchDetail(card.id), country!);
+            if (fresh(job)) jobs.push(job);
           } catch (error) {
             errors.push(
               `${label}: "${card.title}": ${error instanceof Error ? error.message : String(error)}`,
@@ -211,6 +226,7 @@ export function createComputrabajoSource(
                   maxPages,
                   errors,
                   label,
+                  (id) => ctx.knownJob('computrabajo', id) !== null,
                 );
                 tried.set(key, cards.length > 0);
                 if (failed) break;

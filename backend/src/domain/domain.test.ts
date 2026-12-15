@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { remoteEligibility } from './filters/eligibility.ts';
+import { titleMatches, wantsTitle } from './filters/title.ts';
+import { sweepRequest } from '../runs/search-run.ts';
 import { test } from 'node:test';
 import { fakeCv, fakeJob, fakeTarget } from '../fixtures.ts';
 import { validateMasterProfile } from './cv/validate.ts';
@@ -149,4 +152,110 @@ test('target input: defaults, validation, and search locations', () => {
     searchLocations(fakeTarget({ remotePolicy: 'onsite_only' })),
     ['Córdoba'],
   );
+});
+
+test('title matching: one term as a phrase; no terms accepts all', () => {
+  const terms = ['full stack', 'analista funcional', 'PHP'];
+  assert.equal(titleMatches('Desarrollador Full Stack Sr', terms), true);
+  assert.equal(
+    titleMatches('Stack Overflow Full Time Moderator', terms),
+    false,
+  );
+  assert.equal(titleMatches('Analista de Soporte Funcional', terms), false);
+  assert.equal(titleMatches('Analista Funcional SAP', terms), true);
+  assert.equal(titleMatches('Analista Contable', terms), false);
+  assert.equal(titleMatches('Programador PHP/Symfony', terms), true);
+  assert.equal(titleMatches('Anything', []), true);
+  assert.equal(
+    wantsTitle('Full Stack Intern', {
+      searchTerms: terms,
+      excludedTitleKeywords: ['intern'],
+    }),
+    false,
+  );
+});
+
+test('remote eligibility: open, restricted, mixed and silent postings', () => {
+  const regions = ['Argentina', 'LATAM'];
+  const remote = (location: string, description: string) =>
+    fakeJob({ isRemote: true, location, description });
+  assert.equal(
+    remoteEligibility(
+      remote('Remote', 'Open to candidates in Latin America.'),
+      regions,
+    ),
+    'eligible',
+  );
+  assert.equal(
+    remoteEligibility(
+      remote('Buenos Aires, Argentina', 'Remote role.'),
+      regions,
+    ),
+    'eligible',
+  );
+  assert.equal(
+    remoteEligibility(remote('Remote', 'Work from anywhere.'), regions),
+    'eligible',
+  );
+  assert.equal(
+    remoteEligibility(
+      remote('Remote', 'You must be located in the United States.'),
+      regions,
+    ),
+    'not_eligible',
+  );
+  assert.equal(
+    remoteEligibility(remote('Remote (US)', 'Great team.'), regions),
+    'not_eligible',
+  );
+  assert.equal(
+    remoteEligibility(
+      remote('Remote', 'US-based preferred, LATAM considered.'),
+      regions,
+    ),
+    'unclear',
+  );
+  assert.equal(
+    remoteEligibility(remote('Remote', 'Great team.'), regions),
+    'unclear',
+  );
+  // Not remote: the location rules decide, not this check.
+  assert.equal(
+    remoteEligibility(
+      fakeJob({ isRemote: false, description: 'US only' }),
+      regions,
+    ),
+    'eligible',
+  );
+
+  const kept = filterJobs(
+    [
+      remote('Remote', 'Must reside in the United States.'),
+      fakeJob({
+        sourceId: 'ok',
+        isRemote: true,
+        location: 'Remote',
+        description: 'LATAM welcome',
+      }),
+    ],
+    fakeTarget(),
+  );
+  assert.deepEqual([kept.kept.length, kept.rejectedByLocation.length], [1, 1]);
+});
+
+test('sweepRequest: targets share one request, words taken in turns', () => {
+  const request = sweepRequest([
+    fakeTarget({ queries: ['developer', 'php'], queriesEs: ['desarrollador'] }),
+    fakeTarget({
+      id: 'b',
+      queries: ['analyst', 'Developer'],
+      queriesEs: [],
+      remotePolicy: 'onsite_only',
+      remoteRegions: ['Europe'],
+    }),
+  ]);
+  assert.deepEqual(request.queries.base, ['developer', 'analyst', 'php']);
+  assert.deepEqual(request.queries.es, ['desarrollador']);
+  assert.deepEqual(request.locations, ['Córdoba', 'Remote']);
+  assert.deepEqual(request.remoteRegions, ['Argentina', 'LATAM']);
 });

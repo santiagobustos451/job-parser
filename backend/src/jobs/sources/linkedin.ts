@@ -16,8 +16,11 @@ import {
 } from './linkedin-parse.ts';
 import type { SearchCard, WorkType } from './linkedin-parse.ts';
 
+/** Region names that mean "search Latin America as a whole". */
+const LATAM = /^(latam|latin america|latinoamerica|america latina)$/i;
+
 /** Requests one fetch() call may make (search pages + job details, retries included). */
-const MAX_REQUESTS = 150;
+const MAX_REQUESTS = 300;
 /** After a block, LinkedIn is left alone for this long. */
 const BLOCK_PAUSE_MS = 30 * 60 * 1000;
 /**
@@ -25,7 +28,12 @@ const BLOCK_PAUSE_MS = 30 * 60 * 1000;
  * requests at random (about half, measured Dec 2026, whatever the pacing) and
  * accept the same request seconds later, so one 429 is not a block.
  */
-const MAX_ATTEMPTS = 4;
+const MAX_ATTEMPTS = 5;
+/**
+ * Refusals in a row, over all requests, that mean a real block. Random 429s
+ * at a 50% rate produce a streak this long about once in 4000 requests.
+ */
+const BLOCK_STREAK = 12;
 /** A request that has not answered by then is abandoned (fetch has no timeout of its own). */
 const REQUEST_TIMEOUT_MS = 20000;
 
@@ -60,8 +68,8 @@ function capitalize(value: string): string {
  * LinkedIn through its public (signed-out) job pages: a search fragment that
  * lists cards and one fragment per posting for the description. No login.
  * Requests are serial and spaced out. A throttled request (429) is retried a
- * few times with growing waits; one that is still refused, or any sign-in
- * redirect, ends the run and pauses the source.
+ * few times with growing waits and then skipped. A long streak of refusals, a
+ * redirect or a sign-in wall ends the run and pauses the source.
  */
 export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -72,12 +80,15 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
     options.detailDelay ?? (() => 1500 + Math.random() * 2000);
   const retryDelay =
     options.retryDelay ??
-    ((attempt) => 4000 * 2 ** (attempt - 1) + Math.random() * 2000);
+    ((attempt) =>
+      Math.min(20000, 4000 * 2 ** (attempt - 1)) + Math.random() * 2000);
   const now = options.now ?? Date.now;
   const maxRequests = options.maxRequests ?? MAX_REQUESTS;
 
   let blockedUntil = 0;
   let blockReason = '';
+  /** 429 answers in a row, over all requests. */
+  let refusals = 0;
 
   function pausedMessage(): string {
     const minutes = Math.ceil((blockedUntil - now()) / 60000);
@@ -125,11 +136,20 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
             redirect: 'manual',
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
           });
-          if (res.status !== 429) break;
-          if (attempt >= MAX_ATTEMPTS) {
-            blockReason = `HTTP 429 on ${MAX_ATTEMPTS} tries in a row`;
+          if (res.status !== 429) {
+            refusals = 0;
+            break;
+          }
+          refusals++;
+          if (refusals >= BLOCK_STREAK) {
+            blockReason = `HTTP 429 on ${BLOCK_STREAK} requests in a row`;
             blockedUntil = now() + BLOCK_PAUSE_MS;
+            refusals = 0;
             throw new Blocked('site');
+          }
+          if (attempt >= MAX_ATTEMPTS) {
+            // This one request is given up; the run goes on.
+            throw new Error(`refused ${MAX_ATTEMPTS} times (HTTP 429)`);
           }
           await sleep(retryDelay(attempt));
         }
@@ -155,6 +175,39 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
           throw new Error(`request failed with status ${res.status}`);
         }
         return body;
+      }
+
+      const wantsLatam = (request.remoteRegions ?? []).some((region) =>
+        LATAM.test(region.normalize('NFD').replace(/\p{M}/gu, '').trim()),
+      );
+      /** The searches one query turns into: each city, the country remote, Latin America remote. */
+      function places(
+        query: string,
+      ): { place: string; remote: boolean; label: string }[] {
+        return request.locations.flatMap((location) => {
+          if (location !== 'Remote') {
+            return [
+              {
+                place: location.includes(',')
+                  ? location
+                  : `${location}, ${country}`,
+                remote: false,
+                label: `"${query}" in "${location}"`,
+              },
+            ];
+          }
+          const remote = [
+            { place: country, remote: true, label: `"${query}" in "Remote"` },
+          ];
+          if (wantsLatam) {
+            remote.push({
+              place: 'Latin America',
+              remote: true,
+              label: `"${query}" in "Remote, Latin America"`,
+            });
+          }
+          return remote;
+        });
       }
 
       async function addCard(
@@ -215,15 +268,8 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
 
       try {
         for (const query of request.queries) {
-          for (const location of request.locations) {
-            const remote = location === 'Remote';
+          for (const { place, remote, label } of places(query)) {
             const workType: WorkType = remote ? 'remote' : 'any';
-            const place = remote
-              ? country
-              : location.includes(',')
-                ? location
-                : `${location}, ${country}`;
-            const label = `"${query}" in "${location}"`;
             let start = 0;
             let collected = 0;
             for (
@@ -266,6 +312,9 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
                 await addCard(card, remote, label);
                 collected++;
               }
+              // Newest first: a page of jobs we already have means the rest is older.
+              if (cards.every((card) => ctx.knownJob('linkedin', card.id)))
+                break;
             }
           }
         }

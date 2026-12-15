@@ -9,15 +9,21 @@ import type { Job } from './types.ts';
 export type QuerySets = { base: string[]; es: string[] };
 export type QueryLanguage = keyof QuerySets;
 
-/** Queries for one source: its languages in preference order, without repeats. */
+/**
+ * Queries for one source: its languages taken in turns (first of each, then
+ * second of each...), without repeats, so a cap on the list keeps every language.
+ */
 export function queriesFor(
   sets: QuerySets,
   languages: QueryLanguage[],
 ): string[] {
   const seen = new Set<string>();
   const queries: string[] = [];
-  for (const language of languages) {
-    for (const query of sets[language]) {
+  const longest = Math.max(0, ...languages.map((l) => sets[l].length));
+  for (let i = 0; i < longest; i++) {
+    for (const language of languages) {
+      const query = sets[language][i];
+      if (query === undefined) continue;
       const key = query.trim().toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
@@ -31,6 +37,14 @@ export function queriesFor(
 export type FetchRequest = {
   queries: string[];
   locations: string[];
+  /** Regions the remote searches should cover besides the country ("Latin America"). */
+  remoteRegions?: string[];
+};
+
+export type SearchRequest = {
+  queries: QuerySets;
+  locations: string[];
+  remoteRegions?: string[];
 };
 
 export type FetchResult = {
@@ -105,7 +119,7 @@ export function getSource(id: string): JobSource | null {
 
 async function runSource(
   id: string,
-  request: { queries: QuerySets; locations: string[] },
+  request: SearchRequest,
   ctx: SourceContext,
 ): Promise<{ result: FetchResult; report: SourceReport }> {
   const started = Date.now();
@@ -147,7 +161,14 @@ async function runSource(
       ctx.settings.maxQueries,
     );
     return done(
-      await source.fetch({ queries, locations: request.locations }, ctx),
+      await source.fetch(
+        {
+          queries,
+          locations: request.locations,
+          remoteRegions: request.remoteRegions,
+        },
+        ctx,
+      ),
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -163,7 +184,7 @@ async function runSource(
  */
 export async function fetchFromSources(
   platformIds: string[],
-  request: { queries: QuerySets; locations: string[] },
+  request: SearchRequest,
   ctx: SourceContext,
 ): Promise<FetchResult & { sources: SourceReport[] }> {
   let browserQueue: Promise<unknown> = Promise.resolve();

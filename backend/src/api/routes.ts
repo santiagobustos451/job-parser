@@ -25,6 +25,7 @@ import {
   updateTarget,
 } from '../db/repos/targets.ts';
 import { validateMasterProfile } from '../domain/cv/validate.ts';
+import { remoteEligibility } from '../domain/filters/eligibility.ts';
 import { cvSkills } from '../domain/cv/summary.ts';
 import {
   buildApplicationMessages,
@@ -514,15 +515,23 @@ export const routes: Route[] = [
     if (minScore !== undefined && !Number.isFinite(minScore)) {
       throw new ApiError(400, 'invalid_query', '"minScore" must be a number');
     }
+    const regions = new Map(
+      listTargets().map((t) => [t.id, t.remoteRegions] as const),
+    );
     return {
-      body: listJobs({
-        targetId: query.get('target') ?? undefined,
-        status: (status as JobStatusValue | null) ?? undefined,
-        minScore,
-        sort,
-        limit: intParam(query, 'limit', 50, 1, 200),
-        offset: intParam(query, 'offset', 0, 0, 1_000_000),
-      }),
+      body: listJobs(
+        {
+          targetId: query.get('target') ?? undefined,
+          status: (status as JobStatusValue | null) ?? undefined,
+          minScore,
+          sort,
+          limit: intParam(query, 'limit', 50, 1, 200),
+          offset: intParam(query, 'offset', 0, 0, 1_000_000),
+        },
+        (job, targetId) => ({
+          eligibility: remoteEligibility(job, regions.get(targetId) ?? []),
+        }),
+      ),
     };
   }),
   route('GET', '/api/jobs/:id', ({ params }) => {

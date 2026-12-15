@@ -239,6 +239,9 @@ test('models: saved library, write-only keys, slots, and an empty slot is allowe
   const running = createSearchRun({
     scrape: false,
     llm: 'ok',
+    fetched: 0,
+    sources: [],
+    errors: [],
     targets: {},
   });
   const blocked = await call('DELETE', `/api/models/${id}`);

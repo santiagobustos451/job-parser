@@ -44,7 +44,7 @@ test('reviseTarget keeps fields the model omits and cleans queries', async () =>
     fakeLlm(
       JSON.stringify({
         searchTerms: ['Project Manager', 'Gerente de Proyectos'],
-        queries: ['project manager', '\"PROJECT MANAGER\"', 'ab'],
+        queries: ['project manager', '\"PROJECT MANAGER\"', 'a'],
         queriesEs: ['gerente de proyectos'],
       }),
     ),

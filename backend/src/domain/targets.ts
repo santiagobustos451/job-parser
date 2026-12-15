@@ -3,7 +3,7 @@ import type { RemotePolicy, Target, TargetInput } from '../types/target.ts';
 import { normalizeText, uniqueStrings } from './text.ts';
 
 export const MAX_QUERIES = 10;
-export const MIN_QUERY_LENGTH = 3;
+export const MIN_QUERY_LENGTH = 2;
 
 const REMOTE_POLICIES: RemotePolicy[] = [
   'remote_ok',

@@ -15,13 +15,17 @@ export type TargetProgress = {
   llmScored: number;
   llmFailed: number;
   errors: string[];
-  /** One entry per board searched: what it returned and whether it was blocked. */
-  sources: SourceReport[];
 };
 
 export type SearchProgress = {
   scrape: boolean;
   llm: 'ok' | 'not_configured';
+  /** Jobs the boards returned for the whole run, before any target's filters. */
+  fetched: number;
+  /** One entry per board searched: what it returned and whether it was blocked. */
+  sources: SourceReport[];
+  /** Problems reported by the boards (not tied to one target). */
+  errors: string[];
   targets: Record<string, TargetProgress>;
 };
 

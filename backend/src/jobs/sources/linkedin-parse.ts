@@ -27,6 +27,8 @@ export function searchUrl(params: SearchParams, base = GUEST_BASE): string {
     // f_WT: 1 on-site, 2 remote, 3 hybrid.
     url.searchParams.set('f_WT', '2');
   }
+  // Newest first: a daily run then stops at the first page it has already seen.
+  url.searchParams.set('sortBy', 'DD');
   url.searchParams.set('start', String(params.start));
   return url.href;
 }

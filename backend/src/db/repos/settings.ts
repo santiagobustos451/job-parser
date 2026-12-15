@@ -16,7 +16,7 @@ export const defaultSearchSettings: SearchSettings = {
   hoursOld: 72,
   llmTopN: 15,
   maxPagesPerQuery: 3,
-  maxQueries: 6,
+  maxQueries: 16,
 };
 
 export const defaultBrowserSettings: BrowserSettings = {

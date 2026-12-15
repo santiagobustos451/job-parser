@@ -22,7 +22,7 @@ async function init() {
   const stored = await chrome.storage.local.get(['chainSearches', 'boards', 'api']);
   $('chain').checked = !!stored.chainSearches;
   $('api').value = stored.api ?? '';
-  const boards = stored.boards ?? ['linkedin', 'computrabajo', 'indeed', 'bumeran'];
+  const boards = stored.boards ?? ['linkedin', 'indeed'];
   for (const box of document.querySelectorAll('.board')) box.checked = boards.includes(box.value);
 
   const health = await send({ type: 'health' });

@@ -595,12 +595,7 @@ test('capture: saves wanted cards, fills descriptions later, and lists launch li
 
   const pad = await call('GET', '/api/launchpad');
   const boards = new Set(pad.body.links.map((l: { board: string }) => l.board));
-  assert.deepEqual([...boards].sort(), [
-    'bumeran',
-    'computrabajo',
-    'indeed',
-    'linkedin',
-  ]);
+  assert.deepEqual([...boards].sort(), ['indeed', 'linkedin']);
   assert.ok(
     pad.body.links.some(
       (l: { board: string; url: string }) =>

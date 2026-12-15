@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { fill, errorNotice, h } from './dom.js';
+import * as launchpad from './views/launchpad.js';
 import * as matches from './views/matches.js';
 import * as profile from './views/profile.js';
 import * as search from './views/search.js';
@@ -13,6 +14,7 @@ const ROUTES = {
   search: { label: 'Search', view: search },
   targets: { label: 'Target jobs', view: targets },
   stats: { label: 'Stats', view: stats },
+  launchpad: { label: 'Launch pad', view: launchpad },
   profile: { label: 'Your CV', view: profile },
   settings: { label: 'Settings', view: settings },
   setup: { label: 'Setup', view: setup },
@@ -29,7 +31,7 @@ function setupDone(health) {
 }
 
 function renderNav(current, health) {
-  const links = ['matches', 'search', 'targets', 'stats', 'profile', 'settings'].map((key) =>
+  const links = ['matches', 'search', 'launchpad', 'targets', 'stats', 'profile', 'settings'].map((key) =>
     h('a', { href: `#/${key}`, 'aria-current': key === current ? 'page' : null }, ROUTES[key].label),
   );
   const incomplete = health && !setupDone(health);

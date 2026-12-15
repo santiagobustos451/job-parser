@@ -60,6 +60,7 @@ export const api = {
   searches: (limit = 5) => request('GET', `/api/searches${qs({ limit })}`),
   search: (id) => request('GET', `/api/searches/${id}`),
   stats: () => request('GET', '/api/stats'),
+  launchpad: () => request('GET', '/api/launchpad'),
   learnWeights: () => request('POST', '/api/scoring/learn'),
   resetWeights: () => request('DELETE', '/api/scoring/learn'),
   jobs: (params) => request('GET', `/api/jobs${qs(params)}`),

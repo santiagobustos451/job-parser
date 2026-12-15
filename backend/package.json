@@ -17,7 +17,8 @@
     "search": "node src/cli/search.ts",
     "search:daily": "node src/cli/search-daily.ts",
     "browser": "node src/cli/browser.ts",
-    "llm:claude-bridge": "node src/cli/claude-bridge.ts"
+    "llm:claude-bridge": "node src/cli/claude-bridge.ts",
+    "extension:sign": "node src/cli/sign-extension.ts"
   },
   "dependencies": {
     "playwright-core": "^1.64.1",

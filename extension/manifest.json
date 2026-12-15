@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Job matches: assisted capture",
   "version": "1.0.0",
-  "description": "Sends the job pages you browse to your local Job matches app and marks jobs you have already seen. Works in Firefox and Chrome.",
+  "description": "Sends the job pages you browse to your local Job matches app and marks jobs you have already seen.",
   "permissions": [
     "storage"
   ],
@@ -63,8 +63,13 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "job-matches-capture@local",
-      "strict_min_version": "128.0"
+      "id": "{52aa7459-bc89-4957-a9ee-6c7d2ca58464}",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   }
 }

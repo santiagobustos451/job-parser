@@ -20,3 +20,5 @@ node_modules/
 
 # Saved pages used as scraper fixtures while exploring
 tmp/
+
+extension/dist/

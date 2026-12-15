@@ -7,6 +7,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
 import { crc32, deflateRawSync } from 'node:zlib';
 
 const API = 'https://addons.mozilla.org/api/v5';
@@ -119,12 +120,24 @@ async function credentials(): Promise<Credentials> {
   const issuer = process.env.AMO_JWT_ISSUER;
   const secret = process.env.AMO_JWT_SECRET;
   if (issuer && secret) return { issuer, secret };
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  // Output goes through a switch so the secret is not echoed while pasted.
+  let mute = false;
+  const output = new Writable({
+    write(chunk, _enc, done) {
+      if (!mute) process.stdout.write(chunk);
+      done();
+    },
+  });
+  const rl = createInterface({ input: process.stdin, output, terminal: true });
   console.log(
     'Paste your Mozilla API key (https://addons.mozilla.org/developers/addon/api/key/).',
   );
   const i = (await rl.question('JWT issuer: ')).trim();
-  const s = (await rl.question('JWT secret: ')).trim();
+  process.stdout.write('JWT secret (hidden): ');
+  mute = true;
+  const s = (await rl.question('')).trim();
+  mute = false;
+  process.stdout.write('\n');
   rl.close();
   if (!i || !s) throw new Error('Both the issuer and the secret are needed');
   return { issuer: i, secret: s };

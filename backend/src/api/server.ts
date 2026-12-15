@@ -12,6 +12,9 @@ export type ServerOptions = {
 
 const HOST = '127.0.0.1';
 
+/** The assisted-capture extension: its origin is random per install (Firefox) or per folder (Chrome). */
+const EXTENSION_ORIGIN = /^(moz|chrome)-extension:\/\/[a-z0-9-]+$/;
+
 export function createApiServer(options: ServerOptions): Server {
   const allowedHosts = new Set([
     `localhost:${options.port}`,
@@ -26,7 +29,11 @@ export function createApiServer(options: ServerOptions): Server {
       }
 
       const origin = req.headers.origin;
-      if (origin && options.allowedOrigins.includes(origin)) {
+      if (
+        origin &&
+        (options.allowedOrigins.includes(origin) ||
+          EXTENSION_ORIGIN.test(origin))
+      ) {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
         res.setHeader(

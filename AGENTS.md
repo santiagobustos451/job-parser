@@ -23,7 +23,7 @@ frontend/   Separate app that only consumes the backend API: dependency-free sta
 PLAN.md, frontend-plan.md   plans
 ```
 
-The frontend never imports backend code or touches the DB. To run the app: `npm start` in `backend/` and in `frontend/` (two terminals), then open http://localhost:5173.
+The frontend never imports backend code or touches the DB. To run the app: `npm start` in `backend/` and in `frontend/` (two terminals), then open http://localhost:5173. On a new machine: `./setup.sh` (Linux) or `setup.ps1` (Windows) checks Node, installs packages, runs migrations and can schedule the daily search (`--daily HH:MM` / `-DailyAt HH:mm`, through `backend/scripts/register-daily-task.sh|.ps1`: a systemd user timer on Linux, a scheduled task on Windows); `./start.sh` / `start.ps1` start both parts.
 
 Frontend rules: no dependencies or build step; build DOM with `h()` from `js/dom.js` (text nodes only, never `innerHTML` with API data); use `fill()` rather than `replaceChildren`; views live in `js/views/`; API calls go only through `js/api.js`; colors and fonts are CSS variables at the top of `styles.css`. Format from `frontend/` with `../backend/node_modules/.bin/prettier --single-quote --print-width 120 --write .`.
 

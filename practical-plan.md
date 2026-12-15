@@ -70,8 +70,8 @@ Built: P2.1 (sweeps), P2.2 (targets as filters, recency weight) and P2.3 (remote
 - Digest (`runs/digest-run.ts`, `domain/digest.ts`): jobs no digest has considered yet, best first, at most "Most jobs per digest" (25), none below "Lowest score to include" (50), skipped jobs left out. Each job: score, linked title, company, place, target, posting date, pay if known, "check who can apply" when eligibility is unclear, and the model's reason when there is one. Board problems (blocked, failed, no jobs) close the message. Nothing new = one line.
 - A job is marked (`jobs.digested_at`, migration 006) only after Telegram accepted the messages; jobs left out are marked too, so they do not pile up. `first_seen_at` was not needed: `digested_at IS NULL` is the "new" test.
 - Telegram (`notify/telegram.ts`): token and chat in `settings` key `notify`; the token is never returned by the API. Settings page has "Find my chat" (takes the chat that last wrote to the bot) and "Send test message".
-- Scheduling: `backend/scripts/register-daily-task.ps1 -Time HH:mm` registers a Windows task that runs while the user is signed in, catches up after a missed start, and logs to `backend/data/daily.log`.
-- Not verified: a real Telegram send (needs the user's bot token); the scheduled task itself.
+- Scheduling: the daily run goes on the user's main PC (Linux Mint), not the Windows PC it was built on. `./setup.sh --daily HH:MM` (Linux, systemd user timer with `Persistent=true`) or `setup.ps1 -DailyAt HH:mm` (Windows scheduled task) install it; both run while the user is logged in, catch up after a missed start, and log to `backend/data/daily.log`. `--remove-daily` / `-RemoveDaily` undo it. The same setup scripts check Node 24+, install packages, run migrations and look for a browser; `start.sh` / `start.ps1` start the app.
+- Not verified: a real Telegram send (needs the user's bot token); the Linux scripts on a real Linux machine (run under Git Bash with a stand-in for `systemctl`); a scheduled run on either system.
 
 ## Phase P0: make it run here
 

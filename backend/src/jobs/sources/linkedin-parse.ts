@@ -173,6 +173,19 @@ export function parseDetail(html: string): Detail | null {
 }
 
 /** True when a response body is LinkedIn's sign-in wall instead of job data. */
+/**
+ * Past the last page of results the endpoint answers with nothing, or (since late
+ * 2026) with an empty document: a doctype and an empty comment.
+ */
+export function isEmptyPage(html: string): boolean {
+  return (
+    html
+      .replace(/<!doctype[^>]*>/gi, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .trim() === ''
+  );
+}
+
 export function isAuthWall(html: string): boolean {
   return /authwall|uas\/login|sign in to (view|see)|inicia sesi[oó]n para/i.test(
     html.slice(0, 4000),

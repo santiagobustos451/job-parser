@@ -10,6 +10,7 @@ import {
   decodeEntities,
   htmlToText,
   parseDetail,
+  isEmptyPage,
   parseSearchCards,
   searchUrl,
 } from './linkedin-parse.ts';
@@ -344,4 +345,14 @@ test('fetch: a page of jobs we already have ends the paging', async () => {
   // One search page, no details, no second page (the settings allow two).
   assert.equal(site.calls.length, 1);
   assert.equal(result.jobs.length, 3);
+});
+
+test('isEmptyPage: the empty end-of-results document is not a layout change', () => {
+  assert.equal(isEmptyPage(''), true);
+  assert.equal(isEmptyPage('<!DOCTYPE html>\n\n<!---->  \n'), true);
+  assert.equal(isEmptyPage(SEARCH), false);
+  assert.equal(
+    isEmptyPage('<!DOCTYPE html><html><body>Something else</body></html>'),
+    false,
+  );
 });

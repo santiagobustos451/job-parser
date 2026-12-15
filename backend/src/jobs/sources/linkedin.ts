@@ -10,6 +10,7 @@ import { tagFound } from '../types.ts';
 import {
   detailUrl,
   isAuthWall,
+  isEmptyPage,
   jobUrl,
   parseDetail,
   parseSearchCards,
@@ -298,7 +299,7 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
                   pageDelay,
                 );
                 cards = parseSearchCards(html);
-                if (html.trim() !== '' && cards.length === 0) {
+                if (!isEmptyPage(html) && cards.length === 0) {
                   errors.push(
                     `${label}: unexpected page (the site layout may have changed)`,
                   );

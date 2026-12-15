@@ -35,13 +35,48 @@
   function press(el) {
     if (!el) return;
     const r = el.getBoundingClientRect();
-    const o = { bubbles: true, cancelable: true, view: window, clientX: r.left + 5, clientY: r.top + 5, button: 0 };
-    el.dispatchEvent(new PointerEvent('pointerdown', { ...o, pointerType: 'mouse', isPrimary: true }));
-    el.dispatchEvent(new MouseEvent('mousedown', o));
-    el.dispatchEvent(new PointerEvent('pointerup', { ...o, pointerType: 'mouse', isPrimary: true }));
-    el.dispatchEvent(new MouseEvent('mouseup', o));
-    el.dispatchEvent(new MouseEvent('click', o));
+    const x = r.left + Math.min(r.width / 2, 40);
+    const y = r.top + r.height / 2;
+    // Press what a real mouse would hit at that point, when it is inside the element.
+    const hit = document.elementFromPoint(x, y);
+    const target = hit && el.contains(hit) ? hit : el;
+    const o = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: window,
+      clientX: x,
+      clientY: y,
+      button: 0,
+      detail: 1,
+    };
+    const p = { ...o, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    target.dispatchEvent(new PointerEvent('pointerover', p));
+    target.dispatchEvent(new PointerEvent('pointerdown', { ...p, buttons: 1 }));
+    target.dispatchEvent(new MouseEvent('mousedown', { ...o, buttons: 1 }));
+    target.dispatchEvent(new PointerEvent('pointerup', p));
+    target.dispatchEvent(new MouseEvent('mouseup', o));
+    target.dispatchEvent(new MouseEvent('click', o));
   }
+
+  /** Enter on a focusable element, as a keyboard user would activate it. */
+  function pressEnter(el) {
+    el.focus?.();
+    const o = { bubbles: true, cancelable: true, key: 'Enter', code: 'Enter', keyCode: 13, which: 13 };
+    el.dispatchEvent(new KeyboardEvent('keydown', o));
+    el.dispatchEvent(new KeyboardEvent('keypress', o));
+    el.dispatchEvent(new KeyboardEvent('keyup', o));
+  }
+
+  /** The job id the LinkedIn panel shows (2026 layout), or null. */
+  const linkedinPanelId = () =>
+    document
+      .querySelector('[componentkey^="JobDetailsPeopleWhoCanHelpSlot_"], [componentkey^="JobMatchRef_"]')
+      ?.getAttribute('componentkey')
+      ?.match(/_(\d+)$/)?.[1] ?? null;
+
+  /** Drops the "… more" / "… ver más" toggle text LinkedIn leaves at the end. */
+  const withoutMore = (t) => t.replace(/\n*…\s*(more|ver más|más)\s*$/i, '').trim();
 
   const absolute = (href) => (href ? new URL(href, location.href).href : null);
 
@@ -110,7 +145,11 @@
               datePosted: relativeDate(age),
               workMode: modeIn(place),
             },
-            open: () => press(el),
+            open: () => {
+              press(el);
+              // If the click did not switch the panel, try the keyboard (the card is role="button").
+              setTimeout(() => linkedinPanelId() !== id && pressEnter(el), 1500);
+            },
           };
         },
       );
@@ -120,10 +159,7 @@
     detail() {
       const params = new URLSearchParams(location.search);
       // 2026 layout: the panel's own components carry the job id; prefer it over the address.
-      const panelId = document
-        .querySelector('[componentkey^="JobDetailsPeopleWhoCanHelpSlot_"], [componentkey^="JobMatchRef_"]')
-        ?.getAttribute('componentkey')
-        ?.match(/_(\d+)$/)?.[1];
+      const panelId = linkedinPanelId();
       const id =
         panelId ?? params.get('currentJobId') ?? location.pathname.match(/\/jobs\/view\/(?:[^/]*-)?(\d+)/)?.[1];
       const aboutHeading = [...document.querySelectorAll('h2')].find((h) =>
@@ -138,7 +174,7 @@
       );
       return {
         sourceId: id,
-        description: longText(body),
+        description: withoutMore(longText(body)),
         title,
         company:
           text(document.querySelector('.topcard__org-name-link, .job-details-jobs-unified-top-card__company-name')) ||

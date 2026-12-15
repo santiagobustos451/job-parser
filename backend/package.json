@@ -15,6 +15,7 @@
     "db:migrate": "node src/db/migrate.ts",
     "seed:dev": "node --env-file-if-exists=.env src/cli/seed-dev.ts",
     "search": "node src/cli/search.ts",
+    "search:daily": "node src/cli/search-daily.ts",
     "browser": "node src/cli/browser.ts"
   },
   "dependencies": {

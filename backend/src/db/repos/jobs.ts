@@ -350,3 +350,48 @@ export function setJobStatus(jobId: number, status: JobStatus): void {
     )
     .run(jobId, status.status, status.rating, status.notes);
 }
+
+export type UndigestedRow = {
+  job: StoredJob;
+  targetId: string;
+  rank: number | null;
+  llmReason: string | null;
+};
+
+/**
+ * Jobs no digest has considered yet, with their best-ranked enabled target.
+ * Skipped jobs are left out. Best first.
+ */
+export function listUndigested(): UndigestedRow[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT j.*, jt.target_id, jt.llm_reason,
+              MAX(COALESCE(jt.rank, -1)) AS rank
+       FROM jobs j
+       JOIN job_targets jt ON jt.job_id = j.id
+       JOIN targets t ON t.id = jt.target_id AND t.enabled = 1
+       LEFT JOIN job_status s ON s.job_id = j.id
+       WHERE j.digested_at IS NULL
+         AND COALESCE(s.status, 'new') != 'skipped'
+       GROUP BY j.id
+       ORDER BY rank DESC, j.id DESC`,
+    )
+    .all() as (JobRow & {
+    target_id: string;
+    llm_reason: string | null;
+    rank: number;
+  })[];
+  return rows.map((row) => ({
+    job: toStoredJob(row),
+    targetId: row.target_id,
+    rank: row.rank < 0 ? null : row.rank,
+    llmReason: row.llm_reason,
+  }));
+}
+
+export function markDigested(jobIds: number[]): void {
+  const statement = getDb().prepare(
+    "UPDATE jobs SET digested_at = datetime('now') WHERE id = ?",
+  );
+  for (const id of jobIds) statement.run(id);
+}

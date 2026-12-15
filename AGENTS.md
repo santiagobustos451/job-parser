@@ -47,6 +47,7 @@ npm start              # API on 127.0.0.1:3001 (--port, --origin <frontend origi
 npm run db:migrate
 npm run seed:dev       # dev only: loads the author's CV + sample targets, and the cheap LLM from LLM_* in backend/.env
 npm run search -- [--target <id>] [--no-scrape]   # testing CLI, same code path as POST /api/searches
+npm run search:daily -- [--no-search] [--dry-run]  # search all enabled targets, then send the Telegram digest of new jobs
 node path/to/file.ts   # run one file
 ```
 
@@ -73,6 +74,7 @@ src/llm/                      provider.ts, openai.ts (fetch, retries 429/5xx), s
 src/domain/llm-models.ts      saved-model library: add/update/remove (not while a search runs), slots, test call
 src/jobs/                     jobspy.ts (ONLY file importing ts-jobspy), types.ts, remote.ts (work mode from text), source.ts (JobSource registry + fetchFromSources, per-board SourceReport), sources/ (jobspy-source.ts, linkedin*.ts, computrabajo*.ts; see sources-plan.md and practical-plan.md)
 src/browser/                  session.ts (ONLY file importing playwright-core: shared visible window, screen placement), chromium.ts, screens.ts
+src/notify/telegram.ts        Telegram Bot API over fetch (send, find chat); used by runs/digest-run.ts and domain/digest.ts
 src/db/                       client.ts (getDb, transaction), migrate.ts, migrations/, repos/*.ts (one per table group)
 src/types/                    master-profile, target, settings
 src/cli/                      search.ts, seed-dev.ts, seed-dev-data.ts, lib/helpers.ts
@@ -107,7 +109,7 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 
 ## Database
 
-- Schema = `backend/src/db/migrations/*.sql`, applied in filename order inside transactions. Next file: `006_<what>.sql`.
+- Schema = `backend/src/db/migrations/*.sql`, applied in filename order inside transactions. Next file: `007_<what>.sql`.
 - Never edit an existing migration. Not reversible. Back up first: `cp data/jobs.db data/jobs.db.bak` (gitignored).
 - Tables: `jobs` (unique `(source, source_id)`; `target_profile_ids` is a legacy unused column), `job_targets` (per-target det_score, llm_score, llm_reason, scored_with_hash, rank), `job_status`, `targets`, `profile` (single row), `settings` (key/value JSON incl. LLM keys), `searches`, `documents`.
 - LLM scores are stale when `scored_with_hash` != `fitHash(cvHash, target)`; stale scores are ignored for ranking until re-scored.

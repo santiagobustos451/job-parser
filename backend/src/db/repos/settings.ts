@@ -5,6 +5,7 @@ import type {
   LlmConfig,
   LlmModel,
   LlmSlots,
+  NotifySettings,
   SearchSettings,
   Settings,
 } from '../../types/settings.ts';
@@ -23,6 +24,13 @@ export const defaultBrowserSettings: BrowserSettings = {
   executablePath: null,
   screen: 'secondary',
   keepOpen: false,
+};
+
+export const defaultNotifySettings: NotifySettings = {
+  telegramToken: '',
+  telegramChatId: '',
+  digestSize: 25,
+  minScore: 50,
 };
 
 function readKey<T>(key: string): T | null {
@@ -157,6 +165,10 @@ export function getSettings(): Settings {
       ...defaultBrowserSettings,
       ...readKey<Partial<BrowserSettings>>('browser'),
     },
+    notify: {
+      ...defaultNotifySettings,
+      ...readKey<Partial<NotifySettings>>('notify'),
+    },
   };
 }
 
@@ -166,4 +178,8 @@ export function setSearchSettings(search: SearchSettings): void {
 
 export function setBrowserSettings(browser: BrowserSettings): void {
   writeKey('browser', browser);
+}
+
+export function setNotifySettings(notify: NotifySettings): void {
+  writeKey('notify', notify);
 }

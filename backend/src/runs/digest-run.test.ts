@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { before, test } from 'node:test';
+import { fakeJob, fakeTarget } from '../fixtures.ts';
+
+process.env.JOB_PARSER_DB = join(
+  mkdtempSync(join(tmpdir(), 'jp-digest-')),
+  'test.db',
+);
+
+// Imported after the DB path is set.
+const { runMigrations } = await import('../db/migrate.ts');
+const { DB_PATH } = await import('../db/client.ts');
+const { insertJob, linkJobTarget, setDetScore, listUndigested } =
+  await import('../db/repos/jobs.ts');
+const { createTarget } = await import('../db/repos/targets.ts');
+const { getSettings, setNotifySettings } =
+  await import('../db/repos/settings.ts');
+const { sendDigest } = await import('./digest-run.ts');
+const { buildDigest } = await import('../domain/digest.ts');
+const { packMessages, findTelegramChat } =
+  await import('../notify/telegram.ts');
+
+function add(sourceId: string, title: string, rank: number) {
+  const { jobId } = insertJob(
+    fakeJob({ sourceId, title, url: `https://jobs.example/${sourceId}` }),
+  );
+  linkJobTarget(jobId, 't1');
+  setDetScore(jobId, 't1', rank, rank);
+  return jobId;
+}
+
+before(async () => {
+  await runMigrations(DB_PATH);
+  const { id: _id, createdAt: _c, updatedAt: _u, ...input } = fakeTarget();
+  createTarget('t1', input);
+  add('a', 'Good <Job> & more', 90);
+  add('b', 'Fair job', 60);
+  add('c', 'Weak job', 20);
+});
+
+test('digest: not sent and nothing marked while Telegram is not set up', async () => {
+  const result = await sendDigest({ run: null });
+  assert.equal(result.sent, false);
+  assert.equal(result.included, 2);
+  assert.equal(result.leftOut, 1);
+  assert.equal(listUndigested().length, 3);
+});
+
+test('digest: sends the best new jobs once, escaped, and marks all considered', async () => {
+  setNotifySettings({
+    ...getSettings().notify,
+    telegramToken: 'TOKEN',
+    telegramChatId: '42',
+  });
+  const sent: { url: string; body: { chat_id: string; text: string } }[] = [];
+  const fetchImpl = (async (url: string, init: { body: string }) => {
+    sent.push({ url, body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ ok: true, result: {} }));
+  }) as unknown as typeof fetch;
+
+  const result = await sendDigest({ run: null, fetchImpl });
+  assert.equal(result.sent, true);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!.url, /botTOKEN\/sendMessage$/);
+  assert.equal(sent[0]!.body.chat_id, '42');
+  const text = sent[0]!.body.text;
+  assert.match(text, /<b>2 new jobs<\/b> \(1 more in the app\)/);
+  assert.match(text, /Good &lt;Job&gt; &amp; more/);
+  assert.ok(text.indexOf('Good') < text.indexOf('Fair job'));
+  assert.doesNotMatch(text, /Weak job/);
+  assert.equal(listUndigested().length, 0);
+
+  // Nothing new: one short line, and a failed send marks nothing.
+  const again = await sendDigest({ run: null, fetchImpl });
+  assert.deepEqual(again.messages, ['No new jobs today.']);
+
+  add('d', 'Later job', 80);
+  const failing = (async () =>
+    new Response(JSON.stringify({ ok: false, description: 'chat not found' }), {
+      status: 400,
+    })) as unknown as typeof fetch;
+  await assert.rejects(
+    sendDigest({ run: null, fetchImpl: failing }),
+    /chat not found/,
+  );
+  assert.equal(listUndigested().length, 1);
+});
+
+test('digest text: board problems close the digest; messages respect the size limit', () => {
+  const blocks = buildDigest({
+    jobs: [],
+    leftOut: 3,
+    searchError: null,
+    sources: [
+      {
+        id: 'a',
+        label: 'LinkedIn',
+        status: 'blocked',
+        jobs: 0,
+        requests: 3,
+        errors: 0,
+        ms: 1,
+      },
+      {
+        id: 'b',
+        label: 'Indeed',
+        status: 'ok',
+        jobs: 5,
+        requests: 3,
+        errors: 0,
+        ms: 1,
+      },
+    ],
+  });
+  assert.deepEqual(blocks, [
+    'No new jobs worth a look today (3 below your score floor).',
+    '<i>Job boards</i>\nLinkedIn: blocked',
+  ]);
+  assert.deepEqual(packMessages(['aaaa', 'bbbb', 'cc'], 10), [
+    'aaaa\n\nbbbb',
+    'cc',
+  ]);
+});
+
+test('findTelegramChat: the latest chat that wrote to the bot', async () => {
+  const fetchImpl = (async () =>
+    new Response(
+      JSON.stringify({
+        ok: true,
+        result: [
+          { message: { chat: { id: 1, first_name: 'Old' } } },
+          { message: { chat: { id: 77, first_name: 'Ana' } } },
+        ],
+      }),
+    )) as unknown as typeof fetch;
+  assert.deepEqual(await findTelegramChat('T', fetchImpl), {
+    chatId: '77',
+    name: 'Ana',
+  });
+});

@@ -31,6 +31,16 @@ export type BrowserSettings = {
   keepOpen: boolean;
 };
 
+export type NotifySettings = {
+  /** Telegram bot token. Never returned by the API. */
+  telegramToken: string;
+  telegramChatId: string;
+  /** Most jobs in one digest. */
+  digestSize: number;
+  /** Jobs ranked below this are left out of the digest. */
+  minScore: number;
+};
+
 export type Settings = {
   llmModels: LlmModel[];
   llmSlots: LlmSlots;
@@ -39,4 +49,5 @@ export type Settings = {
   llmStrong: LlmModel | null;
   search: SearchSettings;
   browser: BrowserSettings;
+  notify: NotifySettings;
 };

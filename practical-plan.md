@@ -1,6 +1,6 @@
 # Plan: make the tool practical for daily use
 
-Status: P0 and P1 implemented (2026-12-14, commit `3919ce7`); P2.1 to P2.3 implemented (2026-12-15, branch `p2-broad-searches`), see the two outcome sections. P2.4 onward not started. Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
+Status: P0 and P1 implemented (2026-12-14, commit `3919ce7`); P2.1 to P2.3 implemented (2026-12-15, branch `p2-broad-searches`), see the outcome sections. P3 implemented (2026-12-15). P2.4, P2.5, P2.6, P4 and P5 not started. Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
 
 ## Goal
 
@@ -62,6 +62,16 @@ Built: P2.1 (sweeps), P2.2 (targets as filters, recency weight) and P2.3 (remote
 - **Targets**: the dev seed has the four role families (`cli/seed-dev-data.ts`). In the local database the five old sample targets are disabled, not deleted.
 - **Live run** (4 targets, 6 words per board, 1 page, 72 h): 11 min 23 s. LinkedIn 92 jobs in 127 requests with one request skipped, Indeed 12, Computrabajo 30. Kept: full-stack 33, support 18, AI operations 17. The PM / analyst target kept 0 because the 6-word test cap never reached its words; its matching is covered by unit tests only.
 - **Seen in the results, not fixed**: the same posting repeated per city on LinkedIn (cross-source duplicates, P4.6); the title list of the full-stack target is wide ("developer" alone keeps .NET and Java roles, which the ranking then sorts).
+
+## P3 outcome (2026-12-15)
+
+- `npm run search:daily` (`cli/search-daily.ts`): searches every enabled target, then sends the digest. `--no-search` only sends the digest; `--dry-run` prints it and reports nothing as sent. If a search is already running it exits with that error.
+- It uses the saved search settings (72 h window by default) instead of a separate 48 h window: one setting less, and a missed day is still covered.
+- Digest (`runs/digest-run.ts`, `domain/digest.ts`): jobs no digest has considered yet, best first, at most "Most jobs per digest" (25), none below "Lowest score to include" (50), skipped jobs left out. Each job: score, linked title, company, place, target, posting date, pay if known, "check who can apply" when eligibility is unclear, and the model's reason when there is one. Board problems (blocked, failed, no jobs) close the message. Nothing new = one line.
+- A job is marked (`jobs.digested_at`, migration 006) only after Telegram accepted the messages; jobs left out are marked too, so they do not pile up. `first_seen_at` was not needed: `digested_at IS NULL` is the "new" test.
+- Telegram (`notify/telegram.ts`): token and chat in `settings` key `notify`; the token is never returned by the API. Settings page has "Find my chat" (takes the chat that last wrote to the bot) and "Send test message".
+- Scheduling: `backend/scripts/register-daily-task.ps1 -Time HH:mm` registers a Windows task that runs while the user is signed in, catches up after a missed start, and logs to `backend/data/daily.log`.
+- Not verified: a real Telegram send (needs the user's bot token); the scheduled task itself.
 
 ## Phase P0: make it run here
 

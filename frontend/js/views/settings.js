@@ -294,6 +294,47 @@ export async function render(root) {
     });
   screenSelect.value = String(b.screen);
 
+  const n = data.notify;
+  const botToken = h('input', {
+    type: 'password',
+    autocomplete: 'off',
+    placeholder: n.hasToken ? 'Saved. Type a new one to replace it' : 'Paste the token @BotFather gave you',
+  });
+  const chatId = h('input', { type: 'text', value: n.telegramChatId, placeholder: 'Filled in by "Find my chat"' });
+  const digestSize = h('input', { type: 'number', min: 1, max: 50, value: n.digestSize });
+  const minScore = h('input', { type: 'number', min: 0, max: 100, value: n.minScore });
+
+  function notifyBody() {
+    return {
+      // An empty box keeps the saved token.
+      ...(botToken.value.trim() ? { telegramToken: botToken.value.trim() } : {}),
+      telegramChatId: chatId.value.trim(),
+      digestSize: Number(digestSize.value),
+      minScore: Number(minScore.value),
+    };
+  }
+
+  async function findChat() {
+    try {
+      await api.putSettings({ notify: notifyBody() });
+      const found = await api.findTelegramChat();
+      chatId.value = found.telegramChatId;
+      toast(found.name ? `Chat found: ${found.name}` : 'Chat found');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  }
+
+  async function testTelegram() {
+    try {
+      await api.putSettings({ notify: notifyBody() });
+      await api.testTelegram();
+      toast('Test message sent');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  }
+
   async function openWindow() {
     try {
       await api.openBrowser(openUrl.value.trim());
@@ -323,7 +364,9 @@ export async function render(root) {
           executablePath: chromePath.value.trim() || null,
           keepOpen: keepOpen.checked,
         },
+        notify: notifyBody(),
       });
+      botToken.value = '';
       fill(feedback);
       toast('Settings saved');
     } catch (error) {
@@ -424,6 +467,36 @@ export async function render(root) {
           h('button', { type: 'button', onclick: openWindow }, 'Open browser window'),
         ),
         h('span', { class: 'help' }, 'Use this to look at a site yourself, or to log in or accept cookies once.'),
+      ),
+      h(
+        'section',
+        { class: 'block' },
+        h(
+          'div',
+          null,
+          h('h2', null, 'Daily digest'),
+          h(
+            'p',
+            { class: 'help' },
+            'The daily search sends its new matches to you on Telegram. In Telegram, message @BotFather, send /newbot and paste the token it gives you here. Then send your new bot any message and press "Find my chat".',
+          ),
+        ),
+        h('label', { class: 'field' }, h('span', null, 'Bot token'), botToken),
+        h('label', { class: 'field' }, h('span', null, 'Chat'), chatId),
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { type: 'button', onclick: findChat }, 'Find my chat'),
+          h('button', { type: 'button', onclick: testTelegram }, 'Send test message'),
+        ),
+        h('label', { class: 'field' }, h('span', null, 'Most jobs per digest'), digestSize),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, 'Lowest score to include'),
+          minScore,
+          h('span', { class: 'help' }, 'Jobs that score below this stay in the app and are not sent.'),
+        ),
       ),
       feedback,
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: save }, 'Save settings')),

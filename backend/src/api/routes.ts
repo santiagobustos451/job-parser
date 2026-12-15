@@ -14,6 +14,7 @@ import { getSearchRun, listSearchRuns } from '../db/repos/searches.ts';
 import {
   getSettings,
   setBrowserSettings,
+  setNotifySettings,
   setSearchSettings,
 } from '../db/repos/settings.ts';
 import { listSources } from '../jobs/source.ts';
@@ -26,6 +27,7 @@ import {
 } from '../db/repos/targets.ts';
 import { validateMasterProfile } from '../domain/cv/validate.ts';
 import { remoteEligibility } from '../domain/filters/eligibility.ts';
+import { findTelegramChat, sendTelegram } from '../notify/telegram.ts';
 import { cvSkills } from '../domain/cv/summary.ts';
 import {
   buildApplicationMessages,
@@ -54,6 +56,7 @@ import { startSearch } from '../runs/search-run.ts';
 import type {
   BrowserSettings,
   LlmModel,
+  NotifySettings,
   SearchSettings,
 } from '../types/settings.ts';
 import { ApiError } from './errors.ts';
@@ -127,6 +130,70 @@ function publicModel(model: LlmModel) {
   };
 }
 
+function publicNotify(notify: NotifySettings) {
+  return {
+    hasToken: notify.telegramToken !== '',
+    telegramChatId: notify.telegramChatId,
+    digestSize: notify.digestSize,
+    minScore: notify.minScore,
+  };
+}
+
+function parseNotifySettings(value: unknown): NotifySettings {
+  const o = asObject(value, 'notify');
+  const next: NotifySettings = { ...getSettings().notify };
+  for (const field of ['telegramToken', 'telegramChatId'] as const) {
+    if (o[field] !== undefined) {
+      if (typeof o[field] !== 'string') {
+        throw new ApiError(
+          400,
+          'invalid_settings',
+          `notify.${field} must be a string`,
+        );
+      }
+      next[field] = o[field].trim();
+    }
+  }
+  for (const [field, min, max] of [
+    ['digestSize', 1, 50],
+    ['minScore', 0, 100],
+  ] as const) {
+    if (o[field] !== undefined) {
+      const n = o[field];
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < min || n > max) {
+        throw new ApiError(
+          400,
+          'invalid_settings',
+          `notify.${field} must be an integer from ${min} to ${max}`,
+        );
+      }
+      next[field] = n;
+    }
+  }
+  return next;
+}
+
+/** Telegram failures are the user's to fix (wrong token, bot not started), so they are 400s. */
+async function telegram<T>(action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    throw new ApiError(
+      400,
+      'telegram_failed',
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+
+function requireToken(): string {
+  const { telegramToken } = getSettings().notify;
+  if (!telegramToken) {
+    throw new ApiError(400, 'telegram_not_set', 'Save a bot token first');
+  }
+  return telegramToken;
+}
+
 async function settingsResponse() {
   const settings = getSettings();
   const supportedPlatforms = await Promise.all(
@@ -148,6 +215,7 @@ async function settingsResponse() {
     },
     search: settings.search,
     browser: settings.browser,
+    notify: publicNotify(settings.notify),
     supportedPlatforms,
   };
 }
@@ -295,13 +363,44 @@ export const routes: Route[] = [
       o.search === undefined ? undefined : parseSearchSettings(o.search);
     const browser =
       o.browser === undefined ? undefined : parseBrowserSettings(o.browser);
+    const notify =
+      o.notify === undefined ? undefined : parseNotifySettings(o.notify);
 
     // Slots are validated and saved together, so they go first: if they are
     // invalid nothing else is written.
     if (llm.slots !== undefined) applySlots(llm.slots);
     if (search !== undefined) setSearchSettings(search);
     if (browser !== undefined) setBrowserSettings(browser);
+    if (notify !== undefined) setNotifySettings(notify);
     return { body: await settingsResponse() };
+  }),
+
+  // Daily digest (Telegram)
+  route('POST', '/api/notify/find-chat', async () => {
+    const token = requireToken();
+    const chat = await telegram(() => findTelegramChat(token));
+    if (!chat) {
+      throw new ApiError(
+        400,
+        'telegram_no_chat',
+        'No message found. Open your bot in Telegram, send it any message, and try again',
+      );
+    }
+    setNotifySettings({ ...getSettings().notify, telegramChatId: chat.chatId });
+    return { body: { ...publicNotify(getSettings().notify), name: chat.name } };
+  }),
+  route('POST', '/api/notify/test', async () => {
+    const token = requireToken();
+    const { telegramChatId } = getSettings().notify;
+    if (!telegramChatId) {
+      throw new ApiError(400, 'telegram_not_set', 'Set the chat first');
+    }
+    await telegram(() =>
+      sendTelegram({ token, chatId: telegramChatId }, [
+        'Job matches: test message. The daily digest will arrive here.',
+      ]),
+    );
+    return { body: { sent: true } };
   }),
 
   // Saved models

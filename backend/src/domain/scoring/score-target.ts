@@ -9,6 +9,8 @@ import type { Target } from '../../types/target.ts';
 import { cvSkills, cvSummary } from '../cv/summary.ts';
 import { computeRank, scoreJob } from './deterministic.ts';
 import { fitHash, scoreFit } from './llm-fit.ts';
+import { getLearnedWeights } from '../../db/repos/settings.ts';
+import { DET_WEIGHTS } from './weights.ts';
 
 export type ScoreTargetResult = {
   scored: number;
@@ -42,9 +44,10 @@ export async function scoreTarget(
   };
   const skills = cvSkills(profile.masterCv);
   const hash = fitHash(profile.hash, target);
+  const weights = getLearnedWeights()?.weights ?? DET_WEIGHTS;
 
   const rows = listTargetJobs(target.id).map((row) => {
-    const det = scoreJob(row.job, target, skills).score;
+    const det = scoreJob(row.job, target, skills, Date.now(), weights).score;
     const freshLlm = row.scoredWithHash === hash ? row.llmScore : null;
     return { ...row, det, freshLlm };
   });

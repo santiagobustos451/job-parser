@@ -124,7 +124,7 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 - Cross-source duplicates are matched on normalized company + title within 30 days (`dedupeKey` in `db/repos/jobs.ts`); the later rows get `duplicate_of` and are hidden from lists, scoring and the digest. Confidential or unknown companies are never matched.
 - The LLM scorer is rate-limited on free tiers (Groq: 8000 tokens/min). The provider retries 429s, so large runs are slow; lower `search.llmTopN`.
 - `node:sqlite` is experimental in Node; keep it behind `db/client.ts`.
-- No CV import beyond pre-structured JSON; no scheduling; no learning from ratings (ratings are stored).
+- No CV import beyond pre-structured JSON. Learning from ratings only reweights the keyword score (`domain/scoring/learn.ts`).
 - `backend/.env` holds an old LLM key. It is gitignored; the product does not use it.
 
 ## Never

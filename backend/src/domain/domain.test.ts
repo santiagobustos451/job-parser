@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { remoteEligibility } from './filters/eligibility.ts';
 import { titleMatches, wantsTitle } from './filters/title.ts';
 import { payFacts, workMode } from './job-facts.ts';
+import { learnWeights } from './scoring/learn.ts';
 import { sweepRequest } from '../runs/search-run.ts';
 import { test } from 'node:test';
 import { fakeCv, fakeJob, fakeTarget } from '../fixtures.ts';
@@ -367,4 +368,30 @@ test('job facts: work mode and pay', () => {
     ).foreign,
     true,
   );
+});
+
+test('learning from ratings: weights move toward what separates liked jobs', () => {
+  const sample = (title: number, recency: number, positive: boolean) => ({
+    breakdown: { title, keywords: 10, skills: 7.5, recency, location: 5 },
+    positive,
+  });
+  assert.equal(
+    learnWeights([sample(35, 20, true), sample(0, 20, false)]),
+    null,
+  );
+
+  const samples = [
+    ...Array.from({ length: 10 }, () => sample(35, 10, true)),
+    ...Array.from({ length: 10 }, () => sample(7, 10, false)),
+  ];
+  const learned = learnWeights(samples);
+  assert.ok(learned);
+  assert.equal(learned.positives, 10);
+  assert.equal(learned.separation.title, 0.8);
+  assert.equal(learned.separation.recency, 0);
+  // Title doubles (capped), the rest keep their ratios, and the total stays 100.
+  assert.ok(learned.weights.title > 35);
+  assert.ok(learned.weights.recency < 20);
+  const total = Object.values(learned.weights).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(total - 100) < 0.5);
 });

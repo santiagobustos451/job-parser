@@ -67,6 +67,7 @@ export function scoreJob(
   target: Target,
   cvSkills: string[],
   now: number = Date.now(),
+  weights: Record<keyof ScoreBreakdown, number> = DET_WEIGHTS,
 ): { score: number; breakdown: ScoreBreakdown } {
   const text = `${job.title}\n${job.description}`;
 
@@ -87,16 +88,14 @@ export function scoreJob(
   const unclear = remoteEligibility(job, target.remoteRegions) === 'unclear';
 
   const breakdown: ScoreBreakdown = {
-    title: round1(
-      titleRatio(job.title, target.searchTerms) * DET_WEIGHTS.title,
-    ),
-    keywords: round1(keywordRatio * DET_WEIGHTS.keywords),
-    skills: round1(Math.min(1, skillHits / 5) * DET_WEIGHTS.skills),
-    recency: round1(recencyRatio(job.datePosted, now) * DET_WEIGHTS.recency),
+    title: round1(titleRatio(job.title, target.searchTerms) * weights.title),
+    keywords: round1(keywordRatio * weights.keywords),
+    skills: round1(Math.min(1, skillHits / 5) * weights.skills),
+    recency: round1(recencyRatio(job.datePosted, now) * weights.recency),
     location: round1(
       (match === 'explicit' ? 1 : match === 'generic' ? 0.5 : 0) *
         (unclear ? 0.5 : 1) *
-        DET_WEIGHTS.location,
+        weights.location,
     ),
   };
 

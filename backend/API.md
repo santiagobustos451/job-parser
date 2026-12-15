@@ -38,3 +38,9 @@ Errors: `{ "error": { "code", "message", "details"? } }`. Common codes: `invalid
 Target body: `{name, description?, searchTerms[], preferredKeywords?[], excludedTitleKeywords?[], queries?[], queriesEs?[], remotePolicy?: remote_ok\|remote_only\|onsite_only, remoteRegions?[], onsiteCities?[], allowUnspecifiedRemote?, enabled?}`. `queries` defaults to `searchTerms`. Job boards are queried with `queries` x (`onsiteCities` and/or "Remote"); `remoteRegions` is only used to filter results.
 
 Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.6 x LLM fit when the cheap LLM has scored the job. Only the top `llmTopN` jobs per target by deterministic score get an LLM score.
+
+## Stats and learning (P5)
+
+- `GET /api/stats` → `{sources: {<source>: counts}, targets: {<targetId>: counts}, boardRuns: {runs, boards: {<boardId>: {runs, ok, empty, blocked, failed, jobs}}}, labels: {<boardId>: label}, scoring: {defaults, learned: {weights, positives, negatives, learnedAt}|null, positives, negatives, minEach}}`. counts = `{saved, digested, interested, applied, skipped, goodMatch, poorMatch}`.
+- `POST /api/scoring/learn` → `{weights, positives, negatives, separation}`; 409 `not_enough_ratings` under `minEach` of either kind, 409 `profile_missing`. Re-scores every target (keyword score only).
+- `DELETE /api/scoring/learn` → 204; back to the default weights, re-scores.

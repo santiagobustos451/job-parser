@@ -18,7 +18,17 @@ import {
   setBrowserSettings,
   setNotifySettings,
   setSearchSettings,
+  getLearnedWeights,
+  setLearnedWeights,
 } from '../db/repos/settings.ts';
+import { outcomesBySource, outcomesByTarget } from '../db/repos/stats.ts';
+import {
+  collectSamples,
+  learnWeights,
+  MIN_EACH,
+} from '../domain/scoring/learn.ts';
+import { scoreTarget } from '../domain/scoring/score-target.ts';
+import { DET_WEIGHTS } from '../domain/scoring/weights.ts';
 import { listSources } from '../jobs/source.ts';
 import { parseBoard } from '../jobs/sources/company-boards.ts';
 import {
@@ -598,6 +608,91 @@ export const routes: Route[] = [
     });
     return { status: 202, body: getSearchRun(id) };
   }),
+  route('GET', '/api/stats', () => {
+    const runs = listSearchRuns(20).filter((r) => r.state !== 'running');
+    const boards: Record<
+      string,
+      {
+        runs: number;
+        ok: number;
+        empty: number;
+        blocked: number;
+        failed: number;
+        jobs: number;
+      }
+    > = {};
+    for (const run of runs) {
+      for (const report of ('sources' in run.progress
+        ? run.progress.sources
+        : []) ?? []) {
+        const b = (boards[report.id] ??= {
+          runs: 0,
+          ok: 0,
+          empty: 0,
+          blocked: 0,
+          failed: 0,
+          jobs: 0,
+        });
+        b.runs++;
+        b.jobs += report.jobs;
+        if (report.status in b)
+          b[report.status as 'ok' | 'empty' | 'blocked' | 'failed']++;
+      }
+    }
+    const profile = getProfile();
+    const targets = listTargets();
+    const samples = profile ? collectSamples(targets, profile) : [];
+    return {
+      body: {
+        sources: outcomesBySource(),
+        targets: outcomesByTarget(),
+        boardRuns: { runs: runs.length, boards },
+        labels: Object.fromEntries(listSources().map((s) => [s.id, s.label])),
+        scoring: {
+          defaults: DET_WEIGHTS,
+          learned: getLearnedWeights(),
+          positives: samples.filter((s) => s.positive).length,
+          negatives: samples.filter((s) => !s.positive).length,
+          minEach: MIN_EACH,
+        },
+      },
+    };
+  }),
+
+  route('POST', '/api/scoring/learn', async () => {
+    const profile = getProfile();
+    if (!profile)
+      throw new ApiError(409, 'profile_missing', 'Upload your master CV first');
+    const targets = listTargets();
+    const learned = learnWeights(collectSamples(targets, profile));
+    if (!learned) {
+      throw new ApiError(
+        409,
+        'not_enough_ratings',
+        `Rate at least ${MIN_EACH} jobs you like and ${MIN_EACH} you would not take first`,
+      );
+    }
+    setLearnedWeights({
+      weights: learned.weights,
+      positives: learned.positives,
+      negatives: learned.negatives,
+      learnedAt: new Date().toISOString(),
+    });
+    for (const target of targets)
+      await scoreTarget(target, profile, { llm: null, llmTopN: 0 });
+    return { body: learned };
+  }),
+
+  route('DELETE', '/api/scoring/learn', async () => {
+    setLearnedWeights(null);
+    const profile = getProfile();
+    if (profile) {
+      for (const target of listTargets())
+        await scoreTarget(target, profile, { llm: null, llmTopN: 0 });
+    }
+    return { status: 204, body: null };
+  }),
+
   route('GET', '/api/searches', ({ query }) => ({
     body: listSearchRuns(intParam(query, 'limit', 10, 1, 50)),
   })),

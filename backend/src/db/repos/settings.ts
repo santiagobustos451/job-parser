@@ -184,3 +184,23 @@ export function setBrowserSettings(browser: BrowserSettings): void {
 export function setNotifySettings(notify: NotifySettings): void {
   writeKey('notify', notify);
 }
+
+/** Keyword-score weights learned from the user's ratings, or null for the defaults. */
+export type LearnedWeights = {
+  weights: Record<
+    'title' | 'keywords' | 'skills' | 'recency' | 'location',
+    number
+  >;
+  positives: number;
+  negatives: number;
+  learnedAt: string;
+};
+
+export function getLearnedWeights(): LearnedWeights | null {
+  return readKey<LearnedWeights>('scoring.weights');
+}
+
+export function setLearnedWeights(value: LearnedWeights | null): void {
+  if (value) writeKey('scoring.weights', value);
+  else deleteKey('scoring.weights');
+}

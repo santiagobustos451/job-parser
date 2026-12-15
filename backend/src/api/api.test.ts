@@ -531,3 +531,17 @@ test('apply helper: exported prompt, and tailoring needs the strong LLM', async 
   const detail = await call('GET', `/api/jobs/${jobId}`);
   assert.equal(detail.body.documents.length, 4);
 });
+
+test('stats: outcomes per board and target, and learning needs enough ratings', async () => {
+  const stats = await call('GET', '/api/stats');
+  assert.equal(stats.status, 200);
+  assert.ok(stats.body.targets['frontend-developer'].saved >= 1);
+  assert.ok(Object.values(stats.body.sources).some((s: any) => s.saved >= 1));
+  assert.equal(stats.body.scoring.minEach, 10);
+  assert.equal(stats.body.scoring.learned, null);
+
+  const learn = await call('POST', '/api/scoring/learn');
+  assert.equal(learn.status, 409);
+  assert.equal(learn.body.error.code, 'not_enough_ratings');
+  assert.equal((await call('DELETE', '/api/scoring/learn')).status, 204);
+});

@@ -1,6 +1,6 @@
 # Plan: make the tool practical for daily use
 
-Status: P0 and P1 implemented (2026-12-14, commit `3919ce7`); P2.1 to P2.3 implemented (2026-12-15, branch `p2-broad-searches`), see the outcome sections. P3, P4, P2.4 and P2.5 implemented (2026-12-15). P2.6 is postponed; its unfinished work is on the branch `assisted-capture-wip`. Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
+Status: P0 and P1 implemented (2026-12-14, commit `3919ce7`); P2.1 to P2.3 implemented (2026-12-15, branch `p2-broad-searches`), see the outcome sections. P3, P4, P2.4, P2.5 and P5 implemented (2026-12-15). P2.6 is postponed; its unfinished work is on the branch `assisted-capture-wip`. Background research: `research/job-portals.md` (web-search based; the claims this plan relies on were re-checked live, see "What was measured").
 
 ## Goal
 
@@ -94,6 +94,12 @@ Built: P2.1 (sweeps), P2.2 (targets as filters, recency weight) and P2.3 (remote
 - Jobs are saved as source `linkedin` with LinkedIn's job id, so they merge with the signed-out board's.
 - A sign-in page stops the board as "Blocked: not signed in"; a security check ("unusual activity", verification) stops it as "Blocked: LinkedIn asked to verify the account". Checked live without an account: the run stopped at the first page with "not signed in".
 - Not verified: reading cards and descriptions while signed in (no spare account yet). The selectors follow LinkedIn's current signed-in job pages and may need adjusting on the first real run.
+
+## P5 outcome (2026-12-15)
+
+- Stats page (`GET /api/stats`): per board and per target, jobs saved, considered for a digest, interested, applied, skipped, good and poor match; per board, how the last 20 finished searches went (working, no jobs, blocked, failed, jobs found).
+- Learning from ratings (`POST /api/scoring/learn`, `DELETE` to reset): liked = good match or interested/applied, turned down = poor match or skipped (an explicit rating wins). With at least 10 of each, every part of the keyword score (title, keywords, skills, recency, location) is weighted by 1 + 1.5 × (its average share among liked jobs minus among turned-down jobs), kept between half and double, scaled back to 100, saved in `settings` (`scoring.weights`), and all targets are re-scored. AI ratings are unchanged.
+- Per-query stats are not built: jobs do not record which search word found them.
 
 ## Phase P0: make it run here
 

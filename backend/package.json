@@ -16,7 +16,8 @@
     "seed:dev": "node --env-file-if-exists=.env src/cli/seed-dev.ts",
     "search": "node src/cli/search.ts",
     "search:daily": "node src/cli/search-daily.ts",
-    "browser": "node src/cli/browser.ts"
+    "browser": "node src/cli/browser.ts",
+    "llm:claude-bridge": "node src/cli/claude-bridge.ts"
   },
   "dependencies": {
     "playwright-core": "^1.64.1",

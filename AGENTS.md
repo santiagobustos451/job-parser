@@ -48,6 +48,7 @@ npm run db:migrate
 npm run seed:dev       # dev only: loads the author's CV + sample targets, and the cheap LLM from LLM_* in backend/.env
 npm run search -- [--target <id>] [--no-scrape]   # testing CLI, same code path as POST /api/searches
 npm run search:daily -- [--no-search] [--dry-run]  # search all enabled targets, then send the Telegram digest of new jobs
+npm run llm:claude-bridge -- [--port 3099]  # TEMPORARY dev model: OpenAI-compatible endpoint answered by the Claude Code CLI (`claude -p`); add http://127.0.0.1:3099/v1 with model "haiku"/"sonnet" in Settings
 node path/to/file.ts   # run one file
 ```
 

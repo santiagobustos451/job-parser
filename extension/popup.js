@@ -25,8 +25,13 @@ async function init() {
   const boards = stored.boards ?? ['linkedin', 'indeed'];
   for (const box of document.querySelectorAll('.board')) box.checked = boards.includes(box.value);
 
-  const health = await send({ type: 'health' });
-  $('status').textContent = health?.ok ? 'Connected to the app.' : 'The app is not running (start it, then reopen this).';
+  const health = await send({ type: 'health' }).catch((error) => ({
+    ok: false,
+    error: String(error?.message ?? error),
+  }));
+  $('status').textContent = health?.ok
+    ? 'Connected to the app.'
+    : `Cannot reach the app at ${stored.api || 'http://127.0.0.1:3001'}: ${health?.error ?? 'no answer from the extension background'}. Is it running?`;
   $('status').className = health?.ok ? 'help' : 'help err';
   if (health?.ok) await showNext();
 

@@ -335,6 +335,9 @@ export async function render(root) {
     }
   }
 
+  const companyBoards = h('textarea', { rows: 4, placeholder: 'greenhouse:gitlab\nlever:toptal\nashby:ramp' });
+  companyBoards.value = (s.companyBoards ?? []).join('\n');
+
   async function openWindow() {
     try {
       await api.openBrowser(openUrl.value.trim());
@@ -356,6 +359,10 @@ export async function render(root) {
           llmTopN: Number(topN.value),
           maxPagesPerQuery: Number(maxPages.value),
           maxQueries: Number(maxQueries.value),
+          companyBoards: companyBoards.value
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean),
         },
         browser: {
           screen: ['secondary', 'primary'].includes(screenSelect.value)
@@ -441,6 +448,17 @@ export async function render(root) {
             'span',
             { class: 'help' },
             'Search words from all your targets are pooled and each board gets up to this many per search. Fewer means faster searches and less chance of a board blocking you.',
+          ),
+        ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, 'Company job boards'),
+          companyBoards,
+          h(
+            'span',
+            { class: 'help' },
+            'One per line, for the "Company job boards" source: greenhouse:, lever: or ashby: followed by the company name in the address of its jobs page (job-boards.greenhouse.io/gitlab is greenhouse:gitlab). Every open job there is read, not only new ones.',
           ),
         ),
       ),

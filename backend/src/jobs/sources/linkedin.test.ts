@@ -29,6 +29,7 @@ function context(overrides: Partial<SourceContext> = {}): SourceContext {
       llmTopN: 5,
       maxPagesPerQuery: 2,
       maxQueries: 6,
+      companyBoards: [],
     },
     browser: browserSession,
     knownJob: () => null,

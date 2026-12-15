@@ -227,6 +227,7 @@ function ctxFor(
       llmTopN: 5,
       maxPagesPerQuery: 3,
       maxQueries: 6,
+      companyBoards: [],
     },
     knownJob: (_source, id) => known[id] ?? null,
   };

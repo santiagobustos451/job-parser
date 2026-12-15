@@ -1,8 +1,15 @@
 import type { BrowserSession } from '../browser/session.ts';
 import type { SearchSettings } from '../types/settings.ts';
+import { createBumeranSource } from './sources/bumeran.ts';
+import { createCompanyBoardsSource } from './sources/company-boards.ts';
 import { createComputrabajoSource } from './sources/computrabajo.ts';
+import { createGetonbrdSource } from './sources/getonbrd.ts';
+import { createHimalayasSource } from './sources/himalayas.ts';
 import { createJobspySources } from './sources/jobspy-source.ts';
 import { createLinkedinSource } from './sources/linkedin.ts';
+import { createRemoteOkSource } from './sources/remoteok.ts';
+import { createRemotiveSource } from './sources/remotive.ts';
+import { createWeWorkRemotelySource } from './sources/weworkremotely.ts';
 import type { Job } from './types.ts';
 
 /** The target's query lists. `base` is language-agnostic (usually English), `es` is Spanish. */
@@ -107,6 +114,13 @@ const sources: JobSource[] = [
   createLinkedinSource(),
   ...createJobspySources(),
   createComputrabajoSource(),
+  createBumeranSource(),
+  createGetonbrdSource(),
+  createHimalayasSource(),
+  createRemotiveSource(),
+  createRemoteOkSource(),
+  createWeWorkRemotelySource(),
+  createCompanyBoardsSource(),
 ];
 
 export function listSources(): readonly JobSource[] {

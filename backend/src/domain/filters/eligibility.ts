@@ -12,6 +12,10 @@ const OPEN_TO_ALL =
 const RESTRICTED =
   /\b(us|u\.s\.|usa|united states|uk|eu|europe|canada|india|emea|apac)[- ](only|based|residents?|citizens?)\b|\b(must|need to|required to) (be|reside|live|be located|be based) (in|within) (the )?(us|u\.s\.|usa|united states|uk|united kingdom|eu|europe|european union|canada|india|australia|germany|spain|mexico|brazil|colombia|chile)\b|\b(authorized|authorization|eligible|eligibility|right) to work in (the )?(us|u\.s\.|usa|united states|uk|united kingdom|eu|europe|european union|canada|australia)\b|\bremote \(?(us|usa|united states|uk|eu|europe|canada|emea|india)\)?\b|\b(us|u\.s\.) (citizen|citizenship|work authorization|security clearance)\b|\bsolo (para )?residentes (de|en) (espana|mexico|colombia|chile|brasil|estados unidos)\b/;
 
+/** Places that, alone in a remote job's location, close it to people elsewhere. */
+const OTHER_PLACE =
+  /\b(us|usa|u\.s\.|united states|north america|canada|uk|united kingdom|europe|eu|emea|apac|asia|india|australia|germany|france|spain|portugal|netherlands|poland|ireland|israel|philippines|pakistan|nigeria|south africa|new york|california|texas|london|berlin|toronto)\b/;
+
 const ALIASES: Record<string, string[]> = {
   latam: ['latam', 'latin america', 'latinoamerica', 'america latina'],
   'latin america': [
@@ -42,7 +46,17 @@ export function remoteEligibility(job: Job, regions: string[]): Eligibility {
   const text = normalizeText(
     `${job.location ?? ''}\n${job.title}\n${job.description}`,
   );
-  const own = regionWords(regions).some((word) => text.includes(word));
+  const words = regionWords(regions);
+  const own = words.some((word) => text.includes(word));
+  // Remote boards state who can apply in the location ("Remote (US only)", "Remote (Europe)").
+  const place = normalizeText(job.location ?? '');
+  if (
+    OTHER_PLACE.test(place) &&
+    !OPEN_TO_ALL.test(place) &&
+    !words.some((word) => place.includes(word))
+  ) {
+    return 'not_eligible';
+  }
   const restricted = RESTRICTED.test(text);
   if (restricted) {
     // "US only" next to "LATAM" is a mixed message: keep it, flagged.

@@ -18,6 +18,7 @@ import {
   setSearchSettings,
 } from '../db/repos/settings.ts';
 import { listSources } from '../jobs/source.ts';
+import { parseBoard } from '../jobs/sources/company-boards.ts';
 import {
   createTarget,
   deleteTarget,
@@ -249,6 +250,24 @@ function parseSearchSettings(value: unknown): SearchSettings {
       );
     }
     next.country = o.country.trim();
+  }
+  if (o.companyBoards !== undefined) {
+    if (
+      !Array.isArray(o.companyBoards) ||
+      o.companyBoards.length > 200 ||
+      o.companyBoards.some((b) => typeof b !== 'string' || !parseBoard(b))
+    ) {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        'search.companyBoards must be a list like "greenhouse:gitlab", "lever:toptal" or "ashby:ramp"',
+      );
+    }
+    next.companyBoards = [
+      ...new Set(
+        (o.companyBoards as string[]).map((b) => b.trim().toLowerCase()),
+      ),
+    ];
   }
   for (const [field, min, max] of [
     ['resultsWanted', 1, 100],

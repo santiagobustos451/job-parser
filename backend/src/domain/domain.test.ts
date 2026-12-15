@@ -259,3 +259,33 @@ test('sweepRequest: targets share one request, words taken in turns', () => {
   assert.deepEqual(request.locations, ['Córdoba', 'Remote']);
   assert.deepEqual(request.remoteRegions, ['Argentina', 'LATAM']);
 });
+
+test('remote eligibility: a remote location naming only other places is closed', () => {
+  const regions = ['Argentina', 'LATAM'];
+  const remote = (location: string) =>
+    fakeJob({ isRemote: true, location, description: 'Great team.' });
+  assert.equal(
+    remoteEligibility(remote('Remote (USA)'), regions),
+    'not_eligible',
+  );
+  assert.equal(
+    remoteEligibility(remote('Remote (Europe)'), regions),
+    'not_eligible',
+  );
+  // US and LATAM together is a mixed message: kept, flagged.
+  assert.equal(
+    remoteEligibility(remote('Remote (USA, LATAM)'), regions),
+    'unclear',
+  );
+  assert.equal(
+    remoteEligibility(remote('Remote (Worldwide)'), regions),
+    'eligible',
+  );
+  assert.equal(
+    remoteEligibility(
+      remote('Remote, open to Argentina and 9 more countries'),
+      regions,
+    ),
+    'eligible',
+  );
+});

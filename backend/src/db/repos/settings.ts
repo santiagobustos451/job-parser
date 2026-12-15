@@ -18,6 +18,7 @@ export const defaultSearchSettings: SearchSettings = {
   llmTopN: 15,
   maxPagesPerQuery: 3,
   maxQueries: 16,
+  companyBoards: [],
 };
 
 export const defaultBrowserSettings: BrowserSettings = {

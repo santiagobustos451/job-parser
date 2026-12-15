@@ -18,6 +18,7 @@ const ctx: SourceContext = {
     llmTopN: 5,
     maxPagesPerQuery: 3,
     maxQueries: 6,
+    companyBoards: [],
   },
   browser: browserSession,
   knownJob: () => null,

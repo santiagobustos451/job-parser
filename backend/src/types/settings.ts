@@ -20,6 +20,8 @@ export type SearchSettings = {
   maxPagesPerQuery: number;
   /** Most search words one board gets per run (taken in turns from the targets and languages). */
   maxQueries: number;
+  /** Company job boards to read, like "greenhouse:gitlab", "lever:toptal", "ashby:ramp". */
+  companyBoards: string[];
 };
 
 export type BrowserSettings = {

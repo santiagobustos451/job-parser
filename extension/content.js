@@ -95,7 +95,8 @@
         location: fromCard?.location ?? d.location,
         url: fromCard?.url ?? d.url,
         datePosted: fromCard?.datePosted ?? null,
-        workMode: fromCard?.workMode ?? globalThis.JobBoards.modeIn(`${d.location ?? ''} ${d.description.slice(0, 600)}`),
+        workMode:
+          fromCard?.workMode ?? globalThis.JobBoards.modeIn(`${d.location ?? ''} ${d.description.slice(0, 600)}`),
         description: d.description,
       },
     ]);
@@ -139,7 +140,15 @@
     addEventListener(type, (e) => e.isTrusted && running && stop('you took over'), true);
   }
 
-  async function autoRun() {
+  /** Runs auto-advance; any error stops it with the reason on the banner. */
+  function autoRun() {
+    autoLoop().catch((error) => {
+      console.error('Job matches auto-advance', error);
+      stop(`error: ${error?.message ?? error}`);
+    });
+  }
+
+  async function autoLoop() {
     if (running) return;
     running = true;
     chrome.storage.local.set({ autoRun: true });
@@ -148,9 +157,13 @@
       showBanner('Auto-advance: reading jobs. Press any key or click to pause.');
       const cards = await scan();
       const todo = cards.filter((c) => !visited.has(c.job.sourceId));
-      for (const card of todo) {
+      let step = 0;
+      for (const listed of todo) {
         if (!running) return;
-        visited.add(card.job.sourceId);
+        step++;
+        visited.add(listed.job.sourceId);
+        // Boards redraw their lists (LinkedIn when more jobs load), so find the card again now.
+        const card = board.cards().find((c) => c.job.sourceId === listed.job.sourceId) ?? listed;
         const known = results.get(card.job.sourceId);
         card.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         // Jobs no target wants and jobs already read in full are not opened.
@@ -158,6 +171,7 @@
           await sleep(150);
           continue;
         }
+        showBanner(`Auto-advance: job ${step} of ${todo.length} on this page. Press any key or click to pause.`);
         card.open();
         if (await waitForDetail(card.job.sourceId)) await readDetail();
         await sleep(1200 + Math.random() * 800);

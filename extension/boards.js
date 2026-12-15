@@ -88,13 +88,50 @@
           open: () => press(el.querySelector('a[href*="/jobs/view/"]') ?? el.querySelector('div[data-job-id]')),
         };
       });
-      return [...guest, ...signed].filter((c) => c.job.sourceId && c.job.title);
+      // Signed-in layout from 2026: cards are role="button" elements keyed
+      // "job-card-component-ref-<id>"; title, company, place and age are plain paragraphs.
+      const signed2026 = [...document.querySelectorAll('[role="button"][componentkey^="job-card-component-ref-"]')].map(
+        (el) => {
+          const id = el.getAttribute('componentkey').replace('job-card-component-ref-', '');
+          const paras = [...el.querySelectorAll('p')];
+          const titleP = paras.find((p) => p.querySelector('span[aria-hidden="true"]')) ?? paras[0];
+          const rest = paras.filter((p) => p !== titleP && !p.closest('button')).map(text);
+          const age = rest.find((t) => /\b(posted|ago|hace|publicad|reposted)\b/i.test(t)) ?? '';
+          const place = rest[1] ?? '';
+          return {
+            el,
+            title: titleP,
+            job: {
+              sourceId: id,
+              title: text(titleP?.querySelector('span[aria-hidden="true"]') ?? titleP),
+              company: rest[0] || null,
+              location: place || null,
+              url: `https://www.linkedin.com/jobs/view/${id}`,
+              datePosted: relativeDate(age),
+              workMode: modeIn(place),
+            },
+            open: () => press(el),
+          };
+        },
+      );
+      return [...guest, ...signed, ...signed2026].filter((c) => c.job.sourceId && c.job.title);
     },
     /** The job whose description is on screen: { sourceId, description, title?... } or null. */
     detail() {
       const params = new URLSearchParams(location.search);
-      const id = params.get('currentJobId') ?? location.pathname.match(/\/jobs\/view\/(?:[^/]*-)?(\d+)/)?.[1];
-      const body = document.querySelector('.show-more-less-html__markup, #job-details, .jobs-description__content');
+      // 2026 layout: the panel's own components carry the job id; prefer it over the address.
+      const panelId = document
+        .querySelector('[componentkey^="JobDetailsPeopleWhoCanHelpSlot_"], [componentkey^="JobMatchRef_"]')
+        ?.getAttribute('componentkey')
+        ?.match(/_(\d+)$/)?.[1];
+      const id =
+        panelId ?? params.get('currentJobId') ?? location.pathname.match(/\/jobs\/view\/(?:[^/]*-)?(\d+)/)?.[1];
+      const aboutHeading = [...document.querySelectorAll('h2')].find((h) =>
+        /^(about the job|acerca del empleo)$/i.test(text(h)),
+      );
+      const body =
+        document.querySelector('.show-more-less-html__markup, #job-details, .jobs-description__content') ??
+        aboutHeading?.parentElement?.parentElement?.querySelector('[data-testid="expandable-text-box"]');
       if (!id || !body) return null;
       const title = text(
         document.querySelector('.top-card-layout__title, .job-details-jobs-unified-top-card__job-title, h1'),
@@ -117,10 +154,10 @@
     },
     next() {
       const button = document.querySelector(
-        'button.infinite-scroller__show-more-button--visible, button[aria-label="View next page"], button.jobs-search-pagination__button--next',
+        'button.infinite-scroller__show-more-button--visible, button[aria-label="View next page"], button.jobs-search-pagination__button--next, button[data-testid="pagination-controls-next-button"]',
       );
       if (button && !button.disabled) {
-        button.click();
+        press(button);
         return 'clicked';
       }
       return null;

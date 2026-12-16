@@ -262,15 +262,19 @@ function runItem(
       if (!job) return;
       await prepare(target, job, item.language, item.focus, deps);
     })
-    .catch((error) =>
-      sendTelegram(
+    .catch((error) => {
+      console.error(
+        'Telegram: could not prepare an application:',
+        error instanceof Error ? error.message : error,
+      );
+      return sendTelegram(
         target,
         [
           `Could not prepare <b>${escapeHtml(job?.title ?? '')}</b>: ${escapeHtml(error instanceof Error ? error.message : String(error))}`,
         ],
         deps.fetchImpl,
-      ),
-    )
+      );
+    })
     .catch((error) => console.error('Telegram bot:', error))
     .then(() => {
       const saved = getDraftQueue();
@@ -406,8 +410,10 @@ export async function handlePress(
   let notice: string;
   try {
     notice = await act(press, target, deps);
+    if (notice) console.log(`Telegram: ${notice}`);
   } catch (error) {
     notice = error instanceof Error ? error.message : String(error);
+    console.error(`Telegram: ${notice}`);
   }
   // A press made while the app was off is too old to answer, but it still counts.
   await answerButton(target.token, press.id, notice, deps.fetchImpl).catch(

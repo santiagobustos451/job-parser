@@ -19,11 +19,12 @@ Status: backend milestones B0-B6 are implemented (API, schema, target drafting, 
 
 ```
 backend/    API + SQLite + scraping + LLM. Own package.json. Run all npm commands from here.
+launcher/   Optional window that starts the app and shows its log: Launcher.cs (Windows, built by build.ps1 into "Job matches.exe", gitignored) and launcher.py (Linux, GTK 3). Keep both alike.
 frontend/   Separate app that only consumes the backend API: dependency-free static HTML/CSS/ES modules. Design decisions in frontend-plan.md.
 PLAN.md, frontend-plan.md   plans
 ```
 
-The frontend never imports backend code or touches the DB. To run the app: `npm start` in `backend/` and in `frontend/` (two terminals), then open http://localhost:5173. On a new machine: `./setup.sh` (Linux) or `setup.ps1` (Windows) checks Node, installs packages, runs migrations and can schedule the daily search (`--daily HH:MM` / `-DailyAt HH:mm`, through `backend/scripts/register-daily-task.sh|.ps1`: a systemd user timer on Linux, a scheduled task on Windows); `./start.sh` / `start.ps1` start both parts.
+The frontend never imports backend code or touches the DB. To run the app: `npm start` in `backend/` and in `frontend/` (two terminals), then open http://localhost:5173. On a new machine: `./setup.sh` (Linux) or `setup.ps1` (Windows) checks Node, installs packages, runs migrations and can schedule the daily search (`--daily HH:MM` / `-DailyAt HH:mm`, through `backend/scripts/register-daily-task.sh|.ps1`: a systemd user timer on Linux, a scheduled task on Windows); `./start.sh` / `start.ps1` start both parts. The launcher window does the same plus the Claude bridge when a saved model uses it, and shows whatever the parts print: log with plain `console.log` / `console.error` sentences the user can understand, never secrets or personal answers.
 
 Frontend rules: no dependencies or build step; build DOM with `h()` from `js/dom.js` (text nodes only, never `innerHTML` with API data); use `fill()` rather than `replaceChildren`; views live in `js/views/`; API calls go only through `js/api.js`; colors and fonts are CSS variables at the top of `styles.css`. Format from `frontend/` with `../backend/node_modules/.bin/prettier --single-quote --print-width 120 --write .`.
 

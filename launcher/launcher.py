@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""The Linux launcher: starts the app without a terminal, shows its log, and stops
+everything when its window closes. The app itself stays in the browser.
+
+Uses the Python and GTK 3 that come with Linux Mint. setup.sh adds it to the menu.
+It behaves like the Windows one (Launcher.cs); change both together.
+"""
+import ctypes
+import os
+import re
+import signal
+import socket
+import subprocess
+import threading
+import time
+import urllib.request
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP_URL = "http://localhost:5173"
+API = "http://127.0.0.1:3001"
+BRIDGE = re.compile(r"(127\.0\.0\.1|localhost):3099")
+MAX_LINES = 2000
+
+# The same colors as frontend/styles.css.
+LIGHT = dict(chalk="#f5f6f8", panel="#ffffff", ink="#1a2233", slate="#5e6878", rule="#dce0e6",
+             cobalt="#2b4bd6", cobalt_ink="#ffffff", high="#12805c", mid="#a8730f", danger="#b3261e")
+DARK = dict(chalk="#12161f", panel="#181d29", ink="#e8ebf2", slate="#9aa4b5", rule="#2a3142",
+            cobalt="#7d94ff", cobalt_ink="#0e1220", high="#3cc79a", mid="#e0a93d", danger="#ff8a80")
+CSS = """
+window, .page {{ background: {chalk}; color: {ink}; }}
+.title {{ font-family: Charter, "Palatino Linotype", serif; font-size: 21pt; font-weight: 600; }}
+.quiet {{ color: {slate}; }}
+.name {{ font-weight: 600; }}
+button {{ background: {panel}; color: {ink}; border: 1px solid {rule}; border-radius: 6px;
+  padding: 7px 16px; box-shadow: none; text-shadow: none; }}
+button:hover {{ opacity: 0.85; }}
+button:disabled {{ opacity: 0.45; }}
+button:focus {{ border-color: {ink}; }}
+button.main {{ background: {cobalt}; border-color: {cobalt}; color: {cobalt_ink}; }}
+button.link {{ background: transparent; border-color: transparent; color: {cobalt}; padding: 4px 10px; }}
+button label {{ color: inherit; }}
+.log {{ background: {panel}; border: 1px solid {rule}; border-radius: 8px; padding: 12px; }}
+.log textview, .log textview text {{ background: {panel}; color: {ink}; }}
+"""
+
+WORDS = {"stopped": "Off", "starting": "Starting…", "running": "Running", "elsewhere": "Elsewhere",
+         "failed": "Not running", "unneeded": "Not needed"}
+DOTS = {"starting": "mid", "running": "high", "elsewhere": "high", "failed": "danger"}
+
+
+def end_with_launcher():
+    """In the child: end too if this program dies without stopping it."""
+    ctypes.CDLL("libc.so.6").prctl(1, signal.SIGTERM)
+
+
+def answers(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), 0.5):
+            return True
+    except OSError:
+        return False
+
+
+def get(path):
+    try:
+        with urllib.request.urlopen(API + path, timeout=3) as response:
+            return response.read().decode()
+    except OSError:
+        return None
+
+
+class Part:
+    """One program the launcher runs."""
+
+    def __init__(self, name, folder, script, port):
+        self.name, self.folder, self.script, self.port = name, folder, script, port
+        self.process = None
+        self.state = "stopped"
+        self.dot = self.label = None
+
+
+class Launcher(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="local.jobmatches.Launcher")
+        self.window = None
+        self.api = Part("App", "backend", "src/server.ts", 3001)
+        self.pages = Part("Pages", "frontend", "serve.js", 5173)
+        self.bridge = Part("AI models", "backend", "src/cli/claude-bridge.ts", 3099)
+        self.parts = [self.api, self.pages, self.bridge]
+        self.on = self.searching = self.polling = self.bridge_decided = False
+        self.file = None
+
+    def do_activate(self):
+        # A second copy only brings the open window to the front.
+        if self.window:
+            self.window.present()
+            return
+        try:
+            self.file = open(os.path.join(ROOT, "launcher.log"), "w", encoding="utf-8", buffering=1)
+        except OSError:
+            pass
+        self.build()
+        self.window.show_all()
+        self.start()
+        GLib.timeout_add(1500, self.poll)
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, self.quit_now)
+
+    def quit_now(self):
+        self.stop()
+        self.quit()
+        return False
+
+    # ---- start and stop ----
+
+    def start(self):
+        if not os.path.isdir(os.path.join(ROOT, "backend", "node_modules")):
+            self.write("The app is not set up yet. Run ./setup.sh in the project folder, then press Start.", True)
+            self.draw()
+            return
+        self.on = True
+        self.bridge_decided = False
+        self.bridge.state = "stopped"
+        self.launch(self.api)
+        self.launch(self.pages)
+        self.draw()
+
+    def launch(self, part):
+        if answers(part.port):
+            part.state = "elsewhere"
+            self.write(f"{part.name}: already running outside this window, so it was left as it is. "
+                       "Close it there to see its log here.")
+            return
+        try:
+            process = subprocess.Popen(
+                ["node", part.script], cwd=os.path.join(ROOT, part.folder), stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                env={**os.environ, "NO_COLOR": "1", "NODE_NO_WARNINGS": "1"},
+                start_new_session=True, preexec_fn=end_with_launcher)
+        except FileNotFoundError:
+            part.state = "failed"
+            self.write("Node.js was not found. Install version 24 or newer, run ./setup.sh again, "
+                       "then press Restart.", True)
+            return
+        part.process = process
+        part.state = "starting"
+        for stream, problem in ((process.stdout, False), (process.stderr, True)):
+            threading.Thread(target=self.read, args=(part, stream, problem), daemon=True).start()
+        threading.Thread(target=self.wait, args=(part, process), daemon=True).start()
+
+    def read(self, part, stream, problem):
+        for line in stream:
+            line = re.sub(r"\x1b\[[0-9;]*m", "", line.rstrip())
+            if line:
+                GLib.idle_add(self.write, line if part is self.api else f"{part.name}: {line}", problem)
+
+    def wait(self, part, process):
+        process.wait()
+        GLib.idle_add(self.ended, part, process)
+
+    def ended(self, part, process):
+        if part.process is process:
+            part.process = None
+            part.state = "failed"
+            self.write(f"{part.name}: stopped by itself. Press Restart to try again.", True)
+            self.draw()
+
+    def stop(self):
+        if not self.on:
+            return
+        self.on = self.searching = False
+        running = [part.process for part in self.parts if part.process]
+        for part in self.parts:
+            part.process = None
+            part.state = "stopped"
+        # Each part leads its own group, so what it started (a browser, the AI) ends with it.
+        for number in (signal.SIGTERM, signal.SIGKILL):
+            for process in running:
+                try:
+                    os.killpg(process.pid, number)
+                except ProcessLookupError:
+                    pass
+            end = time.monotonic() + 2
+            while number == signal.SIGTERM and time.monotonic() < end and any(p.poll() is None for p in running):
+                time.sleep(0.05)
+        self.write("Stopped.")
+        self.draw()
+
+    def may_stop(self, verb):
+        if not self.searching or not self.api.process:
+            return True
+        dialog = Gtk.MessageDialog(transient_for=self.window, modal=True, message_type=Gtk.MessageType.WARNING,
+                                   text=f"{verb} the app?")
+        dialog.format_secondary_text("A search is running, and what it has not saved yet will be lost.")
+        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, verb, Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        answer = dialog.run()
+        dialog.destroy()
+        return answer == Gtk.ResponseType.OK
+
+    # ---- watching ----
+
+    def poll(self):
+        if self.on and not self.polling:
+            self.polling = True
+            threading.Thread(target=self.look, daemon=True).start()
+        return True
+
+    def look(self):
+        up = [answers(part.port) for part in self.parts]
+        runs = get("/api/searches") if up[0] else None
+        settings = get("/api/settings") if up[0] and not self.bridge_decided else None
+        GLib.idle_add(self.seen, up, runs, settings)
+
+    def seen(self, up, runs, settings):
+        self.polling = False
+        if not self.on:
+            return
+        for part, is_up in zip(self.parts, up):
+            if part.state == "starting" and is_up:
+                part.state = "running"
+            elif part.state == "elsewhere" and not is_up:
+                part.state = "failed"
+                self.write(f"{part.name}: the copy outside this window was closed. Press Restart to run it here.", True)
+        self.searching = bool(runs and re.search(r'"state":\s*"running"', runs))
+        if settings and not self.bridge_decided:
+            self.bridge_decided = True
+            if BRIDGE.search(settings):
+                self.launch(self.bridge)
+            else:
+                self.bridge.state = "unneeded"
+        self.draw()
+
+    # ---- the window ----
+
+    def build(self):
+        dark = self.prefers_dark()
+        self.colors = DARK if dark else LIGHT
+        Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", dark)
+        style = Gtk.CssProvider()
+        style.load_from_data(CSS.format(**self.colors).encode())
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), style, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+
+        self.window = Gtk.ApplicationWindow(application=self, title="Job matches")
+        self.window.set_default_size(760, 540)
+        self.window.set_position(Gtk.WindowPosition.CENTER)
+        self.window.set_icon_from_file(os.path.join(ROOT, "launcher", "icon.svg"))
+        self.window.connect("delete-event", self.closing)
+
+        page = self.styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL), "page")
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin=28)
+        page.pack_start(inner, True, True, 0)
+
+        head = Gtk.Box(spacing=8)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        titles.pack_start(self.styled(Gtk.Label(label="Job matches", xalign=0), "title"), False, False, 0)
+        self.status = self.styled(Gtk.Label(label="Starting…", xalign=0, wrap=True), "quiet")
+        titles.pack_start(self.status, False, False, 0)
+        head.pack_start(titles, True, True, 0)
+        self.toggle = Gtk.Button(label="Stop", valign=Gtk.Align.CENTER)
+        self.toggle.connect("clicked", self.toggled)
+        self.open_button = self.styled(Gtk.Button(label="Open the app", valign=Gtk.Align.CENTER), "main")
+        self.open_button.connect("clicked", lambda _b: self.open_page())
+        head.pack_start(self.toggle, False, False, 0)
+        head.pack_start(self.open_button, False, False, 0)
+        inner.pack_start(head, False, False, 0)
+
+        row = Gtk.Box(spacing=24)
+        for part in self.parts:
+            item = Gtk.Box(spacing=7)
+            part.dot = Gtk.Label()
+            part.label = self.styled(Gtk.Label(), "quiet")
+            for label in (part.dot, self.styled(Gtk.Label(label=part.name), "name"), part.label):
+                item.pack_start(label, False, False, 0)
+            row.pack_start(item, False, False, 0)
+        self.copy_button = self.styled(Gtk.Button(label="Copy log"), "link")
+        self.copy_button.connect("clicked", self.copied)
+        row.pack_end(self.copy_button, False, False, 0)
+        inner.pack_start(row, False, False, 0)
+
+        self.view = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                                 pixels_below_lines=5, left_margin=4, indent=-76)
+        self.view.set_tabs(self.tabs(76))
+        self.buffer = self.view.get_buffer()
+        for name, color in (("time", "slate"), ("text", "ink"), ("problem", "danger")):
+            self.buffer.create_tag(name, foreground=self.colors[color])
+        scroll = Gtk.ScrolledWindow(vexpand=True)
+        scroll.add(self.view)
+        self.scroll = scroll.get_vadjustment()
+        self.follow = True
+        self.scroll.connect("value-changed", self.scrolled)
+        self.view.connect("size-allocate", lambda *_a: self.follow and self.to_end())
+        box = self.styled(Gtk.Box(), "log")
+        box.pack_start(scroll, True, True, 0)
+        inner.pack_start(box, True, True, 0)
+        self.window.add(page)
+
+    @staticmethod
+    def prefers_dark():
+        """Mint's dark setting, or a theme with a dark name."""
+        source = Gio.SettingsSchemaSource.get_default()
+        for schema in ("org.x.apps.portal", "org.gnome.desktop.interface"):
+            found = source.lookup(schema, True) if source else None
+            if found and found.has_key("color-scheme"):
+                value = Gio.Settings.new(schema).get_string("color-scheme")
+                if value in ("prefer-dark", "prefer-light"):
+                    return value == "prefer-dark"
+        return "dark" in (Gtk.Settings.get_default().get_property("gtk-theme-name") or "").lower()
+
+    @staticmethod
+    def styled(widget, name):
+        widget.get_style_context().add_class(name)
+        return widget
+
+    @staticmethod
+    def tabs(width):
+        tabs = Pango.TabArray.new(1, True)
+        tabs.set_tab(0, Pango.TabAlign.LEFT, width)
+        return tabs
+
+    def closing(self, *_args):
+        if self.on and not self.may_stop("Close"):
+            return True
+        self.stop()
+        return False
+
+    def toggled(self, _button):
+        again = not self.on or self.broken()
+        if self.on:
+            if not self.may_stop("Restart" if again else "Stop"):
+                return
+            self.stop()
+        if again:
+            self.start()
+
+    def copied(self, _button):
+        start, end = self.buffer.get_bounds()
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(self.buffer.get_text(start, end, False), -1)
+        self.copy_button.set_label("Copied")
+        GLib.timeout_add_seconds(2, lambda: self.copy_button.set_label("Copy log"))
+
+    def open_page(self):
+        try:
+            Gtk.show_uri_on_window(self.window, APP_URL, Gdk.CURRENT_TIME)
+        except GLib.Error:
+            self.write(f"No browser opened. Go to {APP_URL} yourself.", True)
+
+    def broken(self):
+        return any(part.state == "failed" for part in self.parts)
+
+    def draw(self):
+        for part in self.parts:
+            color = self.colors[DOTS.get(part.state, "rule")]
+            part.dot.set_markup(f'<span foreground="{color}">●</span>')
+            part.label.set_text(WORDS[part.state])
+        main = [self.api.state, self.pages.state]
+        ready = all(state in ("running", "elsewhere") for state in main)
+        self.open_button.set_sensitive(ready)
+        self.toggle.set_label("Start" if not self.on else "Restart" if self.broken() else "Stop")
+        self.status.set_text(
+            "The app is off." if not self.on
+            else "Something did not start. The log says why." if "failed" in main
+            else "Starting…" if not ready
+            else "Searching for jobs. Keep this window open." if self.searching
+            else "Running, but the AI models are not answering." if self.bridge.state == "failed"
+            else "Running. Keep this window open, minimized if you like.")
+
+    def scrolled(self, bar):
+        # Follows new lines, unless the person scrolled up to read.
+        self.follow = bar.get_value() + bar.get_page_size() >= bar.get_upper() - 24
+
+    def to_end(self):
+        self.scroll.set_value(self.scroll.get_upper() - self.scroll.get_page_size())
+
+    def write(self, text, problem=False):
+        now = time.strftime("%H:%M:%S")
+        if self.file:
+            self.file.write(f"{now}{' ! ' if problem else '   '}{text}\n")
+        new_line = "\n" if self.buffer.get_char_count() else ""
+        self.buffer.insert_with_tags_by_name(self.buffer.get_end_iter(), f"{new_line}{now}\t", "time")
+        self.buffer.insert_with_tags_by_name(self.buffer.get_end_iter(), text, "problem" if problem else "text")
+        if self.buffer.get_line_count() > MAX_LINES:
+            self.buffer.delete(self.buffer.get_start_iter(), self.buffer.get_iter_at_line(1))
+
+
+if __name__ == "__main__":
+    GLib.set_prgname("job-matches")
+    Launcher().run()

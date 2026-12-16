@@ -73,5 +73,8 @@ if ($DailyAt -ne '') {
   & (Join-Path $backend 'scripts\register-daily-task.ps1') -Time $DailyAt -TaskName $taskName
 }
 
+# --- Launcher window ---
+& (Join-Path $PSScriptRoot 'launcher\build.ps1')
+
 Write-Output ''
-Write-Output 'Ready. Start the app with start.ps1 and open http://localhost:5173'
+Write-Output 'Ready. Open "Job matches.exe" in this folder, or run start.ps1 and open http://localhost:5173'

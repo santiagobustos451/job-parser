@@ -76,5 +76,24 @@ if [ -n "$daily" ]; then
   "$root/backend/scripts/register-daily-task.sh" "$daily"
 fi
 
+# --- Menu entry for the launcher window ---
 echo
-echo "Ready. Start the app with ./start.sh and open http://localhost:5173"
+if /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0")' 2> /dev/null; then
+  menu="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  mkdir -p "$menu"
+  # The menu does not read your shell's settings, so it is told where node is.
+  cat > "$menu/job-matches.desktop" << DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Job matches
+Comment=Start the job matcher and see its log
+Exec=env "PATH=$PATH" /usr/bin/python3 "$root/launcher/launcher.py"
+Icon=$root/launcher/icon.svg
+Terminal=false
+Categories=Office;
+StartupWMClass=job-matches
+DESKTOP
+  echo "Ready. Open \"Job matches\" from the menu, or run ./start.sh and open http://localhost:5173"
+else
+  echo "Ready. Start the app with ./start.sh and open http://localhost:5173"
+fi

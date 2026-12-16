@@ -953,10 +953,15 @@ export const routes: Route[] = [
   route('POST', '/api/forms/match', ({ body }) => {
     const { jobId, fields } = asObject(body);
     const job = jobId == null ? null : requireJob(parseId(String(jobId)));
-    return { body: fillForm(parseFields(fields), job) };
+    const parsed = parseFields(fields);
+    console.log(
+      `Form: filling ${parsed.length} fields${job ? ` for "${job.title}"` : ''}`,
+    );
+    return { body: fillForm(parsed, job) };
   }),
   route('POST', '/api/forms/recognize', async ({ body }) => {
     const fields = parseFields(asObject(body).fields);
+    console.log(`Form: the model is reading ${fields.length} unclear fields`);
     try {
       return {
         body: await recognizeForm(fields, tryGetLLM('cheap')),
@@ -974,6 +979,7 @@ export const routes: Route[] = [
     const job = requireJob(parseId(String(jobId)));
     const parsed = parseQuestions(questions);
     const llm = getLLM('strong');
+    console.log(`Form: writing ${parsed.length} answers for "${job.title}"`);
     try {
       return { body: { answers: await draftForm(job, parsed, llm) } };
     } catch (error) {

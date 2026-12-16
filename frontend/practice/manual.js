@@ -1,9 +1,34 @@
 // How to use each function in the checklist, by step id: what to press, in order.
 // `tip` says what else is worth knowing about it.
 export const MANUAL = {
+  launch: {
+    how: [
+      'Open the job-parser folder and double-click "Job matches.exe".',
+      'Wait until the three dots are green.',
+      'Press Open the app. It opens in your browser.',
+      'Leave the window open, minimized if you like.',
+    ],
+    tip: 'To have it at hand, right-click its icon in the taskbar and pin it. Do not move the file out of the folder; use a shortcut instead. If the file is not there, run setup.ps1.',
+  },
+  log: {
+    how: [
+      'Look at the launcher window while the app works: searches, documents, forms and Telegram all write there.',
+      'Lines in red are problems.',
+      'Scroll up to read older lines. It follows new ones again when you go back to the bottom.',
+      'Press Copy log to paste it to Claude when something fails.',
+    ],
+    tip: 'The log of the last start is also saved as launcher.log in the same folder.',
+  },
+  stop: {
+    how: [
+      'Press Stop to turn the app off and keep the window, or close the window to turn off everything.',
+      'If something stopped by itself, the button says Restart. Press it.',
+    ],
+    tip: 'It asks first if a search is running. "Elsewhere" means the app was already running, for example in a terminal: the launcher leaves that copy alone.',
+  },
   matches: {
     how: [
-      'Start the app (start.ps1 on Windows, start.sh on Linux) and open Matches.',
+      'Start the app with its launcher and open Matches.',
       'Pick a target and an order at the top: Best match first, Newest first, Pay in USD/EUR first, or Remote first.',
       'Press a job. Its details open with "Why it ranks here", your decision, how to apply, and the description.',
       'Press "Open the original posting" to see it on its site.',
@@ -262,11 +287,11 @@ export const MANUAL = {
   },
   start: {
     how: [
-      'Run the command in the project folder and leave that terminal open.',
-      'Open http://localhost:5173.',
-      'Press Ctrl+C in the terminal to stop the app.',
+      'Open the Mint menu, type "Job matches" and press Enter. The setup adds it there.',
+      'Wait for the green dots and press Open the app.',
+      'Close the window to stop the app.',
     ],
-    tip: 'To keep your jobs and answers, close the app on both computers and copy backend/data/jobs.db over before the first start.',
+    tip: 'Prefer the terminal? Run ./start.sh and open http://localhost:5173. To keep your jobs and answers, close the app on both computers and copy backend/data/jobs.db over before the first start.',
   },
   daily: {
     how: [

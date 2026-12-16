@@ -155,6 +155,9 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
     targets: Object.fromEntries(targets.map((t) => [t.id, emptyProgress()])),
   };
   const save = () => saveSearchProgress(id, progress);
+  console.log(
+    `Search started: ${targets.map((t) => t.name).join(', ')}${options.scrape ? '' : ' (saved jobs only)'}`,
+  );
 
   try {
     if (!profile) {
@@ -256,9 +259,14 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
         tp.llmFailed = scored.llmFailed;
         tp.errors.push(...scored.errors);
         tp.state = 'done';
+        console.log(
+          `${target.name}: ${tp.inserted} new jobs, ${tp.llmScored} rated by the model${tp.llmFailed ? `, ${tp.llmFailed} could not be rated` : ''}`,
+        );
       } catch (error) {
         tp.state = 'failed';
-        tp.errors.push(error instanceof Error ? error.message : String(error));
+        const message = error instanceof Error ? error.message : String(error);
+        tp.errors.push(message);
+        console.error(`${target.name}: failed: ${message}`);
       }
       save();
     }
@@ -270,12 +278,11 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
       );
     }
     finishSearchRun(id, 'done', null);
+    console.log('Search finished');
   } catch (error) {
-    finishSearchRun(
-      id,
-      'failed',
-      error instanceof Error ? error.message : String(error),
-    );
+    const message = error instanceof Error ? error.message : String(error);
+    finishSearchRun(id, 'failed', message);
+    console.error(`Search failed: ${message}`);
   } finally {
     await releaseBrowser().catch(() => {});
   }

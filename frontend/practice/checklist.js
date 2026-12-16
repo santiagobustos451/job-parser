@@ -4,6 +4,27 @@ import { MANUAL } from './manual.js';
 
 const SECTIONS = [
   {
+    title: 'Starting the app',
+    about: 'Windows. The Linux Mint steps are at the end.',
+    steps: [
+      {
+        id: 'launch',
+        do: 'Start the app with "Job matches.exe".',
+        expect: 'App, Pages and AI models all say Running, and Open the app shows your matches.',
+      },
+      {
+        id: 'log',
+        do: 'Write a document or fill in a form, and watch the log.',
+        expect: 'A line says what started, and another says when it is ready.',
+      },
+      {
+        id: 'stop',
+        do: 'Close the launcher window, then open it again.',
+        expect: 'The app page stops working while it is closed, and works again after.',
+      },
+    ],
+  },
+  {
     title: 'The app',
     about: 'About 10 minutes, on your computer.',
     steps: [
@@ -246,9 +267,9 @@ const SECTIONS = [
       },
       {
         id: 'start',
-        do: 'Start the app and open it.',
-        code: './start.sh',
-        expect: 'The app opens at http://localhost:5173. A new computer starts empty until you set it up.',
+        do: 'Start the app with "Job matches" in the menu.',
+        expect:
+          'A window with a log opens, App and Pages say Running, and Open the app works. A new computer starts empty until you set it up.',
       },
       {
         id: 'daily',

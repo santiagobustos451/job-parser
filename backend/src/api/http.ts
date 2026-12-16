@@ -74,6 +74,7 @@ export function sendJson(
 
 export function sendError(res: ServerResponse, error: unknown): void {
   if (error instanceof ApiError) {
+    if (error.status >= 500) console.error(error.message);
     sendJson(res, error.status, {
       error: {
         code: error.code,

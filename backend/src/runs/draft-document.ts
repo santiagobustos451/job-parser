@@ -15,6 +15,9 @@ export async function draftDocument(
   llm: LLMProvider,
   options: DraftOptions = {},
 ): Promise<StoredDocument> {
+  const what = kind === 'resume' ? 'CV' : 'cover letter';
+  const started = Date.now();
+  console.log(`Writing a ${what} for "${job.title}"`);
   const { system, user } = buildApplicationMessages(cv, job, kind, {
     euCitizenship: getFormAnswers().euCitizenship,
     ...options,
@@ -23,5 +26,8 @@ export async function draftDocument(
   if (!response.content) {
     throw new Error('The model returned no text');
   }
+  console.log(
+    `The ${what} is ready (${Math.round((Date.now() - started) / 1000)}s)`,
+  );
   return insertDocument(job.id, kind, response.content, llm.label);
 }

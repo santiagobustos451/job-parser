@@ -144,6 +144,7 @@ async function runSource(
 ): Promise<{ result: FetchResult; report: SourceReport }> {
   const started = Date.now();
   const source = getSource(id);
+  console.log(`${source?.label ?? id}: searching`);
   const done = (
     result: FetchResult,
     status?: SourceStatus,
@@ -211,6 +212,14 @@ async function runSource(
  * window, which take turns. A source that is unknown, unavailable, or throws
  * adds an error and the others still run.
  */
+/** One line per board when it finishes, with its first problem if it had any. */
+function logReport(report: SourceReport, errors: string[]): void {
+  const seconds = Math.round(report.ms / 1000);
+  const line = `${report.label}: ${report.jobs} jobs in ${seconds}s`;
+  if (errors.length === 0) console.log(line);
+  else console.warn(`${line}, ${errors.length} problems: ${errors[0]}`);
+}
+
 export async function fetchFromSources(
   platformIds: string[],
   request: SearchRequest,
@@ -229,7 +238,12 @@ export async function fetchFromSources(
   const jobs: Job[] = [];
   const errors: string[] = [];
   const reports: SourceReport[] = [];
-  for (const { result, report } of await Promise.all(runs)) {
+  const logged = runs.map(async (run) => {
+    const done = await run;
+    logReport(done.report, done.result.errors);
+    return done;
+  });
+  for (const { result, report } of await Promise.all(logged)) {
     jobs.push(...result.jobs);
     errors.push(...result.errors.map((e) => `${report.id}: ${e}`));
     reports.push(report);

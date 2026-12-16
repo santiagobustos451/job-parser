@@ -25,3 +25,6 @@ extension/dist/
 
 # CV drafts are personal data
 backend/data/cv-*.json
+
+# The Windows launcher is built on each computer (launcher/build.ps1)
+/Job matches.exe

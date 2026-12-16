@@ -31,10 +31,15 @@ main {
   padding-block: 20px 64px;
 }
 .only {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 12px;
+}
+.only label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
 }
 section {
   margin-top: 32px;
@@ -43,7 +48,7 @@ section > p {
   margin-top: 4px;
   color: var(--slate);
 }
-section ol {
+section > ol {
   list-style: none;
   margin: 12px 0 0;
   padding: 0;
@@ -94,4 +99,24 @@ section ol {
 }
 #reset {
   margin-top: 32px;
+}
+
+.how {
+  margin-top: 6px;
+}
+.how summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--cobalt);
+  cursor: pointer;
+}
+.how ol {
+  margin: 4px 0 0;
+  padding-left: 22px;
+}
+.how li {
+  margin-top: 4px;
+}
+.how p {
+  margin: 8px 0 4px;
 }

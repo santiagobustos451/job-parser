@@ -1,5 +1,6 @@
 // A checklist for trying the app by hand. Marks and notes stay in this browser.
 import { fill, h } from '../js/dom.js';
+import { MANUAL } from './manual.js';
 
 const SECTIONS = [
   {
@@ -31,6 +32,12 @@ const SECTIONS = [
         link: ['Open Target jobs', '/#/targets'],
       },
       {
+        id: 'settings',
+        do: 'Check your models and job boards.',
+        expect: 'Both models answer when you press Test, and the boards you want are ticked.',
+        link: ['Open Settings', '/#/settings'],
+      },
+      {
         id: 'answers',
         do: 'Read your saved form answers once and correct any that are wrong.',
         expect: 'Every answer is true. Claude filled in several from your CV.',
@@ -59,6 +66,12 @@ const SECTIONS = [
         do: 'Write a cover letter for one of the European jobs.',
         expect: 'It says you are an EU citizen with an Italian passport, and does not say you live in Europe.',
         link: ['Open Matches', '/#/matches'],
+      },
+      {
+        id: 'learn',
+        do: 'Once you have rated 10 jobs you like and 10 you do not, let the app learn from them.',
+        expect: 'The jobs you would take move up. Skip this until you have enough ratings.',
+        link: ['Open Stats', '/#/stats'],
       },
     ],
   },
@@ -108,7 +121,7 @@ const SECTIONS = [
       {
         id: 'connected',
         do: 'Press the extension button.',
-        expect: 'It says "Connected to the app."',
+        expect: 'It says "Connected to the app." Reload it first if you loaded it before today.',
       },
       {
         id: 'spanish',
@@ -129,10 +142,16 @@ const SECTIONS = [
         link: ['Open the English form', '/practice/english.html'],
       },
       {
-        id: 'tricky',
-        do: 'Fill in the tricky form.',
+        id: 'tricky2',
+        do: 'Fill in the tricky form, without choosing a job.',
         expect:
-          'Nothing you typed is replaced, no box is ticked, and nothing is submitted. Guesses have a dashed outline and a ⚠ in the panel.',
+          '"Needs you" lists only Username and LinkedIn. City is picked from its list, guesses have a dashed outline and a ⚠, and nothing is submitted.',
+        link: ['Open the tricky form', '/practice/tricky.html'],
+      },
+      {
+        id: 'again',
+        do: 'Change one field by hand, then press Fill again.',
+        expect: 'What you wrote stays.',
         link: ['Open the tricky form', '/practice/tricky.html'],
       },
     ],
@@ -144,7 +163,7 @@ const SECTIONS = [
       {
         id: 'capture',
         do: 'Open a search from the Launch pad and scroll through the results.',
-        expect: 'Jobs get a badge with a score or "seen", and the new ones appear in Matches.',
+        expect: 'Jobs get a badge such as "New" or "Saved" with a score, and the new ones appear in Matches.',
         link: ['Open Launch pad', '/#/launchpad'],
       },
       {
@@ -153,15 +172,64 @@ const SECTIONS = [
         expect: 'It opens each new job, then goes to the next page. Any key or click pauses it.',
         link: ['Open Launch pad', '/#/launchpad'],
       },
+    ],
+  },
+  {
+    title: 'One real application',
+    about: 'In Firefox, with a job you really want. Nothing is sent until you press the company’s own button.',
+    steps: [
       {
-        id: 'realform',
-        do: 'Fill in a real application form for a job you want.',
-        expect: 'The fields are right and Attach CV adds the PDF. Read everything before you send it.',
+        id: 'real-choose',
+        do: 'Choose a job that says "On the company’s site" and mark it Interested.',
+        expect: 'It stays marked. This is what puts the job in the extension’s list.',
+        link: ['Open Matches', '/#/matches'],
       },
       {
-        id: 'sent',
-        do: 'After sending a real application, press I sent it in the extension.',
-        expect: 'It appears in Applications with today’s date.',
+        id: 'real-write',
+        do: 'Choose "Resume and cover letter", press Write with API, and read both.',
+        expect: 'Everything in them is true, and they are in the language of the posting.',
+        link: ['Open Matches', '/#/matches'],
+      },
+      {
+        id: 'real-open',
+        do: 'Open the posting and press its Apply button to reach the company’s form.',
+        expect: 'The form opens in its own tab. Sign in or create an account yourself if it asks.',
+      },
+      {
+        id: 'real-fill',
+        do: 'Press the extension button, choose the job, and press Fill in this form.',
+        expect: 'Most fields fill in. "Needs you" has only things the app could not know.',
+      },
+      {
+        id: 'real-check',
+        do: 'Check every orange and ⚠ field, above all pay, visas, and dropdowns.',
+        expect: 'The answers are right. Note here any that are wrong, with the exact question.',
+      },
+      {
+        id: 'real-drafts',
+        do: 'If there are open questions, press Write drafts.',
+        expect: 'The answers are true and sound like you.',
+      },
+      {
+        id: 'real-attach',
+        do: 'Press Attach CV, and Attach cover letter if it is offered.',
+        expect: 'The form shows the files. If it fills fields from your CV, check that they are still right.',
+      },
+      {
+        id: 'real-steps',
+        do: 'If the form has more pages, go to the next one and press Alt+Shift+F.',
+        expect: 'It fills each page in turn.',
+      },
+      {
+        id: 'real-send',
+        do: 'Read it all once more and send it yourself. Then press I sent it in the extension.',
+        expect: 'The job appears in Applications with today’s date.',
+        link: ['Open Applications', '/#/applications'],
+      },
+      {
+        id: 'stages',
+        do: 'Change the stage of an application, then change it back.',
+        expect: 'The new stage is still there after you reload the page.',
         link: ['Open Applications', '/#/applications'],
       },
     ],
@@ -206,6 +274,8 @@ try {
 } catch {
   // Unreadable marks: start again.
 }
+/** Instructions that are open, so marking a step does not close them. */
+const open = new Set();
 const markOf = (id) => state[id]?.mark ?? null;
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 
@@ -217,6 +287,24 @@ function drawCount() {
     `${done} of ${steps.length} done` + (problems ? `, ${problems} ${problems === 1 ? 'problem' : 'problems'}` : '');
   $('progress').max = steps.length;
   $('progress').value = done;
+}
+
+function manualOf(step) {
+  const { how, tip } = MANUAL[step.id];
+  const details = h(
+    'details',
+    { class: 'how' },
+    h('summary', null, 'How to use it'),
+    h(
+      'ol',
+      null,
+      how.map((line) => h('li', null, line)),
+    ),
+    tip ? h('p', null, h('strong', null, 'Good to know: '), tip) : null,
+  );
+  details.open = open.has(step.id);
+  details.addEventListener('toggle', () => (details.open ? open.add(step.id) : open.delete(step.id)));
+  return details;
 }
 
 function stepItem(step) {
@@ -238,7 +326,8 @@ function stepItem(step) {
       item,
       h('h3', null, step.do),
       step.code ? h('code', null, step.code) : null,
-      h('p', { class: 'expect' }, step.expect),
+      manualOf(step),
+      h('p', { class: 'expect' }, h('strong', null, 'It works if: '), step.expect),
       h(
         'div',
         { class: 'marks' },
@@ -309,6 +398,11 @@ $('copy').addEventListener('click', async () => {
   setTimeout(() => ($('copy').textContent = 'Copy report'), 2000);
 });
 $('todo').addEventListener('change', drawAll);
+$('manual').addEventListener('change', () => {
+  open.clear();
+  if ($('manual').checked) for (const step of steps) open.add(step.id);
+  drawAll();
+});
 $('reset').addEventListener('click', () => {
   if (!confirm('Clear all marks and notes?')) return;
   state = {};

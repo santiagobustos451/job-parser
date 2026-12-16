@@ -1,0 +1,278 @@
+// How to use each function in the checklist, by step id: what to press, in order.
+// `tip` says what else is worth knowing about it.
+export const MANUAL = {
+  matches: {
+    how: [
+      'Start the app (start.ps1 on Windows, start.sh on Linux) and open Matches.',
+      'Pick a target and an order at the top: Best match first, Newest first, Pay in USD/EUR first, or Remote first.',
+      'Press a job. Its details open with "Why it ranks here", your decision, how to apply, and the description.',
+      'Press "Open the original posting" to see it on its site.',
+    ],
+    tip: 'The score goes from 0 to 100. It mixes keywords from your target and CV with how well the everyday model thinks you fit. Old jobs move to Archived; choose that in the status list to see them.',
+  },
+  rate: {
+    how: [
+      'Open a job in Matches.',
+      'Under "Your decision", press Interested, Applied or Skipped to say what you will do with it.',
+      'Press Good match or Poor match to say whether the app was right to show it. Press it again to take it off.',
+      'Write anything you want to remember in the notes; they save when you click elsewhere.',
+    ],
+    tip: 'Interested puts the job in the extension’s list. Skipped hides it. To see skipped jobs, choose Skipped in the status list.',
+  },
+  draft: {
+    how: [
+      'Open the job and go to "Apply".',
+      'Choose what to write: Resume and cover letter, Resume only, or Cover letter only.',
+      'Press Write with API and wait. The drafts appear below and stay saved with the job.',
+    ],
+    tip: 'Copy prompt does the same without using your model: it copies your CV and the job so you can paste them into any AI site.',
+  },
+  targets: {
+    how: [
+      'Open Target jobs and press Edit on one.',
+      'Change the lists by hand, one item per line. "Job titles to keep" decides which jobs stay; "Search words" are what the boards are asked for.',
+      'Or write what you want in "What should change?", press Suggest changes, and review the result.',
+      'Press Save target. Nothing changes before that.',
+    ],
+    tip: 'To pause a target, untick "Include this target in searches". To start a new one, press Add a target job, describe it, and press Suggest search settings.',
+  },
+  settings: {
+    how: [
+      'Open Settings.',
+      'Under the models, choose the everyday model (rates jobs, reads forms) and the writing model (CVs, letters, open answers). Test checks that one answers.',
+      'Tick the job boards to search.',
+      'Press Save settings at the bottom.',
+    ],
+    tip: 'If searches take too long, lower "Search words per board, per search". If you want older jobs, raise "Only jobs from the last (hours)".',
+  },
+  answers: {
+    how: [
+      'Open Your CV and go down to "Answers for application forms".',
+      'Fill in pay (per month), when you can start, and the countries where you can work without a visa.',
+      'Answer the common questions you can. Use Add a question for others, such as DNI.',
+      'Press Save answers.',
+    ],
+    tip: 'Permit and visa questions are answered from your countries: a country that is not on the list gets "No".',
+  },
+  search: {
+    how: [
+      'Open Search, and choose one target or leave All active targets.',
+      'Press Search for new jobs. You can leave the page; the search goes on while the app is running.',
+      'Leave the browser window that opens alone. Some boards are read through it.',
+      'When it finishes, look at each board’s result, then open Matches.',
+    ],
+    tip: 'Re-rate saved jobs scores what you already have without asking the boards. Use it after changing a target or your CV.',
+  },
+  away: {
+    how: [
+      'Open Matches and look for the tag "May require living there".',
+      'Open the job and read who can apply in the description.',
+      'If you do not want these jobs, remove Europe or Brazil from the regions of your targets.',
+    ],
+    tip: 'They lose a few points for location, so only strong matches reach the top. "Check who can apply" is different: the posting does not say where it is open to.',
+  },
+  passport: {
+    how: [
+      'Check that Your CV has Italian under "EU citizenship".',
+      'Open a European job in Matches, choose Cover letter only, and press Write with API.',
+    ],
+    tip: 'CVs get it too, under your name. Applications outside Europe never mention it.',
+  },
+  learn: {
+    how: [
+      'Mark at least 10 jobs as Good match (or Interested, or Applied) and 10 as Poor match (or Skipped).',
+      'Open Stats, go to "Learning from your ratings", and press Learn from my ratings.',
+      'Look at Matches: the order follows what you liked.',
+    ],
+    tip: 'Back to the default weights undoes it. The tables above show which boards and search words bring jobs you like.',
+  },
+  digest: {
+    how: [
+      'The daily search sends this by itself. To get one now, open a terminal in the backend folder and run the command.',
+      'Read the jobs on your phone: each one is its own message with its score and how to apply.',
+      'Use the buttons below each job: Prepare application, Skip, or Open posting.',
+    ],
+    tip: 'A job is sent only once. In Settings, "Most jobs per digest" and "Lowest score to include" change what arrives.',
+  },
+  skip: {
+    how: ['Press Skip below a job you do not want.', 'Changed your mind? Press "Skipped. Undo" on the same message.'],
+    tip: 'It is the same as Skipped in Matches, and counts as a "no" when the app learns from you.',
+  },
+  queue: {
+    how: [
+      'Press Prepare application below a job.',
+      'Press it on more jobs if you like. They are written one at a time.',
+      'Follow the pinned message at the top of the chat.',
+    ],
+    tip: 'The app must be running on the computer. If you close it halfway, it goes on when you start it again.',
+  },
+  pdf: {
+    how: [
+      'Wait for the two PDFs in the chat.',
+      'Open each one and read it.',
+      'Then use Approve, Redo or Change… below them.',
+    ],
+    tip: 'They are also saved with the job in Matches, and the extension can attach them to a form.',
+  },
+  change: {
+    how: [
+      'Press Change… below the PDFs.',
+      'Pick In Spanish, In English, or one of your targets to stress that kind of experience.',
+      'Wait for the new PDFs. ‹ Back leaves everything as it was.',
+    ],
+    tip: 'Redo writes them again with the same language and focus.',
+  },
+  approve: {
+    how: [
+      'Press Approve when you like the documents.',
+      'Press "Open where to apply" and apply there yourself.',
+      'Come back and press "I sent it".',
+    ],
+    tip: '"I sent it" marks the job as applied and remembers which CV and letter you used.',
+  },
+  connected: {
+    how: [
+      'Open about:debugging#/runtime/this-firefox in Firefox.',
+      'First time: press "Load Temporary Add-on…" and pick extension/manifest.json. After an update: press Reload on Job matches.',
+      'Press the puzzle icon in the toolbar, then Job matches.',
+    ],
+    tip: 'If it says the app is not running, start the app. Once the extension is signed, it stays installed and you skip this.',
+  },
+  spanish: {
+    how: [
+      'Open the form.',
+      'Press Alt+Shift+F, or press the extension button and Fill in this form.',
+      'Read the panel at the bottom right.',
+    ],
+    tip: 'Green is from your details. Orange needs a check. Red is left for you. Press a name in the panel to jump to that field.',
+  },
+  english: {
+    how: [
+      'Press the extension button.',
+      'Under "For this job", choose a job. The list has jobs marked Interested or with documents written.',
+      'Press Fill in this form.',
+    ],
+    tip: 'Choosing the job is what lets it use that job’s cover letter, write drafts and attach your CV.',
+  },
+  drafts: {
+    how: [
+      'Fill in the form with a job chosen.',
+      'Press Write drafts in the panel. It can take a minute.',
+      'Read and edit each answer in the form.',
+    ],
+    tip: 'Some companies forbid AI answers. If the page says so, the panel warns you first.',
+  },
+  tricky2: {
+    how: [
+      'Open the form and press Alt+Shift+F.',
+      'Look at "⚠ Not sure about these": the app guessed, and says what it thinks each field asks for.',
+      'Use Copy next to a value that the page refused, and paste it yourself.',
+    ],
+    tip: 'If you correct a guess and the panel shows "Save this answer", press it: next time that question gets your answer.',
+  },
+  again: {
+    how: ['Type something different in a filled field.', 'Press Fill again in the panel.'],
+    tip: 'Use Fill again whenever a page shows new fields after you answer something.',
+  },
+  capture: {
+    how: [
+      'Open the Launch pad and press a search, or press Alt+Shift+N for the next one.',
+      'Scroll through the results as you normally would.',
+      'Click a job to open it, so its full description is saved too.',
+    ],
+    tip: 'Badges: "New" was just saved, "Saved" was already in the app, "Not a match" was dropped by your targets. The number is the score.',
+  },
+  advance: {
+    how: [
+      'Open a page of results on LinkedIn or Indeed.',
+      'Press Alt+Shift+A. A banner shows which job it is reading.',
+      'Press any key or click to pause. Press Alt+Shift+A to go on.',
+    ],
+    tip: 'Alt+Shift+P goes to the next page. Tick "When a search ends, open the next one" in the extension to go through the whole list.',
+  },
+  'real-choose': {
+    how: ['Open Matches and press jobs until "Apply" says "On the company’s site".', 'Press Interested.'],
+    tip: 'Jobs that apply inside LinkedIn (Easy Apply) use LinkedIn’s own window, not a company form.',
+  },
+  'real-write': {
+    how: [
+      'In the same job, choose "Resume and cover letter" and press Write with API.',
+      'Read both drafts. If something is off, write them again or correct it in the form later.',
+    ],
+    tip: 'From the phone: Prepare application in Telegram does the same.',
+  },
+  'real-open': {
+    how: ['Press "Open the posting" or "Open the form".', 'On LinkedIn, press Apply. The company’s site opens.'],
+    tip: 'If the form sits inside another site’s page, the extension offers "Open the form in its own tab".',
+  },
+  'real-fill': {
+    how: [
+      'Press the extension button and check that the right job is chosen.',
+      'Press Fill in this form. The first time, it takes a few seconds while the model reads unclear fields.',
+    ],
+    tip: 'It never presses the form’s own buttons and never ticks boxes such as terms and conditions.',
+  },
+  'real-check': {
+    how: [
+      'Go through "⚠ Not sure about these" and "Check these" in the panel, pressing each name to jump to it.',
+      'Correct what is wrong directly in the form.',
+      'Answer what is under "Needs you", and press "Save this answer" on the ones that will come up again.',
+    ],
+    tip: 'Pay counts as monthly, and in gross pesos when a Spanish form names no currency.',
+  },
+  'real-drafts': {
+    how: ['Press Write drafts.', 'Read each answer and make it yours.'],
+    tip: 'They use only your CV, your cover letter and the posting. If your CV does not answer a question, it is left to you.',
+  },
+  'real-attach': {
+    how: [
+      'Press Attach CV in the panel.',
+      'Press Attach cover letter if it is there.',
+      'Check that the form shows both file names.',
+    ],
+    tip: 'The buttons appear only when the form has a place for the file and you chose a job.',
+  },
+  'real-steps': {
+    how: ['Press the form’s own Next button.', 'When the new page shows, press Alt+Shift+F.'],
+    tip: 'Going back is safe: fields that have something in them are never changed.',
+  },
+  'real-send': {
+    how: [
+      'Read the whole form.',
+      'Press the company’s own Send or Apply button.',
+      'Press the extension button, then I sent it.',
+    ],
+    tip: 'If you sent it somewhere else, mark the job Applied in Matches instead.',
+  },
+  stages: {
+    how: [
+      'Open Applications.',
+      'When a company answers, change the stage: They replied, Interview, Offer or Rejected.',
+      'Use the list at the top to see one stage only.',
+    ],
+    tip: 'In Matches, an applied job also lets you correct the date and which CV and letter you sent.',
+  },
+  setup: {
+    how: [
+      'Install Node 24 or newer, and copy or clone the project.',
+      'Open a terminal in the project folder and run the command, with the time you want.',
+      'To stop the daily search later, run ./setup.sh --remove-daily.',
+    ],
+    tip: 'It is safe to run again: it never deletes your data.',
+  },
+  start: {
+    how: [
+      'Run the command in the project folder and leave that terminal open.',
+      'Open http://localhost:5173.',
+      'Press Ctrl+C in the terminal to stop the app.',
+    ],
+    tip: 'To keep your jobs and answers, close the app on both computers and copy backend/data/jobs.db over before the first start.',
+  },
+  daily: {
+    how: [
+      'Leave the computer on at the time you chose.',
+      'Keep the app running too: the Telegram buttons work only while it is.',
+    ],
+    tip: 'Two copies of the app cannot listen to the same Telegram bot, so close the one on the other computer.',
+  },
+};

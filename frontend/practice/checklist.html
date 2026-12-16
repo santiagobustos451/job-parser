@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Test checklist</title>
+    <title>Manual and test checklist</title>
     <link rel="stylesheet" href="../styles.css" />
     <link rel="stylesheet" href="checklist.css" />
     <script type="module" src="checklist.js"></script>
@@ -11,7 +11,7 @@
   <body>
     <header>
       <div class="wrap bar">
-        <h1>Test checklist</h1>
+        <h1>Manual and checklist</h1>
         <p id="count" role="status"></p>
         <button id="copy" class="primary">Copy report</button>
         <progress id="progress" aria-label="Steps done"></progress>
@@ -19,10 +19,14 @@
     </header>
     <main class="wrap">
       <p class="lead">
-        Mark each step as it goes. If something breaks, write what you saw, then press Copy report and paste it to
-        Claude. Your marks are saved in this browser.
+        Every function of the app, with how to use it and how to tell that it works. Mark each one as you try it. If
+        something breaks, write what you saw, then press Copy report and paste it to Claude. Your marks are saved in
+        this browser.
       </p>
-      <label class="only"><input type="checkbox" id="todo" /> Show only what is left</label>
+      <div class="only">
+        <label><input type="checkbox" id="manual" /> Open all instructions</label>
+        <label><input type="checkbox" id="todo" /> Show only what is left</label>
+      </div>
       <div id="sections"></div>
       <button id="reset" class="quiet">Clear all marks</button>
     </main>

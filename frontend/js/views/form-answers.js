@@ -157,6 +157,8 @@ export async function formAnswers() {
       h('a', { href: '/practice/spanish.html', target: '_blank' }, 'Spanish'),
       ' or ',
       h('a', { href: '/practice/tricky.html', target: '_blank' }, 'tricky cases'),
+      '. ',
+      h('a', { href: '/practice/checklist.html', target: '_blank' }, 'Manual and checklist'),
       '.',
     ),
     ...FIELDS.map((field) => text(...field)),

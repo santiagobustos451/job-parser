@@ -4,6 +4,17 @@
 // questions, to a draft by the writing model (draft.ts).
 import type { MasterProfile } from '../../types/master-profile.ts';
 import { containsTerm, normalizeText } from '../text.ts';
+import {
+  historyAnswer,
+  matchRows,
+  monthFor,
+  rowOf,
+  wrongDates,
+} from './history.ts';
+import type { FilledField } from './history.ts';
+import { pickOption, YES } from './options.ts';
+
+export { pickOption };
 
 export const FIELD_KINDS = [
   'text',
@@ -86,6 +97,10 @@ export type MatchResult = {
   /** Fields no rule knows; a saved answer may still fit. */
   unknown: string[];
   left: Left[];
+  /** Fields about one past job, degree or language: which one, in short and for the models. */
+  notes: { key: string; short: string; note: string }[];
+  /** Dates already on the page that are not the ones in the CV. */
+  wrong: { key: string; value: string }[];
 };
 
 /** Never filled or saved: passwords and payment details. */
@@ -107,6 +122,27 @@ const SAME_PERSONAL: RegExp[] = [
   /^(tu |your |what is your |cual es tu )*(marital status|estado civil)$/,
   /^(tu |your |what is your |how old are you|cual es tu )*(age|edad)$/,
 ];
+
+const BIRTH_DATE = SAME_PERSONAL[5]!;
+const BIRTH_PART = /(day|month|year|dia|mes|anio|ano)\]?$/i;
+
+/** One part of a date saved as "16/07/1990" or "1990-07-16". */
+function birthPart(saved: string, field: FormField): string | null {
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(saved.trim());
+  const local = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(saved.trim());
+  const [day, month, year] = iso
+    ? [iso[3], iso[2], iso[1]]
+    : local
+      ? [local[1], local[2], local[3]]
+      : [];
+  if (!day || !month || !year || Number(month) > 12) return null;
+  if (/(day|dia)\]?$/i.test(field.name)) {
+    return pickOption(field.options, day) ?? String(Number(day));
+  }
+  return /(month|mes)\]?$/i.test(field.name)
+    ? monthFor(Number(month), field.options, true)
+    : year;
+}
 
 /** How forms write each gender; the first is for English text boxes, the second for Spanish ones. */
 const GENDERS = [
@@ -131,27 +167,6 @@ const OPEN_START =
   /^(why|how|what|describe|tell|explain|share|por que|como|que|cual|describi\w*|conta\w*|cuenta\w*|explica\w*)\b/;
 const OPTIONAL_REMARKS =
   /\b(additional (information|comments?)|anything else|comments?|comentarios?|informacion adicional|algo mas)\b/;
-
-const YES = new Set(['yes', 'si', 'y', 'true']);
-
-/** The one option that means `value`, or null when none or several do. */
-export function pickOption(options: string[], value: string): string | null {
-  const wanted = normalizeText(value).trim();
-  if (!wanted) return null;
-  const clean = (text: string) =>
-    normalizeText(text)
-      .replace(/[^\p{L}\p{N}+ ]+/gu, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-  const exact = options.filter((o) => clean(o) === clean(value));
-  if (exact.length === 1) return exact[0]!;
-  if (YES.has(wanted)) {
-    const yes = options.filter((o) => YES.has(clean(o)));
-    return yes.length === 1 ? yes[0]! : null;
-  }
-  const containing = options.filter((o) => containsTerm(o, value));
-  return containing.length === 1 ? containing[0]! : null;
-}
 
 /** Words forms use for each level, best match first. */
 const LEVEL_WORDS: Record<string, string[]> = {
@@ -341,7 +356,14 @@ function contact(
     ) ||
     auto === 'tel-country-code'
   ) {
-    return left('pick the phone code');
+    const mobile =
+      /\b(tipo de telefono|phone type)\b/.test(label) &&
+      ['Celular', 'Móvil', 'Mobile', 'Cell phone', 'Cell']
+        .map((name) => pickOption(field.options, name))
+        .find((o) => o !== null);
+    return mobile
+      ? { value: mobile, source: 'profile', check: false }
+      : left('pick the phone code');
   }
   if (
     field.kind === 'tel' ||
@@ -350,7 +372,13 @@ function contact(
       'tel',
     )
   ) {
-    return profile(identity.phone, 'phone');
+    // A box for digits only has its country code beside it.
+    return field.kind === 'number'
+      ? profile(
+          identity.phone.replace(/^\+\d{1,3}\s/, '').replace(/\D/g, ''),
+          'phone',
+        )
+      : profile(identity.phone, 'phone');
   }
 
   const names = identity.name.trim().split(/\s+/);
@@ -481,6 +509,42 @@ function find(
   if (own && !PERSONAL.test(words)) {
     return { value: own.answer, source: 'answer', check: false };
   }
+  if (
+    /\b(tipo de|type of|kind of) (documento|document|id)\b|\b(document|id) type\b/.test(
+      words,
+    )
+  ) {
+    const id = answers.custom.some((c) =>
+      SAME_PERSONAL[0]!.test(cleanLabel(c.question)),
+    );
+    const option =
+      id &&
+      [
+        'DNI',
+        'Documento nacional de identidad',
+        'Documento de identidad',
+        'National ID',
+      ]
+        .map((name) => pickOption(field.options, name))
+        .find((o) => o !== null);
+    return option
+      ? { value: option, source: 'answer', check: true }
+      : left(
+          id && field.options.length > 0
+            ? 'pick the document type'
+            : 'personal, and you have no saved answer for it',
+        );
+  }
+  // A date of birth in three boxes: "bornObj.day".
+  if (/(born|birth|nacim)/i.test(field.name) && BIRTH_PART.test(field.name)) {
+    const saved = answers.custom.find((c) =>
+      BIRTH_DATE.test(cleanLabel(c.question)),
+    );
+    const value = saved ? birthPart(saved.answer, field) : null;
+    return value
+      ? { value, source: 'answer', check: true }
+      : left('personal, and you have no saved answer for it');
+  }
   if (PERSONAL.test(words)) {
     const value = personalAnswer(words, field, answers);
     return value !== null
@@ -604,11 +668,37 @@ export function matchForm(
   letter: string | null,
   /** Where the job is, for questions about working "there". */
   jobPlace: string | null = null,
+  /** Fields of repeated blocks that already have something in them. */
+  filled: FilledField[] = [],
 ): MatchResult {
-  const result: MatchResult = { fills: [], open: [], unknown: [], left: [] };
+  const rows = matchRows(fields, filled, cv);
+  const result: MatchResult = {
+    fills: [],
+    open: [],
+    unknown: [],
+    left: [],
+    notes: [],
+    wrong: wrongDates(filled, rows),
+  };
+  const home = cv.identity.location.split(',').at(-1)!.trim();
+  for (const { key, name } of [...fields, ...filled]) {
+    const entry = rows.get(rowOf(name)?.id ?? '');
+    if (entry) result.notes.push({ key, short: entry.short, note: entry.note });
+  }
   for (const field of fields) {
     const { key } = field;
-    const found = find(field, cv, answers, letter, jobPlace);
+    const entry = rows.get(rowOf(field.name)?.id ?? '');
+    const past = entry && historyAnswer(field, entry, home);
+    if (past === 'skip') continue;
+    const found: ReturnType<typeof find> = !past
+      ? find(field, cv, answers, letter, jobPlace)
+      : past === 'write'
+        ? 'open'
+        : past === 'ask'
+          ? 'unknown'
+          : 'value' in past
+            ? { ...past, source: 'profile' }
+            : past;
     if (found === 'open') {
       result.open.push(key);
     } else if (found === 'unknown' || found === null) {
@@ -620,7 +710,11 @@ export function matchForm(
         ...(found.hint ? { hint: found.hint } : {}),
       });
     } else {
-      const fitted = fitValue(field, found.value);
+      // A school missing from a list that lets you add it is typed there.
+      const fitted =
+        entry && field.kind === 'combobox'
+          ? { value: pickOption(field.options, found.value) ?? found.value }
+          : fitValue(field, found.value);
       if ('value' in fitted) {
         result.fills.push({ key, ...found, value: fitted.value });
       } else {

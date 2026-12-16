@@ -22,6 +22,7 @@ import type {
 } from '../domain/forms/match.ts';
 import { recognizeFields } from '../domain/forms/recognize.ts';
 import type { Recognized } from '../domain/forms/recognize.ts';
+import type { FilledField } from '../domain/forms/history.ts';
 import type { OpenQuestion } from '../domain/forms/draft.ts';
 import type { StoredJob } from '../jobs/types.ts';
 import type { LLMProvider } from '../llm/provider.ts';
@@ -72,11 +73,24 @@ export function parseFields(value: unknown): FormField[] {
   });
 }
 
+/** Repeated blocks (past jobs, studies) that already have something in them. */
+export function parseFilled(value: unknown): FilledField[] {
+  return value === undefined
+    ? []
+    : items(value, 'filled', MAX_FIELDS).map((o) => ({
+        key: text(o.key, 60),
+        name: text(o.name, 120),
+        label: text(o.label, MAX_LABEL),
+        value: text(o.value, 300),
+      }));
+}
+
 export function parseQuestions(value: unknown): OpenQuestion[] {
   return items(value, 'questions', MAX_QUESTIONS).map((o) => ({
     key: text(o.key, 60),
     label: text(o.label, MAX_LABEL),
     maxLength: length(o.maxLength),
+    ...(text(o.about, 300) ? { about: text(o.about, 300) } : {}),
   }));
 }
 
@@ -203,6 +217,7 @@ export function jobsForPage(url: string) {
 export function fillForm(
   fields: FormField[],
   job: StoredJob | null,
+  filled: FilledField[] = [],
 ): MatchResult & { reusable: string[] } {
   const result = matchForm(
     fields,
@@ -210,14 +225,19 @@ export function fillForm(
     getFormAnswers(),
     letterText(job?.id ?? null),
     job?.location ?? null,
+    filled,
   );
+  const inBlock = new Set(result.notes.map((n) => n.key));
   const asked = new Set([...result.unknown, ...result.open]);
   return {
     ...result,
     // Answers the panel offers to save once the user has written them.
     reusable: fields
       .filter(
-        (f) => asked.has(f.key) && isReusable(f.label, job?.company ?? null),
+        (f) =>
+          asked.has(f.key) &&
+          !inBlock.has(f.key) &&
+          isReusable(f.label, job?.company ?? null),
       )
       .map((f) => f.key),
   };
@@ -250,9 +270,17 @@ export async function draftForm(
   job: StoredJob,
   questions: OpenQuestion[],
   llm: LLMProvider,
+  pageLanguage = '',
 ): Promise<Record<string, string | null>> {
   if (questions.length === 0) return {};
-  return draftAnswers(llm, requireCv(), job, letterText(job.id), questions);
+  return draftAnswers(
+    llm,
+    requireCv(),
+    job,
+    letterText(job.id),
+    questions,
+    pageLanguage,
+  );
 }
 
 type ToPdf = (html: string) => Promise<Uint8Array>;

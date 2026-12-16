@@ -205,6 +205,15 @@ export const MANUAL = {
     ],
     tip: 'Some companies forbid AI answers. If the page says so, the panel warns you first.',
   },
+  blocks: {
+    how: [
+      'Open the form, choose a job in the extension and press Alt+Shift+F. Wait until the panel says how many fields it filled in.',
+      '"Different from your CV" lists dates on the page that do not match your CV. Press Use my CV’s dates to correct them.',
+      '"Already written here" lists texts that were there before, often from the site’s own CV import. Press Rewrite for new ones, in the language of the form and within its limit.',
+      'Press Write drafts for the descriptions that are still empty.',
+    ],
+    tip: 'If a site offers to import your CV, you can skip that and fill in the form by hand: imports often get dates wrong and shorten your text.',
+  },
   tricky2: {
     how: [
       'Open the form and press Alt+Shift+F.',

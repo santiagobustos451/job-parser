@@ -190,6 +190,13 @@ const SECTIONS = [
         expect: 'What you wrote stays.',
         link: ['Open the tricky form', '/practice/tricky.html'],
       },
+      {
+        id: 'blocks',
+        do: 'Fill in the form about past jobs, then correct its dates and rewrite its text.',
+        expect:
+          'Company, dates and lists fill in from your CV. The text that was already there changes only when you press Rewrite.',
+        link: ['Open the past jobs form', '/practice/blocks.html'],
+      },
     ],
   },
   {

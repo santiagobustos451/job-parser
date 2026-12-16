@@ -9,6 +9,7 @@ import type { Browser, Page } from 'playwright-core';
 import { findChromium } from '../../browser/chromium.ts';
 import { fakeCv } from '../../fixtures.ts';
 import { EMPTY_ANSWERS, matchForm } from './match.ts';
+import type { FilledField } from './history.ts';
 import type { FormField } from './match.ts';
 
 const ROOT = join(import.meta.dirname, '../../../..');
@@ -358,3 +359,99 @@ test('filler: says so when the app is off', { skip }, async () => {
   assert.equal(await value(page, 'email'), '');
   await page.close();
 });
+
+test(
+  'filler: older lists, past jobs, wrong dates and imported texts',
+  { skip },
+  async () => {
+    const workCv = {
+      ...cv,
+      experience: [
+        {
+          ...cv.experience[0]!,
+          organization: 'First Example',
+          role: 'Lead',
+          startDate: '2023-03',
+          endDate: null,
+        },
+        {
+          ...cv.experience[0]!,
+          organization: 'Second Example',
+          role: 'Tester',
+          startDate: '2021-07',
+          endDate: '2022-12',
+        },
+      ],
+    };
+    const { page, sent, fill } = await open('blocks', (message) => {
+      const { fields = [], filled } = message as Sent & {
+        filled?: FilledField[];
+      };
+      if (message.type === 'form-match') {
+        return {
+          ok: true,
+          reusable: [],
+          ...matchForm(fields, workCv, answers, null, null, filled),
+        };
+      }
+      if (message.type === 'form-recognize') {
+        return {
+          ok: true,
+          fills: fields.map((f) => ({
+            key: f.key,
+            value: f.options[0],
+            check: true,
+            unsure: true,
+            source: 'recognized',
+          })),
+        };
+      }
+      if (message.type === 'form-draft') {
+        return {
+          ok: true,
+          answers: Object.fromEntries(
+            message.questions!.map((q) => [q.key, 'Texto nuevo.']),
+          ),
+        };
+      }
+      return null;
+    });
+    const shown = (id: string) =>
+      page.evaluate(
+        `document.getElementById('${id}').closest('.ls-container').querySelector('.ls__single-value')?.textContent ?? ''`,
+      );
+    await fill();
+    assert.equal(await value(page, 'posts\\.1\\.company'), 'First Example');
+    assert.equal(await shown('posts.0.from_year'), '2021');
+    assert.equal(await shown('posts.1.from_month'), 'Marzo');
+    assert.equal(await shown('posts.0.area'), 'Sistemas');
+    // It opened only once the area was chosen.
+    assert.equal(await shown('posts.0.subarea'), 'Desarrollo');
+
+    // What was already there changes only when asked.
+    assert.equal(await shown('posts.0.from_month'), 'Agosto');
+    await page.getByRole('button', { name: "Use my CV's dates" }).click();
+    await idle(page);
+    assert.equal(await shown('posts.0.from_month'), 'Julio');
+    const texts = () =>
+      page.evaluate(
+        `[...document.querySelectorAll('textarea')].map((t) => t.value)`,
+      );
+    assert.deepEqual(await texts(), ['Summary: a short text.', '']);
+    await page.getByRole('button', { name: 'Rewrite it for this job' }).click();
+    await idle(page);
+    assert.deepEqual(await texts(), ['Texto nuevo.', '']);
+    const draft = sent.at(-1) as Sent & { language: string };
+    assert.equal(draft.language, 'es');
+    assert.deepEqual(
+      draft.questions!.map((q) => [
+        q.label,
+        (q as { maxLength?: number }).maxLength,
+      ]),
+      [['Descripción', 400]],
+    );
+    // The box that only takes pictures is not offered for the CV.
+    await page.getByRole('button', { name: 'Attach CV' }).waitFor();
+    await page.close();
+  },
+);

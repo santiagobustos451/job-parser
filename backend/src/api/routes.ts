@@ -70,6 +70,7 @@ import {
   jobsForPage,
   parseAnswers,
   parseFields,
+  parseFilled,
   parseQuestions,
   recognizeForm,
   withAnswer,
@@ -952,13 +953,13 @@ export const routes: Route[] = [
     return { body: jobsForPage(typeof url === 'string' ? url : '') };
   }),
   route('POST', '/api/forms/match', ({ body }) => {
-    const { jobId, fields } = asObject(body);
+    const { jobId, fields, filled } = asObject(body);
     const job = jobId == null ? null : requireJob(parseId(String(jobId)));
     const parsed = parseFields(fields);
     console.log(
       `Form: filling ${parsed.length} fields${job ? ` for "${job.title}"` : ''}`,
     );
-    return { body: fillForm(parsed, job) };
+    return { body: fillForm(parsed, job, parseFilled(filled)) };
   }),
   route('POST', '/api/forms/recognize', async ({ body }) => {
     const fields = parseFields(asObject(body).fields);
@@ -976,13 +977,19 @@ export const routes: Route[] = [
     }
   }),
   route('POST', '/api/forms/draft', async ({ body }) => {
-    const { jobId, questions } = asObject(body);
+    const { jobId, questions, language } = asObject(body);
+    const pageLanguage =
+      typeof language === 'string' && /^[a-z]{2}(-\w+)?$/i.test(language)
+        ? language
+        : '';
     const job = requireJob(parseId(String(jobId)));
     const parsed = parseQuestions(questions);
     const llm = getLLM('strong');
     console.log(`Form: writing ${parsed.length} answers for "${job.title}"`);
     try {
-      return { body: { answers: await draftForm(job, parsed, llm) } };
+      return {
+        body: { answers: await draftForm(job, parsed, llm, pageLanguage) },
+      };
     } catch (error) {
       if (error instanceof ApiError) throw error;
       throw new ApiError(

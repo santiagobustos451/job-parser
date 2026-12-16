@@ -106,7 +106,11 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
       case 'form-match':
         return {
           ok: true,
-          ...(await call('POST', '/api/forms/match', { jobId: message.jobId, fields: message.fields })),
+          ...(await call('POST', '/api/forms/match', {
+            jobId: message.jobId,
+            fields: message.fields,
+            filled: message.filled,
+          })),
         };
       case 'form-recognize':
         return { ok: true, ...(await call('POST', '/api/forms/recognize', { fields: message.fields })) };
@@ -116,7 +120,11 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
       case 'form-draft':
         return {
           ok: true,
-          ...(await call('POST', '/api/forms/draft', { jobId: message.jobId, questions: message.questions })),
+          ...(await call('POST', '/api/forms/draft', {
+            jobId: message.jobId,
+            questions: message.questions,
+            language: message.language,
+          })),
         };
       case 'form-files':
         return { ok: true, ...(await call('POST', `/api/jobs/${Number(message.jobId)}/files`, {})) };

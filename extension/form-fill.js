@@ -15,6 +15,8 @@
   /** key -> { kind, label, elements, options: Map(text -> element), required } */
   const fields = new Map();
   const keys = new WeakMap();
+  /** key -> which past job or degree a field is about; kept when the page is read again. */
+  const notes = new Map();
   let nextKey = 1;
   let state = null;
   /** Lists someone chose from, so their first option is a choice and not just the default. */
@@ -43,14 +45,23 @@
     return box.right + scrollX > 0 && box.bottom + scrollY > 0;
   }
 
+  const isList = (el) =>
+    el.getAttribute('role') === 'combobox' || ['list', 'both'].includes(el.getAttribute('aria-autocomplete'));
+
   /** The visible frame of a styled list, whose real text box is only as wide as what is typed. */
   const frameOf = (el) =>
-    el.getAttribute('role') === 'combobox' ? el.parentElement?.closest('[class*="control" i]') : null;
+    el.getAttribute('role') === 'combobox'
+      ? el.parentElement?.closest('[class*="control" i]')
+      : isList(el)
+        ? // Older styled lists only say they suggest values.
+          el.parentElement?.closest('[class*="__control" i], [class*="-control" i]:not([class*="form-control" i])')
+        : null;
 
   function textOf(el) {
     if (!el) return '';
     const copy = el.cloneNode(true);
-    for (const inner of copy.querySelectorAll('input, select, textarea, button, script, style, svg')) inner.remove();
+    for (const inner of copy.querySelectorAll('input, select, textarea, button, script, style, svg, [aria-live]'))
+      inner.remove();
     return copy.textContent.replace(/\s+/g, ' ').trim();
   }
 
@@ -65,16 +76,44 @@
 
   /** The label near a field that has none attached: only from a block holding just that field. */
   function nearbyLabel(el, own) {
-    let block = el.parentElement;
+    // Above a styled list's own box, whose text is its placeholder or its choice.
+    let block = frameOf(el)?.parentElement?.parentElement ?? el.parentElement;
     for (let i = 0; block && i < 5; i++, block = block.parentElement) {
       const inside = [...block.querySelectorAll('input:not([type="hidden"]), select, textarea')];
-      if (inside.some((other) => !own.includes(other))) return '';
+      if (inside.some((other) => !own.includes(other))) return sharedLabel(el, block, inside);
       const label = [...block.querySelectorAll('label, legend, [class*="label" i], [class*="question" i]')].find(
         (l) => !own.some((o) => l.contains(o)) && textOf(l),
       );
       if (label) return textOf(label);
-      const before = textOf(block);
+      // Not a counter such as "0/1000".
+      const before = textOf(block).replace(/^\d+ ?\/ ?\d+$/, '');
       if (before) return before;
+    }
+    return '';
+  }
+
+  /** "Start date" over a list for the month and another for the year. */
+  function sharedLabel(el, block, inside) {
+    const labels = [...block.querySelectorAll('label, legend')].filter((l) => textOf(l));
+    return labels.length === 1 && inside.length <= 3 && inside.every(isList)
+      ? `${textOf(labels[0])} ${placeholderOf(el)}`.trim()
+      : '';
+  }
+
+  const placeholderOf = (el) => el.placeholder || textOf(frameOf(el)?.querySelector('[class*="placeholder" i]'));
+
+  /** "posts.0": the repeated block a field's name puts it in, or null. */
+  const blockOf = (name) => /^(.*?[a-z])[.[\]_-]+\d{1,2}(?=[.[\]_-])/i.exec(name)?.[0] ?? null;
+
+  /** The field's name, or the id some pages use as one. A nameless field takes its block's. */
+  function nameOf(el) {
+    if (el.name) return el.name;
+    if (/[a-z][.[]/i.test(el.id) || blockOf(el.id)) return /^react-select/.test(el.id) ? '' : el.id;
+    for (let box = el.parentElement, i = 0; box && i < 8; i++, box = box.parentElement) {
+      const others = [...box.querySelectorAll('input, select, textarea')]
+        .map((o) => blockOf(o.name || o.id))
+        .filter(Boolean);
+      if (others.length > 0) return new Set(others).size === 1 ? `${others[0]}.text` : '';
     }
     return '';
   }
@@ -83,13 +122,16 @@
     return (
       byIds(el, 'aria-labelledby') ||
       [...(el.labels ?? [])].map(textOf).filter(Boolean).join(' ') ||
-      el.getAttribute('aria-label') ||
+      (GENERIC_NAME.test(el.getAttribute('aria-label') ?? '') ? '' : el.getAttribute('aria-label')) ||
       nearbyLabel(el, [el]) ||
       el.placeholder ||
       el.title ||
       ''
     ).slice(0, 600);
   }
+
+  /** What some pages call every box. */
+  const GENERIC_NAME = /^(checkbox|input|select|text|field|textarea)$/i;
 
   function groupLabel(radios) {
     const group = radios[0].closest('fieldset, [role="radiogroup"], [role="group"]');
@@ -129,6 +171,9 @@
     return select.selectedIndex === 0 && !option.hasAttribute('selected') && !chosen.has(select);
   }
 
+  const choiceOf = (el) =>
+    textOf(frameOf(el)?.querySelector('[class*="single-value" i], [class*="singleValue" i], [class*="multi-value" i]'));
+
   function isEmpty(field) {
     const [el] = field.elements;
     if (field.kind === 'radio') return field.elements.every((r) => !r.checked);
@@ -137,8 +182,7 @@
     if (field.kind === 'combobox') {
       if (pickedLists.has(el)) return false;
       // A choice shown beside the box, as many styled lists do.
-      const shown = frameOf(el)?.querySelector('[class*="single-value" i], [class*="singleValue" i]');
-      if (shown && textOf(shown)) return false;
+      if (choiceOf(el)) return false;
       if (!(el instanceof HTMLInputElement)) return !textOf(el) || PLACEHOLDER_OPTION.test(textOf(el));
     }
     return !(el.value ?? el.textContent ?? '').trim();
@@ -148,7 +192,9 @@
     fields.clear();
     const radios = new Map();
     for (const el of findAll('input, select, textarea, [role="combobox"]:not(input):not(select)')) {
-      if (el.disabled || el.readOnly || SKIP_TYPES.has(el.type) || el.type === 'file') continue;
+      // Lists that cannot be typed in have a read-only box.
+      if (el.disabled || (el.readOnly && !(isList(el) && frameOf(el))) || SKIP_TYPES.has(el.type) || el.type === 'file')
+        continue;
       if (el.type === 'radio' || el.type === 'checkbox') {
         // Styled choices hide the real input, so its label counts as well.
         if (!isShown(el) && ![...(el.labels ?? [])].some(isShown)) continue;
@@ -164,14 +210,12 @@
         groups.set(name, [...(groups.get(name) ?? []), el]);
         continue;
       }
-      const isList =
-        el.getAttribute('role') === 'combobox' || ['list', 'both'].includes(el.getAttribute('aria-autocomplete'));
       const kind =
         el instanceof HTMLSelectElement
           ? el.multiple
             ? 'combobox'
             : 'select'
-          : isList
+          : isList(el)
             ? 'combobox'
             : el instanceof HTMLTextAreaElement
               ? 'textarea'
@@ -202,6 +246,7 @@
         });
       }
     }
+    for (const [key, field] of fields) Object.assign(field, notes.get(key));
     return fields;
   }
 
@@ -215,17 +260,25 @@
       .slice(0, 300);
   }
 
+  /** The most characters a field takes: its own limit, or a counter beside it such as "0/1000". */
+  function limitOf(el) {
+    if (el.maxLength > 0) return el.maxLength;
+    if (!(el instanceof HTMLTextAreaElement)) return null;
+    const counter = /(?:^|\s)\d+ ?\/ ?(\d{2,5})(?:\s|$)/.exec(textOf(el.parentElement));
+    return counter ? Number(counter[1]) : null;
+  }
+
   function describe(key, field) {
     const [el] = field.elements;
     return {
       key,
       kind: field.kind,
       label: field.label,
-      name: el.name ?? '',
+      name: nameOf(el),
       autocomplete: el.getAttribute('autocomplete') ?? '',
       options: [...field.options.keys()].slice(0, 400),
-      maxLength: el.maxLength > 0 ? el.maxLength : null,
-      context: contextOf(el),
+      maxLength: limitOf(el),
+      context: [field.note, contextOf(el)].filter(Boolean).join(' | ').slice(0, 300),
     };
   }
 
@@ -290,7 +343,13 @@
     const ids = `${el.getAttribute('aria-controls') ?? ''} ${el.getAttribute('aria-owns') ?? ''}`.split(/\s+/);
     const own = ids.map((id) => id && root.getElementById?.(id)).filter(Boolean);
     const boxes = own.length > 0 ? own : findAll('[role="listbox"]').filter(isShown);
-    if (boxes.length !== 1) return [];
+    if (boxes.length !== 1) {
+      // Older styled lists do not name their parts: the menu opens beside the box.
+      const menu = frameOf(el)?.parentElement ?? null;
+      return [...(menu?.querySelectorAll('[class*="__option"], [id^="react-select-"][id*="-option-"]') ?? [])].filter(
+        (o) => isShown(o) && textOf(o) && !/--is-disabled/.test(String(o.className)),
+      );
+    }
     return [...boxes[0].querySelectorAll('[role="option"]')].filter(
       (o) => isShown(o) && textOf(o) && o.getAttribute('aria-disabled') !== 'true',
     );
@@ -330,7 +389,7 @@
     const texts = (await openList(el, 250)).map(textOf);
     closeList(el);
     await pause(30);
-    return texts.length <= 100 ? texts : [];
+    return texts.length <= 250 ? texts : [];
   }
 
   /** The option that says all of `value` ("Córdoba, Argentina"); the shortest when several do. */
@@ -346,14 +405,15 @@
   /** Opens the list, searches for the value and presses its option. False, and left empty, when it is not there. */
   async function choose(el, value) {
     let option = bestOption(await openList(el, 250), value);
-    const canType = el instanceof HTMLInputElement;
+    const canType = el instanceof HTMLInputElement && !el.readOnly;
     if (!option && canType) {
       typeInto(el, value.split(',')[0].trim());
       // Searches answer after a moment; old results may show until then.
       option = bestOption(await waitForOptions(el, 3000, (options) => !!bestOption(options, value)), value);
     }
     if (option) {
-      const wanted = plain(textOf(option));
+      // Lists that take new values offer them as 'Create "…"'.
+      const wanted = plain(textOf(option)).replace(/^(create|crear|add|agregar|anadir) (?=.)/, '');
       press(option, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
       await pause(150);
       // Some lists show the choice in the box, others beside it.
@@ -371,10 +431,10 @@
   }
 
   /** Writes one value. Returns false when the field was taken, gone, or refused it. */
-  async function write(field, value) {
+  async function write(field, value, replace = false) {
     const [el] = field.elements;
     // The user may have typed while the app was thinking.
-    if (!el.isConnected || !isEmpty(field)) return false;
+    if (!el.isConnected || (!replace && !isEmpty(field))) return false;
     if (field.kind === 'radio') {
       const radio = field.options.get(value);
       radio?.click();
@@ -421,6 +481,13 @@
     return field.kind === 'combobox' ? '' : (el.value ?? '').trim();
   }
 
+  /** What a field shows, lists included. */
+  const shownIn = (field) =>
+    (field.kind === 'combobox' && choiceOf(field.elements[0])) || (field.kind === 'checkbox' ? '' : answerOf(field));
+
+  /** Its label, and which past job it is about when several blocks ask the same. */
+  const titleOf = (field) => (field.short ? `${field.label} · ${field.short}` : field.label);
+
   async function saveAnswer(key) {
     const field = fields.get(key);
     state.error = '';
@@ -456,21 +523,31 @@
   function leave(key, reason, hint) {
     const field = fields.get(key);
     if (!field) return;
-    state.left.set(key, { label: field.label || 'Field without a label', reason, hint });
+    state.left.set(key, { label: titleOf(field) || 'Field without a label', reason, hint });
     outline(field, COLORS.needs);
   }
 
-  async function apply(fills) {
+  async function apply(fills, replace = false) {
     const written = [];
-    for (const { key, value, check, source, unsure, about } of fills) {
+    for (const [i, { key, value, check, source, unsure, about }] of fills.entries()) {
       const field = fields.get(key);
       if (!field) continue;
-      if (await write(field, value)) {
+      if (fills.length > 10 && i % 5 === 0) {
+        state.busy = `Filling ${i + 1} of ${fills.length}…`;
+        draw();
+      }
+      if (await write(field, value, replace)) {
         written.push({ key, field, value });
         state.left.delete(key);
         state.open.delete(key);
+        state.wrong.delete(key);
+        state.written.delete(key);
         const reason = unsure && (about ? `It seems to ask for: ${about}` : 'The meaning is not clear');
-        (unsure ? state.unsure : check ? state.check : state.filled).set(key, { label: field.label, source, reason });
+        (unsure ? state.unsure : check ? state.check : state.filled).set(key, {
+          label: titleOf(field),
+          source,
+          reason,
+        });
         outline(field, check ? COLORS.check : COLORS.filled, unsure ? 'dashed' : 'solid');
       } else if (isEmpty(field)) {
         leave(
@@ -479,7 +556,7 @@
           value.length <= 120 ? value : undefined,
         );
       } else if (source !== 'draft') {
-        state.check.set(key, { label: field.label, source });
+        state.check.set(key, { label: titleOf(field), source });
         outline(field, COLORS.check);
       }
     }
@@ -529,6 +606,10 @@
       left: new Map(),
       others: new Map(),
       open: new Map(),
+      /** Dates that differ from the CV, with the right value; changed only when the user asks. */
+      wrong: new Map(),
+      /** Texts that were already there, for instance from the site's own CV import. */
+      written: new Map(),
       reusable: new Set(),
       saved: new Set(),
       aiRule: false,
@@ -539,25 +620,63 @@
         throw new Error('This page is not secure (no https), so nothing was filled in');
       }
       readFields();
+      state.kept = [...fields.values()].filter((field) => !isEmpty(field)).length;
       state.aiRule = AI_RULE.test(document.body.innerText) || [...fields.values()].some((f) => AI_RULE.test(f.label));
       draw();
-      const empty = [...fields].filter(([, field]) => isEmpty(field)).slice(0, 200);
-      state.kept = fields.size - empty.length;
-      for (const [, field] of empty.slice(0, 60)) {
-        const [el] = field.elements;
-        if (field.kind !== 'combobox' || el instanceof HTMLSelectElement) continue;
-        field.options = new Map((await peek(el)).map((text) => [text, el]));
+      for (const [key, field] of fields) {
+        const text = field.kind === 'textarea' ? answerOf(field) : '';
+        if (text) state.written.set(key, { label: field.label, reason: `${text.slice(0, 70)}…` });
       }
-      const described = empty.map(([key, field]) => describe(key, field));
-      if (described.length > 0) {
-        const match = await ask({ type: 'form-match', jobId, fields: described });
+      // Some lists open only once another is answered, such as a city after its province.
+      const seen = new Set();
+      for (let pass = 0; pass < 3; pass++) {
+        if (pass > 0) readFields();
+        const empty = [...fields].filter(([key, field]) => !seen.has(key) && isEmpty(field)).slice(0, 200);
+        if (empty.length === 0 && (pass > 0 || fields.size === 0)) break;
+        for (const [key] of empty) seen.add(key);
+        for (const [, field] of empty.slice(0, 100)) {
+          const [el] = field.elements;
+          if (field.kind !== 'combobox' || el instanceof HTMLSelectElement) continue;
+          field.options = new Map((await peek(el)).map((text) => [text, el]));
+        }
+        const filled = [...fields]
+          .filter(([, field]) => blockOf(nameOf(field.elements[0])) && !isEmpty(field))
+          .map(([key, field]) => ({
+            key,
+            name: nameOf(field.elements[0]),
+            label: field.label,
+            value: shownIn(field).slice(0, 300),
+          }))
+          .filter((f) => f.value)
+          .slice(0, 200);
+        const match = await ask({
+          type: 'form-match',
+          jobId,
+          fields: empty.map(([key, field]) => describe(key, field)),
+          filled,
+        });
+        for (const { key, short, note } of match.notes ?? []) {
+          const field = fields.get(key);
+          if (!field) continue;
+          notes.set(key, { short, note });
+          Object.assign(field, { short, note });
+          if (state.written.has(key)) state.written.get(key).label = titleOf(field);
+        }
+        for (const { key, value } of match.wrong ?? []) {
+          const field = fields.get(key);
+          state.wrong.set(key, { label: titleOf(field), reason: `${shownIn(field)}; your CV says ${value}`, value });
+          outline(field, COLORS.needs, 'dashed');
+        }
         for (const { key, reason, hint } of match.left) leave(key, reason, hint);
-        state.reusable = new Set(match.reusable);
-        for (const key of match.open) state.open.set(key, { label: fields.get(key)?.label ?? '' });
+        for (const key of match.reusable ?? []) state.reusable.add(key);
+        for (const key of match.open) state.open.set(key, { label: titleOf(fields.get(key)) });
         for (const key of match.unknown) leave(key, 'not a question the app knows');
         await apply(match.fills);
 
-        const asked = described.filter((f) => match.open.includes(f.key) || match.unknown.includes(f.key));
+        // A past job's description is for the writing model, not a question to work out.
+        const asked = empty
+          .filter(([key, f]) => match.unknown.includes(key) || (match.open.includes(key) && !f.note))
+          .map(([key, field]) => describe(key, field));
         if (asked.length > 0) {
           state.busy = 'Working out the other fields…';
           draw();
@@ -584,25 +703,51 @@
     draw();
   }
 
-  async function writeDrafts() {
-    const questions = [...state.open]
+  async function correctDates() {
+    const fills = [...state.wrong].map(([key, { value }]) => ({ key, value, source: 'profile', check: false }));
+    state.busy = 'Correcting the dates…';
+    state.error = '';
+    draw();
+    try {
+      await apply(fills, true);
+    } catch (error) {
+      state.error = String(error?.message ?? error);
+    }
+    state.busy = '';
+    draw();
+  }
+
+  /** Drafts for empty questions, or new texts in place of the ones in `chosenKeys`. */
+  async function writeDrafts(chosenKeys = null) {
+    const questions = [...(chosenKeys ?? state.open.keys())]
+      .filter((key) => fields.has(key))
       .slice(0, 10)
-      .filter(([key]) => fields.has(key))
-      .map(([key]) => describe(key, fields.get(key)));
+      .map((key) => {
+        const field = fields.get(key);
+        return { ...describe(key, field), about: field.note };
+      });
     state.busy = 'Writing your answers. This can take a minute…';
     state.error = '';
     draw();
     try {
-      const { answers } = await ask({ type: 'form-draft', jobId: state.jobId, questions });
+      const { answers } = await ask({
+        type: 'form-draft',
+        jobId: state.jobId,
+        questions,
+        language: document.documentElement.lang,
+      });
       const drafts = [];
       for (const { key } of questions) {
         if (answers[key]) drafts.push({ key, value: answers[key], check: true, source: 'draft' });
-        else {
+        else if (!chosenKeys) {
           state.open.delete(key);
           leave(key, 'your CV does not answer this');
         }
       }
-      await apply(drafts);
+      await apply(drafts, !!chosenKeys);
+      if (chosenKeys && drafts.length < questions.length) {
+        state.error = 'Some texts were left as they were: your CV does not cover them';
+      }
       // Anything still open was answered by the user meanwhile.
       for (const { key } of drafts) state.open.delete(key);
     } catch (error) {
@@ -621,7 +766,11 @@
 
   /** The upload box for a document, or null when it is not clear which one it is. */
   function fileInput(which) {
-    const inputs = findAll('input[type="file"]').filter((el) => !el.disabled);
+    // Boxes that only take pictures are for a photo.
+    const inputs = findAll('input[type="file"]').filter(
+      (el) =>
+        !el.disabled && !(el.accept && el.accept.split(',').every((t) => /image\/|\.(jpe?g|png|webp|gif)/i.test(t))),
+    );
     const hints = (el) => `${labelOf(el)} ${el.name} ${el.id}`;
     const named = inputs.filter((el) => FILE_WORDS[which].test(hints(el)));
     if (named.length > 0) return named[0];
@@ -763,8 +912,22 @@
               'div',
               { className: 'row' },
               state.jobId
-                ? button('Write drafts', writeDrafts, 'main')
+                ? button('Write drafts', () => writeDrafts(), 'main')
                 : make('small', { textContent: 'Choose the job in the extension to get drafts.' }),
+            )
+          : null,
+        list('Different from your CV', COLORS.needs, state.wrong),
+        state.wrong.size > 0
+          ? make('div', { className: 'row' }, button("Use my CV's dates", correctDates, 'main'))
+          : null,
+        list('Already written here', COLORS.check, state.written),
+        state.written.size > 0 && state.jobId
+          ? make(
+              'div',
+              { className: 'row' },
+              button(`Rewrite ${state.written.size === 1 ? 'it' : 'them'} for this job`, () =>
+                writeDrafts([...state.written.keys()]),
+              ),
             )
           : null,
         list('Needs you', COLORS.needs, state.left, true),

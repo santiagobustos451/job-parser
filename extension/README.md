@@ -23,7 +23,7 @@ A browser extension for Firefox (140 or newer) and Chrome. It reads the job page
 2. On a page with an application form, press the extension's button, check the job, and press **Fill in this form** (or **Alt+Shift+F**).
    Dropdowns and search lists are opened and picked from too. Permit and visa questions are answered from the countries you saved: "No" for one that is not on your list.
 3. Green fields come from your details. Orange ones need a check, and a dashed orange line with a ⚠ in the panel means the app had to guess. Red ones are left for you, and the panel says why.
-4. **Write drafts** asks the writing model to answer the open questions. **Attach CV** and **Attach cover letter** add the PDFs written for that job.
+4. **Write drafts** asks the writing model to answer the open questions. **Attach CV** and **Attach cover letter** add the PDFs written for that job. **Use my CV's dates** and **Rewrite** change dates and texts that were already on the page, such as those from a site's own CV import; nothing already filled in changes without one of them.
 5. When you answer a question yourself, **Save this answer** keeps it for other forms. It is offered only for questions other companies may ask too.
 6. Read everything and send it yourself, then press **I sent it** in the extension to log it.
 

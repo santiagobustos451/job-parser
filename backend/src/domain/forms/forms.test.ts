@@ -172,8 +172,8 @@ test('forms: fields found in Argentine forms', () => {
   assert.equal(named('Confirmar email', 'emailConfirm'), 'ana@example.com');
   assert.equal(named('País de residencia', 'location.country'), 'Argentina');
   assert.match(named('N° de documento', 'dni'), /personal/);
-  // The number box shows only a sample; the country code is picked apart.
-  assert.match(named('XX XXX XXX', 'phone', 'number'), /needs a number/);
+  // The number box shows only a sample; its country code is in a box beside it.
+  assert.equal(named('XX XXX XXX', 'phone', 'number'), '000000');
   for (const [label, name] of [
     ['Nombre y apellido de la persona conocida', 'known.name'],
     ['País', 'educations.0.locality'],
@@ -522,4 +522,143 @@ test('forms: personal answers are never offered to the model', async () => {
   const { fills } = await recognizeFields(llm, [field('Código')], saved, cv);
   assert.deepEqual(fills, []);
   assert.ok(!sent.includes('DNI') && !sent.includes('11222333'));
+});
+
+const workCv: MasterProfile = {
+  ...cv,
+  experience: [
+    {
+      type: 'employment',
+      organization: 'First Example',
+      role: 'Lead Analyst',
+      startDate: '2023-03',
+      endDate: null,
+      description: ['Led reviews'],
+    },
+    {
+      type: 'employment',
+      organization: 'Second Example',
+      role: 'Software Tester',
+      startDate: '2021-07',
+      endDate: '2022-12',
+      description: ['Tested apps'],
+    },
+  ],
+  education: [
+    {
+      institution: 'Example University',
+      title: 'Design Degree',
+      status: 'paused',
+      startDate: '2017',
+      endDate: '2019',
+    },
+  ],
+};
+
+test('forms: blocks for past jobs and studies are filled from the right CV entry', () => {
+  const ask = (
+    name: string,
+    label: string,
+    kind: FieldKind = 'text',
+    options: string[] = [],
+  ) => ({ ...field(label, kind, { name, options }), key: name });
+  const result = matchForm(
+    [
+      ask('posts.0.to_month', 'Fecha de fin', 'combobox', [
+        'Enero',
+        'Diciembre',
+      ]),
+      ask('posts.0.seniority', 'Jerarquía', 'combobox', ['Junior', 'Senior']),
+      ask('posts.0.text', 'Descripción', 'textarea'),
+      // Empty, so it gets the entry no other block has.
+      ask('posts.1.company', 'Empresa'),
+      ask('posts.1.job', 'Puesto'),
+      ask('posts.1.from_year', '', 'combobox', ['2022', '2023']),
+      ask('posts.1.to_year', '', 'combobox', ['2022', '2023']),
+      ask('posts.1.actual_job', '', 'checkbox'),
+      ask('educations.0.degree', 'Título'),
+      ask('educations.0.study_status', 'Estado', 'select', [
+        'En Curso',
+        'Abandonado',
+      ]),
+      ask('educations.0.institution', 'Institución', 'combobox', [
+        'Other University of X',
+      ]),
+    ],
+    workCv,
+    answers,
+    null,
+    null,
+    [
+      {
+        key: 'c',
+        name: 'posts.0.company',
+        label: 'Empresa',
+        value: 'Second Example',
+      },
+      {
+        key: 'm',
+        name: 'posts.0.from_month',
+        label: 'Inicio',
+        value: 'Agosto',
+      },
+      { key: 'y', name: 'posts.0.from_year', label: '', value: '2021' },
+    ],
+  );
+  assert.deepEqual(
+    Object.fromEntries(result.fills.map((f) => [f.key, f.value])),
+    {
+      'posts.0.to_month': 'Diciembre',
+      'posts.1.company': 'First Example',
+      'posts.1.job': 'Lead Analyst',
+      'posts.1.from_year': '2023',
+      'educations.0.degree': 'Design Degree',
+      'educations.0.institution': 'Example University',
+    },
+  );
+  assert.deepEqual(result.unknown, ['posts.0.seniority']);
+  assert.deepEqual(result.open, ['posts.0.text']);
+  // "In progress" and "abandoned" are not "paused": the user chooses.
+  assert.deepEqual(
+    result.left.map((l) => l.key),
+    ['posts.1.actual_job', 'educations.0.study_status'],
+  );
+  assert.deepEqual(result.wrong, [{ key: 'm', value: 'Julio' }]);
+  assert.match(
+    result.notes.find((n) => n.key === 'posts.0.text')!.note,
+    /Software Tester at Second Example/,
+  );
+  // Names that only look like a block, as in common application systems.
+  assert.equal(
+    matchForm(
+      [ask('job_application[answers_attributes][0][text_value]', 'City')],
+      workCv,
+      answers,
+      null,
+    ).fills[0]?.value,
+    'Testville',
+  );
+});
+
+test('forms: a past job is described within its limit and in the form language', async () => {
+  const { llm, asked } = model('{"answers":{"q1":"Probé aplicaciones."}}');
+  const job = { ...fakeJob(), id: 1, createdAt: '' } as StoredJob;
+  const about = 'About this past job only: Software Tester';
+  const drafts = await draftAnswers(
+    llm,
+    workCv,
+    job,
+    null,
+    [{ key: 'a', label: 'Descripción', maxLength: 1000, about }],
+    'es',
+  );
+  assert.deepEqual(drafts, { a: 'Probé aplicaciones.' });
+  for (const part of [
+    '"maxCharacters":1000',
+    '"aimForCharacters":750',
+    '"pageLanguage":"es"',
+    about,
+  ]) {
+    assert.ok(asked[0]!.replaceAll('\\"', '"').includes(part), part);
+  }
 });

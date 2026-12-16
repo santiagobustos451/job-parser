@@ -1,6 +1,7 @@
 import type { Job } from '../../jobs/types.ts';
 import type { Target } from '../../types/target.ts';
 import { normalizeText } from '../text.ts';
+import { needsPresence } from './presence.ts';
 import { awayRegion } from './regions.ts';
 
 export type LocationRules = Pick<
@@ -47,7 +48,7 @@ export function locationMatch(
   const location = normalizeText(job.location ?? '').trim();
 
   if (job.isRemote === true) {
-    if (rules.remotePolicy === 'onsite_only') {
+    if (rules.remotePolicy === 'onsite_only' || needsPresence(job, rules)) {
       return 'none';
     }
     if (

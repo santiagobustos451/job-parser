@@ -89,6 +89,14 @@ export const MANUAL = {
     ],
     tip: 'Re-rate saved jobs scores what you already have without asking the boards. Use it after changing a target or your CV.',
   },
+  place: {
+    how: [
+      'Open Matches and look at the place under each title.',
+      'If it names a city other than yours, open the job and look for "remote" in the description.',
+      'To add a city where you would go to an office, open Target jobs, press Edit, and add it under "Cities for office jobs".',
+    ],
+    tip: 'Jobs listed in another Argentine city stay only if they say they are remote. Office days there, or having to live there, rule them out.',
+  },
   away: {
     how: [
       'Open Matches and look for the tag "May require living there".',

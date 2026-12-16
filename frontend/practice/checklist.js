@@ -78,6 +78,12 @@ const SECTIONS = [
         link: ['Open Search', '/#/search'],
       },
       {
+        id: 'place',
+        do: 'Check that no job in Matches needs you in another Argentine city.',
+        expect: 'Every job is remote or in Córdoba. If one is not, note its title here.',
+        link: ['Open Matches', '/#/matches'],
+      },
+      {
         id: 'away',
         do: 'Find jobs marked "May require living there" in Matches.',
         expect: 'They are in Europe or Brazil, and none needs Portuguese, German or another language you do not speak.',

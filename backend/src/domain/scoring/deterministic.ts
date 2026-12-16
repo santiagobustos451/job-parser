@@ -84,8 +84,8 @@ export function scoreJob(
   ).length;
 
   const match = locationMatch(job, target);
-  // A remote job that does not say who can apply counts half for location.
-  const unclear = remoteEligibility(job, target.remoteRegions) === 'unclear';
+  // A remote job that does not say who can apply, or may require moving, counts half for location.
+  const unclear = remoteEligibility(job, target.remoteRegions) !== 'eligible';
 
   const breakdown: ScoreBreakdown = {
     title: round1(titleRatio(job.title, target.searchTerms) * weights.title),

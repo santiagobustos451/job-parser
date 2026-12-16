@@ -1002,6 +1002,7 @@ export const routes: Route[] = [
       job,
       kind,
       asFile,
+      { euCitizenship: getFormAnswers().euCitizenship },
     );
     const document = insertDocument(job.id, 'prompt', prompt, null);
     return { body: { prompt, document } };

@@ -1,4 +1,5 @@
 // Himalayas: remote jobs API, searched for jobs open to the run's country.
+import { awayCountries } from '../../domain/filters/regions.ts';
 import type { JobSource } from '../source.ts';
 import type { Job } from '../types.ts';
 import { tagFound } from '../types.ts';
@@ -74,28 +75,37 @@ export function createHimalayasSource(options: FeedOptions = {}): JobSource {
       const errors: string[] = [];
       const seen = new Set<string>();
       const country = ctx.settings.country;
-      const code = ISO_COUNTRY[country.toLowerCase()];
+      // The run's country first: a job open to both is described as open to it.
+      const countries = [
+        country,
+        ...awayCountries(request.remoteRegions ?? []),
+      ];
       let requests = 0;
       for (const query of request.queries) {
         const from = jobs.length;
-        try {
-          requests++;
-          const body = await getJson<{ jobs: HimalayasItem[] }>(
-            `https://himalayas.app/jobs/api/search?q=${encodeURIComponent(query)}&sort=recent${code ? `&country=${code}` : ''}`,
-            fetchImpl,
-          );
-          for (const item of body.jobs ?? []) {
-            if (seen.has(item.guid)) continue;
-            seen.add(item.guid);
-            const job = himalayasToJob(item, country);
-            if (
-              isFresh(job.datePosted, ctx, now()) &&
-              wantsTitle(job.title, ctx)
-            )
-              jobs.push(job);
+        for (const place of countries) {
+          const code = ISO_COUNTRY[place.toLowerCase()];
+          try {
+            requests++;
+            const body = await getJson<{ jobs: HimalayasItem[] }>(
+              `https://himalayas.app/jobs/api/search?q=${encodeURIComponent(query)}&sort=recent${code ? `&country=${code}` : ''}`,
+              fetchImpl,
+            );
+            for (const item of body.jobs ?? []) {
+              if (seen.has(item.guid)) continue;
+              seen.add(item.guid);
+              const job = himalayasToJob(item, place);
+              if (
+                isFresh(job.datePosted, ctx, now()) &&
+                wantsTitle(job.title, ctx)
+              )
+                jobs.push(job);
+            }
+          } catch (error) {
+            errors.push(
+              `Himalayas "${query}" in ${place}: ${errorText(error)}`,
+            );
           }
-        } catch (error) {
-          errors.push(`Himalayas "${query}": ${errorText(error)}`);
         }
         tagFound(jobs, from, query, 'Remote');
       }

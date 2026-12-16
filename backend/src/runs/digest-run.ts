@@ -37,6 +37,7 @@ export async function sendDigest(options: {
 
   const jobs: DigestJob[] = picked.map((row) => {
     const target = targets.get(row.targetId);
+    const eligibility = remoteEligibility(row.job, target?.remoteRegions ?? []);
     return {
       id: row.job.id,
       title: row.job.title,
@@ -51,8 +52,8 @@ export async function sendDigest(options: {
       rank: row.rank ?? 0,
       reason: row.llmReason,
       applyHow: applyLabel(row.job.apply),
-      unclear:
-        remoteEligibility(row.job, target?.remoteRegions ?? []) === 'unclear',
+      unclear: eligibility === 'unclear',
+      away: eligibility === 'away',
     };
   });
 

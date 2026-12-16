@@ -1,6 +1,7 @@
 import type { Job } from '../../jobs/types.ts';
 import type { Target } from '../../types/target.ts';
 import { normalizeText } from '../text.ts';
+import { awayRegion } from './regions.ts';
 
 export type LocationRules = Pick<
   Target,
@@ -51,7 +52,8 @@ export function locationMatch(
     }
     if (
       mentionsAny(location, rules.onsiteCities) ||
-      mentionsAny(location, rules.remoteRegions)
+      mentionsAny(location, rules.remoteRegions) ||
+      awayRegion(location, rules.remoteRegions) !== null
     ) {
       return 'explicit';
     }

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { buildApplicationMessages } from './prompts/application.ts';
+import type { Job, StoredJob } from '../jobs/types.ts';
 import { remoteEligibility } from './filters/eligibility.ts';
 import { titleMatches, wantsTitle } from './filters/title.ts';
 import { payFacts, workMode } from './job-facts.ts';
@@ -394,4 +396,94 @@ test('learning from ratings: weights move toward what separates liked jobs', () 
   assert.ok(learned.weights.recency < 20);
   const total = Object.values(learned.weights).reduce((a, b) => a + b, 0);
   assert.ok(Math.abs(total - 100) < 0.5);
+});
+
+test('remote eligibility: Europe and Brazil are accepted when asked for, and flagged', () => {
+  const regions = ['Argentina', 'LATAM', 'Europe', 'Brazil'];
+  const check = (location: string, description = 'Great team.') =>
+    remoteEligibility(
+      fakeJob({ isRemote: true, location, description }),
+      regions,
+    );
+  for (const place of ['Remote (Europe)', 'Remote (Spain, Germany)', 'Brazil'])
+    assert.equal(check(place), 'away', place);
+  assert.equal(check('Remote', 'You must be located in the EU.'), 'away');
+  assert.equal(check('Remote', 'EU only.'), 'away');
+  // Open to home as well: nothing to flag.
+  assert.equal(check('Remote (Argentina, Brazil)'), 'eligible');
+  // Other places stay closed, also next to a rule about Europe.
+  assert.equal(check('Remote (UK)'), 'not_eligible');
+  assert.equal(check('Remote (USA)'), 'not_eligible');
+  assert.equal(
+    check('Remote', 'EU only. US citizen required.'),
+    'not_eligible',
+  );
+  // Not asked for: as before.
+  assert.equal(
+    remoteEligibility(
+      fakeJob({ isRemote: true, location: 'Remote (Europe)' }),
+      ['Argentina'],
+    ),
+    'not_eligible',
+  );
+  // Both filters agree, so a country alone is enough.
+  const kept = filterJobs(
+    [fakeJob({ isRemote: true, location: 'Remote (Portugal)' })],
+    fakeTarget({ remoteRegions: regions }),
+  );
+  assert.equal(kept.kept.length, 1);
+});
+
+test('remote eligibility: jobs in Brazil or Europe that need another language are dropped', () => {
+  const check = (description: string, location = 'Remote (Brazil)') =>
+    remoteEligibility(fakeJob({ isRemote: true, location, description }), [
+      'LATAM',
+      'Europe',
+      'Brazil',
+    ]);
+  for (const text of [
+    'Fluent in English and Portuguese.',
+    'Portuguese: native or C2.',
+    'You must speak Portuguese.',
+    'SQL is preferred.\n- Fluency in English and Portuguese required.',
+    'Buscamos um Engenheiro para atuar na automação e integração de soluções. Formação superior. Contratação remota.',
+    'Você vai integrar nossa equipe. Não é preciso experiência: uma vaga com trabalho remoto e conhecimento de SQL. Envie seu CV.',
+  ])
+    assert.equal(check(text), 'not_eligible', text);
+  for (const text of [
+    'Fluent English. Portuguese is a plus.',
+    'Nice to have: fluent Portuguese.',
+    'You can be in São Paulo. Our office is near the São João station.',
+    'Fluent English required. We have an office in Brazil.',
+  ])
+    assert.equal(check(text), 'away', text);
+  assert.equal(
+    check('Fluent German required.', 'Remote (Germany)'),
+    'not_eligible',
+  );
+  // Only for jobs limited to those regions.
+  assert.equal(
+    check('Fluent Portuguese required.', 'Remote (LATAM)'),
+    'eligible',
+  );
+});
+
+test('application prompt: EU citizenship is stated for jobs in Europe only', () => {
+  const prompt = (overrides: Partial<Job>, euCitizenship = 'Italian') =>
+    buildApplicationMessages(
+      fakeCv,
+      { ...fakeJob(overrides), id: 1, createdAt: '' } as StoredJob,
+      'cover_letter',
+      { euCitizenship },
+    ).system.content;
+  const stated = /EU citizen \(Italian passport\)/;
+  assert.match(prompt({ location: 'Remote (Germany)' }), stated);
+  assert.match(prompt({ location: 'Madrid, Spain', isRemote: false }), stated);
+  assert.match(
+    prompt({ location: 'Remote', description: 'Must be based in the EU.' }),
+    stated,
+  );
+  for (const location of ['Remote (Argentina)', 'Remote (USA)', 'Remote (UK)'])
+    assert.doesNotMatch(prompt({ location }), /EU citizen/, location);
+  assert.doesNotMatch(prompt({ location: 'Remote (Italy)' }, ''), /EU citizen/);
 });

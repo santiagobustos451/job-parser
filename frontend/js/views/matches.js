@@ -121,7 +121,13 @@ export async function render(root) {
                 { class: 'tag', title: 'Remote, but the posting does not say whether people in your region can apply' },
                 'Check who can apply',
               )
-            : null,
+            : item.notes?.eligibility === 'away'
+              ? h(
+                  'span',
+                  { class: 'tag', title: 'Remote, but limited to a region you do not live in' },
+                  'May require living there',
+                )
+              : null,
           meta.map((m) => h('span', { class: 'meta', style: 'display:block' }, m)),
           h(
             'span',

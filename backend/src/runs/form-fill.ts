@@ -87,6 +87,7 @@ const ANSWER_TEXTS = [
   'salaryArs',
   'noticePeriod',
   'englishLevel',
+  'euCitizenship',
 ] as const;
 
 export function parseAnswers(body: unknown): FormAnswers {

@@ -80,6 +80,8 @@ export const ISO_COUNTRY: Record<string, string> = {
   brasil: 'BR',
   spain: 'ES',
   españa: 'ES',
+  italy: 'IT',
+  germany: 'DE',
 };
 
 export function errorText(error: unknown): string {

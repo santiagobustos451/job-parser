@@ -42,6 +42,8 @@ export type FormAnswers = {
   salaryArs: string;
   noticePeriod: string;
   englishLevel: string;
+  /** "Italian": stated in CVs and cover letters for jobs in Europe. */
+  euCitizenship: string;
   /** Countries where the user may work without sponsorship. */
   workCountries: string[];
   custom: { id: string; question: string; answer: string }[];
@@ -56,6 +58,7 @@ export const EMPTY_ANSWERS: FormAnswers = {
   salaryArs: '',
   noticePeriod: '',
   englishLevel: '',
+  euCitizenship: '',
   workCountries: [],
   custom: [],
 };

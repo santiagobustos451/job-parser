@@ -18,6 +18,8 @@ export type DigestJob = {
   workMode: 'remote' | 'hybrid' | 'onsite' | null;
   /** Remote, but the posting does not say who can apply. */
   unclear: boolean;
+  /** Limited to a region the user does not live in. */
+  away: boolean;
   /** "by email", "on the company's site (Lever)"; null when unknown. */
   applyHow: string | null;
 };
@@ -58,6 +60,7 @@ function jobText(job: DigestJob): string {
     job.datePosted,
     job.salary,
     job.unclear ? 'check who can apply' : null,
+    job.away ? 'may require living there' : null,
     job.applyHow ? `apply ${job.applyHow}` : null,
   ].filter(Boolean);
   lines.push(`<i>${escapeHtml(facts.join(' · '))}</i>`);

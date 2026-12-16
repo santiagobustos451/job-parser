@@ -18,6 +18,11 @@ const FIELDS = [
   ],
   ['noticePeriod', 'When you can start', 'For example: Immediately'],
   ['englishLevel', 'English level', 'For example: C2. Empty: taken from your CV'],
+  [
+    'euCitizenship',
+    'EU citizenship',
+    'For example: Italian. Mentioned in CVs and cover letters for jobs in Europe only',
+  ],
 ];
 
 /**

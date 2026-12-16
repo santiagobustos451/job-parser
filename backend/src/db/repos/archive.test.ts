@@ -15,6 +15,8 @@ const { runMigrations } = await import('../migrate.ts');
 const { DB_PATH } = await import('../client.ts');
 const jobs = await import('./jobs.ts');
 const { createTarget } = await import('./targets.ts');
+const { archiveWeakMoves } =
+  await import('../../domain/scoring/score-target.ts');
 
 const daysAgo = (n: number) =>
   new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
@@ -79,4 +81,46 @@ test('archive: old untouched jobs are hidden, marked ones stay, found ones retur
   assert.deepEqual(listed(true), [recent]);
   jobs.restoreJob(recent);
   assert.deepEqual(listed(true), []);
+});
+
+test('jobs that need a move stay only when they are good enough', () => {
+  const { id: _id, createdAt: _c, updatedAt: _u, ...input } = fakeTarget();
+  const target = createTarget('abroad', {
+    ...input,
+    remoteRegions: ['Argentina', 'Europe'],
+    onsiteCities: ['Córdoba'],
+  });
+  const office = (
+    sourceId: string,
+    location: string,
+    det: number,
+    llm: number | null,
+  ) => {
+    const { jobId } = jobs.insertJob(
+      fakeJob({ sourceId, title: sourceId, location, isRemote: null }),
+    );
+    jobs.linkJobTarget(jobId, target.id);
+    jobs.setDetScore(jobId, target.id, det, det);
+    if (llm !== null) {
+      const rank = 0.4 * det + 0.6 * llm;
+      jobs.setLlmScore(jobId, target.id, llm, '', 'h', rank, 'fake');
+    }
+    return jobId;
+  };
+  const strong = office('strong', 'Madrid, Spain', 80, 80);
+  const weak = office('weak', 'Madrid, Spain', 90, 50);
+  const unrated = office('unrated', 'Madrid, Spain', 80, null);
+  const hopeless = office('hopeless', 'Madrid, Spain', 20, null);
+  const home = office('home', 'Córdoba, Argentina', 30, 30);
+  const liked = office('liked', 'Madrid, Spain', 30, 30);
+  jobs.setJobStatus(liked, { status: 'interested', rating: 0, notes: '' });
+  const gone = () =>
+    [strong, weak, unrated, hopeless, home, liked].filter(jobs.isArchived);
+
+  archiveWeakMoves([target], 'keep');
+  assert.deepEqual(gone(), [weak, hopeless]);
+  archiveWeakMoves([target], 'keywords');
+  assert.deepEqual(gone(), [weak, hopeless]);
+  archiveWeakMoves([target], 'drop');
+  assert.deepEqual(gone(), [weak, unrated, hopeless]);
 });

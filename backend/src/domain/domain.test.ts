@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { buildApplicationMessages } from './prompts/application.ts';
 import type { Job, StoredJob } from '../jobs/types.ts';
-import { remoteEligibility } from './filters/eligibility.ts';
+import { needsMove, remoteEligibility } from './filters/eligibility.ts';
 import { titleMatches, wantsTitle } from './filters/title.ts';
 import { payFacts, workMode } from './job-facts.ts';
 import { learnWeights } from './scoring/learn.ts';
@@ -497,4 +497,52 @@ test('application prompt: EU citizenship is stated for jobs in Europe only', () 
   for (const location of ['Remote (Argentina)', 'Remote (USA)', 'Remote (UK)'])
     assert.doesNotMatch(prompt({ location }), /EU citizen/, location);
   assert.doesNotMatch(prompt({ location: 'Remote (Italy)' }, ''), /EU citizen/);
+});
+
+test('office jobs in Europe and Brazil are kept as needing a move', () => {
+  const target = fakeTarget({
+    onsiteCities: ['Córdoba'],
+    remoteRegions: ['Argentina', 'Europe', 'Brazil'],
+  });
+  const office = (location: string, description = 'Great team.') =>
+    fakeJob({ isRemote: null, location, description });
+  const move = (job: Job) => remoteEligibility(job, target.remoteRegions);
+
+  assert.equal(move(office('Madrid, Community of Madrid, Spain')), 'move');
+  assert.equal(move(office('São Paulo, São Paulo, Brazil')), 'move');
+  assert.ok(passesLocation(office('Dublin, County Dublin, Ireland'), target));
+  assert.ok(needsMove(office('Madrid, Spain'), target.remoteRegions));
+  // Another language, another country, or no wish to move.
+  assert.equal(
+    move(office('Berlin, Germany', 'Fluent German is required.')),
+    'not_eligible',
+  );
+  assert.ok(!passesLocation(office('Austin, Texas, United States'), target));
+  assert.ok(!passesLocation(office('Buenos Aires, Argentina'), target));
+  assert.ok(
+    !passesLocation(
+      office('Madrid, Spain'),
+      fakeTarget({ onsiteCities: ['Córdoba'], remoteRegions: ['Argentina'] }),
+    ),
+  );
+  assert.ok(!needsMove(office('Córdoba, Argentina'), target.remoteRegions));
+
+  const written = (location: string) => {
+    const { system, user } = buildApplicationMessages(
+      fakeCv,
+      { ...office(location), id: 1 } as StoredJob,
+      'cover_letter',
+    );
+    return `${system.content}${user.content}`;
+  };
+  assert.match(written('Madrid, Spain'), /willing to relocate/);
+  assert.doesNotMatch(written('Córdoba, Argentina'), /willing to relocate/);
+});
+
+test('countries written in Spanish count as Europe', () => {
+  for (const location of ['Dublín, Dublín, Irlanda', 'Ámsterdam, Países Bajos'])
+    assert.equal(
+      remoteEligibility(fakeJob({ isRemote: null, location }), ['Europe']),
+      'move',
+    );
 });

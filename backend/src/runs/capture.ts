@@ -13,7 +13,10 @@ import type { JobStatusValue } from '../db/repos/jobs.ts';
 import { getProfile } from '../db/repos/profile.ts';
 import { listTargets } from '../db/repos/targets.ts';
 import { filterJobs } from '../domain/filters/index.ts';
-import { scoreTarget } from '../domain/scoring/score-target.ts';
+import {
+  archiveWeakMoves,
+  scoreTarget,
+} from '../domain/scoring/score-target.ts';
 import type { Job } from '../jobs/types.ts';
 
 /** Boards the extension reads, with the source id each one's scanner uses. */
@@ -233,6 +236,8 @@ export async function captureJobs(
     for (const target of targets.filter((t) => touched.has(t.id))) {
       await scoreTarget(target, profile, { llm: null, llmTopN: 0 });
     }
+    // The model rates them in the next search; only hopeless ones go now.
+    archiveWeakMoves(targets, 'keep');
   }
   return states.map((s) => describe(s.sourceId, s.state, s.jobId));
 }

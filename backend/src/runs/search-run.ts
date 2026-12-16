@@ -21,7 +21,10 @@ import {
 import { filterJobs } from '../domain/filters/index.ts';
 import { wantsTitle } from '../domain/filters/title.ts';
 import { uniqueStrings } from '../domain/text.ts';
-import { scoreTarget } from '../domain/scoring/score-target.ts';
+import {
+  archiveWeakMoves,
+  scoreTarget,
+} from '../domain/scoring/score-target.ts';
 import { searchLocations } from '../domain/targets.ts';
 import { fetchFromSources } from '../jobs/source.ts';
 import {
@@ -76,6 +79,11 @@ export function sweepRequest(targets: Target[]): SearchRequest {
     remoteRegions: uniqueStrings(
       targets
         .filter((t) => t.remotePolicy !== 'onsite_only')
+        .flatMap((t) => t.remoteRegions),
+    ),
+    moveRegions: uniqueStrings(
+      targets
+        .filter((t) => t.remotePolicy !== 'remote_only')
         .flatMap((t) => t.remoteRegions),
     ),
   };
@@ -269,6 +277,16 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
         console.error(`${target.name}: failed: ${message}`);
       }
       save();
+    }
+
+    // If the model failed, jobs it could not rate wait for the next run.
+    const failed = Object.values(progress.targets).some((t) => t.llmFailed > 0);
+    const weak = archiveWeakMoves(
+      targets,
+      !llm ? 'keywords' : failed ? 'keep' : 'drop',
+    );
+    if (weak > 0) {
+      console.log(`${weak} jobs abroad were not good enough to move for`);
     }
 
     if (options.scrape) {

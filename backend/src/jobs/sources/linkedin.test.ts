@@ -356,3 +356,33 @@ test('isEmptyPage: the empty end-of-results document is not a layout change', ()
     false,
   );
 });
+
+test('fetch: searches abroad come last, with requests of their own', async () => {
+  const site = fakeSite((url) =>
+    url.pathname.endsWith('/search') ? { body: SEARCH } : { body: DETAIL },
+  );
+  const source = createLinkedinSource({
+    ...quiet,
+    fetchImpl: site.fetchImpl,
+    maxRequests: 1,
+    abroadRequests: 2,
+  });
+  const result = await source.fetch(
+    {
+      queries: ['a'],
+      locations: ['Remote'],
+      abroad: [
+        { place: 'Spain', queries: ['b'] },
+        { place: 'Brazil', queries: ['b'] },
+      ],
+    },
+    context(),
+  );
+  const places = site.calls
+    .map((call) => new URL(String(call)).searchParams.get('location'))
+    .filter(Boolean);
+  assert.equal(places[0], 'Argentina');
+  assert.equal(places[1], 'Spain');
+  assert.equal(result.blocked, undefined);
+  assert.equal(result.errors.filter((e) => /at home|abroad/.test(e)).length, 2);
+});

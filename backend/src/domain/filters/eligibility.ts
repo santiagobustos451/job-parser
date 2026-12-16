@@ -5,8 +5,15 @@ import { awayRegion, homeWords, needsOtherLanguage } from './regions.ts';
 /**
  * Can the user take this remote job? `away`: it is limited to a region the
  * target accepts but the user does not live in, so it may require moving.
+ * `move`: an office job there, which always does.
  */
-export type Eligibility = 'eligible' | 'unclear' | 'away' | 'not_eligible';
+export type Eligibility =
+  'eligible' | 'unclear' | 'away' | 'move' | 'not_eligible';
+
+/** True when taking the job means, or may mean, moving to another country. */
+export function needsMove(job: Job, regions: string[]): boolean {
+  return ['away', 'move'].includes(remoteEligibility(job, regions));
+}
 
 /** Places that include every region. */
 const OPEN_TO_ALL =
@@ -33,12 +40,17 @@ const OTHER_PLACE =
 
 /**
  * For a remote job: does its text open it to one of `regions`, close it to
- * another place, or say nothing? Jobs that are not remote are always eligible
- * (the location rules decide those).
+ * another place, or say nothing? Jobs that are not remote are eligible unless
+ * they are in an away region (the location rules decide the rest).
  */
 export function remoteEligibility(job: Job, regions: string[]): Eligibility {
   if (job.isRemote !== true) {
-    return 'eligible';
+    if (awayRegion(normalizeText(job.location ?? ''), regions) === null) {
+      return 'eligible';
+    }
+    return needsOtherLanguage(job.title, job.description)
+      ? 'not_eligible'
+      : 'move';
   }
   const text = normalizeText(
     `${job.location ?? ''}\n${job.title}\n${job.description}`,

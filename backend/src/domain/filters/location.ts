@@ -70,7 +70,11 @@ export function locationMatch(
   if (rules.remotePolicy === 'remote_only') {
     return 'none';
   }
-  return mentionsAny(location, rules.onsiteCities) ? 'explicit' : 'none';
+  // An office in an away region is possible too: the user would move there.
+  return mentionsAny(location, rules.onsiteCities) ||
+    awayRegion(location, rules.remoteRegions) !== null
+    ? 'explicit'
+    : 'none';
 }
 
 export function passesLocation(job: Job, rules: LocationRules): boolean {

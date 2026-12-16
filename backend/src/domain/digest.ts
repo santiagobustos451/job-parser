@@ -20,6 +20,8 @@ export type DigestJob = {
   unclear: boolean;
   /** Limited to a region the user does not live in. */
   away: boolean;
+  /** An office job in a region the user would have to move to. */
+  move: boolean;
   /** "by email", "on the company's site (Lever)"; null when unknown. */
   applyHow: string | null;
 };
@@ -61,6 +63,7 @@ function jobText(job: DigestJob): string {
     job.salary,
     job.unclear ? 'check who can apply' : null,
     job.away ? 'may require living there' : null,
+    job.move ? 'requires moving there' : null,
     job.applyHow ? `apply ${job.applyHow}` : null,
   ].filter(Boolean);
   lines.push(`<i>${escapeHtml(facts.join(' · '))}</i>`);

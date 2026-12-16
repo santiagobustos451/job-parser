@@ -4,6 +4,8 @@ import type {
   JobSource,
   SourceContext,
 } from '../source.ts';
+import { awayRegion } from '../../domain/filters/regions.ts';
+import { normalizeText } from '../../domain/text.ts';
 import { remoteFromText } from '../remote.ts';
 import type { Job } from '../types.ts';
 import { tagFound } from '../types.ts';
@@ -23,6 +25,13 @@ const LATAM = /^(latam|latin america|latinoamerica|america latina)$/i;
 
 /** Requests one fetch() call may make (search pages + job details, retries included). */
 const MAX_REQUESTS = 300;
+/** More requests for the searches abroad, so the ones at home never use these up. */
+const ABROAD_REQUESTS = 150;
+/** Words abroad to move on by each day: about what one run gets through. */
+const ABROAD_WORDS_PER_DAY = 4;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Result pages per search abroad: only the newest, since most will not be good enough. */
+const ABROAD_PAGES = 1;
 /** After a block, LinkedIn is left alone for this long. */
 const BLOCK_PAUSE_MS = 30 * 60 * 1000;
 /**
@@ -58,12 +67,21 @@ export type LinkedinOptions = {
   retryDelay?: (attempt: number) => number;
   now?: () => number;
   maxRequests?: number;
+  abroadRequests?: number;
 };
 
 class Blocked extends Error {}
 
 function capitalize(value: string): string {
   return value.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase());
+}
+
+/** "Greater Madrid Metropolitan Area" names no country: adds the place that was searched. */
+function withRegion(location: string | null, place: string): string {
+  if (!location) return place;
+  return awayRegion(normalizeText(location), ['Europe', 'Brazil']) === null
+    ? `${location}, ${place}`
+    : location;
 }
 
 /**
@@ -86,6 +104,7 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
       Math.min(20000, 4000 * 2 ** (attempt - 1)) + Math.random() * 2000);
   const now = options.now ?? Date.now;
   const maxRequests = options.maxRequests ?? MAX_REQUESTS;
+  const abroadRequests = options.abroadRequests ?? ABROAD_REQUESTS;
 
   let blockedUntil = 0;
   let blockReason = '';
@@ -110,6 +129,7 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
       const jobs: Job[] = [];
       const errors: string[] = [];
       let requests = 0;
+      let budget = maxRequests;
 
       if (blockedUntil > now()) {
         return {
@@ -129,7 +149,7 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
         first = false;
         let res: Response;
         for (let attempt = 1; ; attempt++) {
-          if (requests >= maxRequests) {
+          if (requests >= budget) {
             throw new Blocked('budget');
           }
           requests++;
@@ -216,6 +236,7 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
         card: SearchCard,
         remote: boolean,
         label: string,
+        abroad: string | null,
       ): Promise<void> {
         if (seen.has(card.id)) return;
         seen.add(card.id);
@@ -229,7 +250,7 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
           sourceId: card.id,
           title: card.title,
           company: card.company,
-          location: card.location,
+          location: abroad ? withRegion(card.location, abroad) : card.location,
           url: jobUrl(card.id),
           directUrl: null,
           datePosted: card.datePosted,
@@ -272,9 +293,41 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
       }
 
       let current: { from: number; query: string; where: string } | null = null;
-      try {
-        for (const query of request.queries) {
-          for (const { place, remote, label } of places(query)) {
+      const atHome = request.queries.flatMap((query) =>
+        places(query).map((p) => ({ ...p, query, abroad: false })),
+      );
+      // One word in every place before the next word, so a full budget covers each
+      // place. Each day starts further down the list, so every word gets its turn.
+      const firstWord = Math.floor(now() / DAY_MS) * ABROAD_WORDS_PER_DAY;
+      const words = (request.abroad ?? []).map((a) => a.queries.length);
+      const abroadSearches = Array.from(
+        { length: Math.max(0, ...words) },
+        (_, i) =>
+          (request.abroad ?? []).flatMap(({ place, queries }) => {
+            if (i >= queries.length) return [];
+            const query = queries[(firstWord + i) % queries.length];
+            return query === undefined
+              ? []
+              : [
+                  {
+                    place,
+                    remote: false,
+                    label: `"${query}" in "${place}"`,
+                    query,
+                    abroad: true,
+                  },
+                ];
+          }),
+      ).flat();
+
+      for (const searches of [atHome, abroadSearches]) {
+        if (searches === abroadSearches) {
+          if (searches.length === 0) break;
+          budget = requests + abroadRequests;
+        }
+        current = null;
+        try {
+          for (const { place, remote, label, query, abroad } of searches) {
             const from = jobs.length;
             const where = remote
               ? place === country
@@ -287,7 +340,10 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
             let collected = 0;
             for (
               let page = 1;
-              page <= ctx.settings.maxPagesPerQuery &&
+              page <=
+                (abroad
+                  ? Math.min(ABROAD_PAGES, ctx.settings.maxPagesPerQuery)
+                  : ctx.settings.maxPagesPerQuery) &&
               collected < ctx.settings.resultsWanted;
               page++
             ) {
@@ -322,7 +378,7 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
                 0,
                 ctx.settings.resultsWanted - collected,
               )) {
-                await addCard(card, remote, label);
+                await addCard(card, remote, label, abroad ? place : null);
                 collected++;
               }
               // Newest first: a page of jobs we already have means the rest is older.
@@ -331,23 +387,23 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
             }
             tagFound(jobs, from, query, where);
           }
-        }
-      } catch (error) {
-        if (!(error instanceof Blocked)) throw error;
-        // The interrupted search keeps the jobs it had found.
-        if (current) {
-          tagFound(jobs, current.from, current.query, current.where);
-        }
-        if (error.message === 'budget') {
+        } catch (error) {
+          if (!(error instanceof Blocked)) throw error;
+          // The interrupted search keeps the jobs it had found.
+          if (current) {
+            tagFound(jobs, current.from, current.query, current.where);
+          }
+          if (error.message === 'budget') {
+            errors.push(
+              `stopped after ${requests} requests; the remaining searches ${searches === atHome ? 'at home' : 'abroad'} wait for the next run`,
+            );
+            continue;
+          }
           errors.push(
-            `stopped after ${maxRequests} requests; the remaining searches wait for the next run`,
+            `blocked by the site (${blockReason}); LinkedIn is paused for 30 minutes`,
           );
-          return { jobs, errors, requests };
+          return { jobs, errors, requests, blocked: blockReason };
         }
-        errors.push(
-          `blocked by the site (${blockReason}); LinkedIn is paused for 30 minutes`,
-        );
-        return { jobs, errors, requests, blocked: blockReason };
       }
       return { jobs, errors, requests };
     },

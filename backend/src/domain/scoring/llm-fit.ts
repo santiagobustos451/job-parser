@@ -44,12 +44,14 @@ function whereText(target: Target): string {
   const home = target.remoteRegions.filter((r) => !away.includes(r));
   return [
     target.onsiteCities.length
-      ? `Office or hybrid: only in ${target.onsiteCities.join(', ')}.`
+      ? `Office or hybrid: ${away.length ? '' : 'only '}in ${target.onsiteCities.join(', ')}${away.length ? `, or after moving to ${away.join(' or ')} for a strong match` : ''}.`
       : 'Office or hybrid: nowhere.',
     target.remotePolicy === 'onsite_only'
       ? 'No remote work.'
       : `Remote: yes${home.length ? `, living in ${target.onsiteCities[0] ?? home[0]} (${home.join(', ')})` : ''}.`,
-    away.length ? `Would move only to: ${away.join(', ')}.` : 'Will not move.',
+    away.length
+      ? `Would not move anywhere else. Speaks only Spanish and English.`
+      : 'Will not move.',
   ].join(' ');
 }
 

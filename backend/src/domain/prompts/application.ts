@@ -1,4 +1,4 @@
-import { isEuropean } from '../filters/eligibility.ts';
+import { isEuropean, remoteEligibility } from '../filters/eligibility.ts';
 import type { StoredJob } from '../../jobs/types.ts';
 import type { MasterProfile } from '../../types/master-profile.ts';
 import type { Message } from '../../llm/provider.ts';
@@ -41,6 +41,9 @@ function optionRules(options: DraftOptions, job: StoredJob): string {
       : null,
     options.euCitizenship && isEuropean(job)
       ? `- Besides the CV, this is true and must be stated: the candidate is an EU citizen (${options.euCitizenship} passport) and needs no visa sponsorship to work in the EU. In a resume, put it in the contact details under the name. In a cover letter, say it in one short sentence. Do not claim the candidate lives in Europe.`
+      : null,
+    remoteEligibility(job, ['Europe', 'Brazil']) === 'move'
+      ? '- This is also true: the candidate lives in Argentina and is willing to relocate for this job. In a cover letter, say it in one short sentence. In a resume, add "Open to relocating" to the contact details.'
       : null,
     options.layout === 'markdown'
       ? '- Format: "# " for the name, "## " for sections, "### " for each role, "- " for bullets, blank lines between paragraphs. No tables, no links, no other marks. A cover letter has no headings.'

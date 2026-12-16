@@ -56,6 +56,32 @@ const EUROPE = [
   'espana',
   'sweden',
   'switzerland',
+  // As LinkedIn writes them in Spanish.
+  'union europea',
+  'alemania',
+  'belgica',
+  'chipre',
+  'croacia',
+  'dinamarca',
+  'eslovaquia',
+  'eslovenia',
+  'finlandia',
+  'francia',
+  'grecia',
+  'hungria',
+  'irlanda',
+  'islandia',
+  'letonia',
+  'lituania',
+  'luxemburgo',
+  'noruega',
+  'paises bajos',
+  'polonia',
+  'republica checa',
+  'chequia',
+  'rumania',
+  'suecia',
+  'suiza',
 ];
 
 const AWAY: Record<string, { words: string[]; countries: string[] }> = {
@@ -89,6 +115,22 @@ export function awayRegion(text: string, regions: string[]): string | null {
       .find((key) => AWAY[key]?.words.some((w) => containsTerm(text, w))) ??
     null
   );
+}
+
+/** Places to look for office jobs in away regions, and whether Spanish words work there. */
+export function movePlaces(
+  regions: string[],
+): { place: string; spanish: boolean }[] {
+  const keys = new Set(regions.map(keyOf));
+  return [
+    ...(keys.has('europe')
+      ? [
+          { place: 'Spain', spanish: true },
+          { place: 'European Union', spanish: false },
+        ]
+      : []),
+    ...(keys.has('brazil') ? [{ place: 'Brazil', spanish: false }] : []),
+  ];
 }
 
 /** Countries to ask boards about that search one country at a time. */

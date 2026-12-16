@@ -1,4 +1,5 @@
 import type { BrowserSession } from '../browser/session.ts';
+import { movePlaces } from '../domain/filters/regions.ts';
 import type { SearchSettings } from '../types/settings.ts';
 import { createBumeranSource } from './sources/bumeran.ts';
 import { createLinkedinAccountSource } from './sources/linkedin-account.ts';
@@ -47,12 +48,16 @@ export type FetchRequest = {
   locations: string[];
   /** Regions the remote searches should cover besides the country ("Latin America"). */
   remoteRegions?: string[];
+  /** Places abroad to look for office jobs in, each with its own words. Searched last. */
+  abroad?: { place: string; queries: string[] }[];
 };
 
 export type SearchRequest = {
   queries: QuerySets;
   locations: string[];
   remoteRegions?: string[];
+  /** Regions the user would move to for an office job. */
+  moveRegions?: string[];
 };
 
 export type FetchResult = {
@@ -196,6 +201,15 @@ async function runSource(
           queries,
           locations: request.locations,
           remoteRegions: request.remoteRegions,
+          abroad: movePlaces(request.moveRegions ?? []).map(
+            ({ place, spanish }) => ({
+              place,
+              queries: queriesFor(
+                request.queries,
+                source.queryLanguages.filter((l) => spanish || l !== 'es'),
+              ).slice(0, ctx.settings.maxQueries),
+            }),
+          ),
         },
         ctx,
       ),

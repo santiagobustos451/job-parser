@@ -54,6 +54,7 @@ export async function sendDigest(options: {
       applyHow: applyLabel(row.job.apply),
       unclear: eligibility === 'unclear',
       away: eligibility === 'away',
+      move: eligibility === 'move',
     };
   });
 

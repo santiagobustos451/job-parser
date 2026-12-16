@@ -127,7 +127,13 @@ export async function render(root) {
                   { class: 'tag', title: 'Remote, but limited to a region you do not live in' },
                   'May require living there',
                 )
-              : null,
+              : item.notes?.eligibility === 'move'
+                ? h(
+                    'span',
+                    { class: 'tag', title: 'An office job abroad, kept because it scores high' },
+                    'Requires moving',
+                  )
+                : null,
           meta.map((m) => h('span', { class: 'meta', style: 'display:block' }, m)),
           h(
             'span',

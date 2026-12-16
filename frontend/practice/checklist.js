@@ -80,13 +80,15 @@ const SECTIONS = [
       {
         id: 'place',
         do: 'Check that no job in Matches needs you in another Argentine city.',
-        expect: 'Every job is remote or in Córdoba. If one is not, note its title here.',
+        expect:
+          'Every job is remote, in Córdoba, or marked as needing a move abroad. If one is not, note its title here.',
         link: ['Open Matches', '/#/matches'],
       },
       {
         id: 'away',
-        do: 'Find jobs marked "May require living there" in Matches.',
-        expect: 'They are in Europe or Brazil, and none needs Portuguese, German or another language you do not speak.',
+        do: 'Find jobs marked "Requires moving" or "May require living there" in Matches.',
+        expect:
+          'They are in Europe or Brazil, score 75 or more, and need only Spanish or English. There may be none on some days.',
         link: ['Open Matches', '/#/matches'],
       },
       {

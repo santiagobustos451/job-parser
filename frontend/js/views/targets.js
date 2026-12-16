@@ -338,7 +338,11 @@ export async function render(root) {
           'div',
           { class: 'two' },
           field('Cities for office jobs', f.cities, 'One per line.'),
-          field('Regions you can work remotely from', f.regions, 'One per line, such as a country or LATAM.'),
+          field(
+            'Regions you can work remotely from',
+            f.regions,
+            'One per line, such as a country or LATAM. Europe and Brazil also bring office jobs you would move for, when they score 75 or more.',
+          ),
         ),
         h('label', { class: 'check' }, f.unspecified, 'Keep remote jobs that do not say where they are open to'),
         h('label', { class: 'check' }, f.enabled, 'Include this target in searches'),

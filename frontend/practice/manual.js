@@ -99,11 +99,12 @@ export const MANUAL = {
   },
   away: {
     how: [
-      'Open Matches and look for the tag "May require living there".',
-      'Open the job and read who can apply in the description.',
-      'If you do not want these jobs, remove Europe or Brazil from the regions of your targets.',
+      'Open Matches and look for the tags. "Requires moving" is an office job abroad. "May require living there" is a remote job for people in that region.',
+      'Open the job and read whether the company helps with moving or asks for local experience.',
+      'If you want to keep one, press Interested.',
+      'To stop seeing them, open Target jobs, press Edit, and remove Europe or Brazil from the regions.',
     ],
-    tip: 'They lose a few points for location, so only strong matches reach the top. "Check who can apply" is different: the posting does not say where it is open to.',
+    tip: 'Below 75 points they go to Archived by themselves, unless you marked, rated or noted them. Cover letters for office jobs abroad say that you would relocate.',
   },
   passport: {
     how: [

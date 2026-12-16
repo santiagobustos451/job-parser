@@ -67,6 +67,7 @@ export function parseFields(value: unknown): FormField[] {
             .map((v) => text(v, 200))
             .filter(Boolean)
         : [],
+      ...(o.multiple === true ? { multiple: true } : {}),
       maxLength: length(o.maxLength),
       context: text(o.context, 300),
     };

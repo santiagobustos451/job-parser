@@ -40,6 +40,8 @@ export type FormField = {
   name: string;
   autocomplete: string;
   options: string[];
+  /** Takes several of its options. */
+  multiple?: boolean;
   maxLength: number | null;
   /** Text around the field: its help text, placeholder and section title. */
   context?: string;
@@ -78,7 +80,8 @@ export const EMPTY_ANSWERS: FormAnswers = {
 
 export type Fill = {
   key: string;
-  value: string;
+  /** A list for fields that take several options. */
+  value: string | string[];
   source: 'profile' | 'answer' | 'letter' | 'recognized';
   /** Worth a second look before sending. */
   check: boolean;
@@ -170,7 +173,18 @@ const OPTIONAL_REMARKS =
 
 /** Words forms use for each level, best match first. */
 const LEVEL_WORDS: Record<string, string[]> = {
-  c2: ['C2', 'bilingual', 'bilingue', 'fluent', 'fluido', 'proficient'],
+  c2: [
+    'C2',
+    'bilingual',
+    'bilingue',
+    'fluent',
+    'fluido',
+    'proficient',
+    'superior',
+    'advanced high',
+    'advanced',
+    'avanzado',
+  ],
   c1: ['C1', 'advanced', 'avanzado', 'fluent', 'fluido'],
   b2: ['B2', 'upper intermediate', 'intermedio alto', 'intermedio avanzado'],
   b1: ['B1', 'intermediate', 'intermedio'],
@@ -178,13 +192,18 @@ const LEVEL_WORDS: Record<string, string[]> = {
   a1: ['A1', 'beginner', 'basic', 'basico'],
 };
 
-type Found = Omit<Fill, 'key'> | { left: string; hint?: string } | null;
+type Found =
+  | (Omit<Fill, 'key' | 'value'> & { value: string })
+  | { left: string; hint?: string }
+  | null;
 
 const left = (reason: string, hint?: string): Found =>
   hint ? { left: reason, hint } : { left: reason };
 
 const OTHER_CURRENCY =
   /\b(clp|pen|cop|mxn|brl|uyu|eur\w*|gbp|soles|reais|pesos (chilen|colombian|mexican|uruguay)\w+)\b|€|£|r\$/;
+const SPANISH_PAY =
+  /\b(remunera\w+|sueldo|salari(o|ales)|pretension\w*|pretendid\w+|bruto|neto|pesos)\b/;
 const SPANISH =
   /\b(remunera\w+|sueldo|salari(o|al|ales)|pretension\w*|pretendid\w+|renta|bruto|neto)\b/;
 
@@ -192,7 +211,12 @@ const SPANISH =
  * Pay is per month unless the question says otherwise. In Spanish it is in
  * pesos unless another currency is named, as Argentine forms never say it.
  */
-function salary(label: string, field: FormField, answers: FormAnswers): Found {
+function salary(
+  label: string,
+  field: FormField,
+  answers: FormAnswers,
+  home: string,
+): Found {
   if (/\b(current|actual|previous|last|ultim\w+|anterior)\b/.test(label)) {
     return left('asks for your current pay');
   }
@@ -207,7 +231,10 @@ function salary(label: string, field: FormField, answers: FormAnswers): Found {
   const hint = `you saved ${saved} a month`;
   if (OTHER_CURRENCY.test(label)) return left('in another currency', hint);
 
-  const named = /\b(ars|pesos|argentin\w+)\b/.test(label);
+  const named =
+    /\b(ars|pesos|argentin\w+)\b/.test(label) ||
+    (/\b(local currency|moneda local)\b/.test(label) &&
+      normalizeText(home) === 'argentina');
   const usd = /\b(usd|dollars?|dolares)\b|us\$|u\$[sd]/.test(label);
   const ars = named || (!usd && SPANISH.test(label));
   if (ars && usd) return left('names two currencies', hint);
@@ -243,7 +270,7 @@ function salary(label: string, field: FormField, answers: FormAnswers): Found {
       clear || field.kind === 'number'
         ? amount
         : ars
-          ? `ARS ${amount} por mes`
+          ? `ARS ${amount} ${SPANISH_PAY.test(label) ? 'por mes' : 'per month'}`
           : `USD ${amount} per month`,
     source: 'answer',
     check: true,
@@ -590,7 +617,12 @@ function find(
       words,
     )
   ) {
-    return salary(normalizeText(field.label), field, answers);
+    return salary(
+      normalizeText(field.label),
+      field,
+      answers,
+      cv.identity.location.split(',').at(-1)!.trim(),
+    );
   }
   if (
     /\b(notice period|start date|(when|how soon) (can|could|would) you (start|join|begin)|available to start|availability to start|earliest start|preaviso|fecha de (inicio|ingreso)|disponibilidad (para )?(comenzar|empezar|iniciar|incorporar\w*|de inicio|de ingreso|inmediata))\b/.test(

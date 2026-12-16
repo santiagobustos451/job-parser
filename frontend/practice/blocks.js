@@ -12,7 +12,11 @@ function el(tag, props = {}, ...children) {
 }
 
 /** Only a 2-pixel box with no role; the menu has no role either. */
-function list(id, options, { placeholder = 'Seleccione una opción', value = '', onPick = () => {} } = {}) {
+function list(
+  id,
+  options,
+  { placeholder = 'Seleccione una opción', value = '', several = false, onPick = () => {} } = {},
+) {
   const input = el('input', { id, type: 'text' });
   input.setAttribute('aria-autocomplete', 'list');
   const shown = el('div');
@@ -44,7 +48,12 @@ function list(id, options, { placeholder = 'Seleccione una opción', value = '',
   container.addEventListener('mousedown', (event) => event.target.closest('.ls__control') && open());
   container.addEventListener('click', (event) => {
     if (!event.target.matches('.ls__option')) return;
-    show(event.target.textContent);
+    if (several) {
+      const choice = el('span', { className: 'ls__multi-value', textContent: event.target.textContent });
+      shown.className = '';
+      if (!shown.querySelector('span')) shown.textContent = '';
+      shown.append(choice, ' ');
+    } else show(event.target.textContent);
     input.value = '';
     close();
     onPick(event.target.textContent);
@@ -59,6 +68,13 @@ function list(id, options, { placeholder = 'Seleccione una opción', value = '',
 }
 
 const field = (text, id, ...content) => el('div', {}, el('label', { textContent: text, htmlFor: id }), ...content);
+
+function hiddenCopy() {
+  const copy = el('textarea', { readOnly: true });
+  copy.setAttribute('aria-hidden', 'true');
+  copy.style.cssText = 'visibility:hidden;position:absolute;height:0';
+  return copy;
+}
 
 function job(i, { company = '', title = '', month = '', text = '' } = {}) {
   const id = (part) => `posts.${i}.${part}`;
@@ -106,6 +122,26 @@ form.append(
     'Género',
     'gender',
     list('gender', () => ['Femenino', 'Masculino', 'No especificado'], { value: 'No especificado' }).container,
+  ),
+  // An empty label with an invisible character, help text below, and a hidden copy of the box.
+  el(
+    'div',
+    {},
+    el('p', { textContent: 'Describe a project you built.*' }),
+    el(
+      'div',
+      {},
+      el('label', { textContent: '\u200b' }),
+      el('textarea', { id: 'project', placeholder: 'Enter' }),
+      hiddenCopy(),
+      el('small', { textContent: 'Only for some roles' }),
+    ),
+  ),
+  el(
+    'div',
+    {},
+    el('p', { textContent: 'Which tools have you used? (Select all that apply)*' }),
+    list('tools', () => ['Hammer', 'Saw', 'Drill'], { several: true }).container,
   ),
   job(0, { company: 'Second Example', title: 'Tester', month: 'Agosto', text: 'Summary: a short text.' }),
   job(1),

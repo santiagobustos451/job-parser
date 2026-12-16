@@ -11,7 +11,7 @@
   const NOT_SAID = /^\W*(no especificad[oa]|sin especificar|not specified|unspecified)\W*$/i;
   /** Forms that limit or forbid AI-written answers say so in a question or a note. */
   const AI_RULE =
-    /\b(use of|using|usage of) (ai|artificial intelligence|chatgpt)\b|\bai[\w -]{0,20}(usage|use|policy|attestation)\b|\bai[- ]generated\b|\bonly my own words\b|\buso de (la )?(ia|inteligencia artificial)\b/i;
+    /\b(use of|using|usage of) (ai|artificial intelligence|chatgpt)\b(?=[^.?!]*\b(answers?|responses?|(this|your|my|the) application|disqualif\w+|prohibit\w+|not (allowed|permitted|accepted)|assessment|interview)\b)|\b(prohibit\w*|not allow\w*|forbid\w*|don't|do not|without|avoid|refrain from)\b[^.?!]{0,60}\b(use of|using|usage of|use) (ai|artificial intelligence|chatgpt)\b|\bai[\w -]{0,20}(usage|use|policy|attestation)\b|\bai[- ]generated\b|\bonly my own words\b|\buso de (la )?(ia|inteligencia artificial)\b/i;
   const COLORS = { filled: '#12805c', check: '#c77700', needs: '#b3261e', none: '#5e6878' };
 
   /** key -> { kind, label, elements, options: Map(text -> element), required } */
@@ -61,10 +61,25 @@
 
   function textOf(el) {
     if (!el) return '';
-    const copy = el.cloneNode(true);
+    return cleanText(el.cloneNode(true));
+  }
+
+  /** Without its controls, nor the invisible characters some pages put in empty labels. */
+  function cleanText(copy) {
     for (const inner of copy.querySelectorAll('input, select, textarea, button, script, style, svg, [aria-live]'))
       inner.remove();
-    return copy.textContent.replace(/\s+/g, ' ').trim();
+    return copy.textContent
+      .replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  /** What `block` says before the field: its question, and not the help or errors under it. */
+  function textBefore(block, el) {
+    const range = document.createRange();
+    range.setStart(block, 0);
+    range.setEndBefore(el);
+    return cleanText(range.cloneContents());
   }
 
   function byIds(el, attribute) {
@@ -80,18 +95,23 @@
   function nearbyLabel(el, own) {
     // Above a styled list's own box, whose text is its placeholder or its choice.
     let block = frameOf(el)?.parentElement?.parentElement ?? el.parentElement;
-    for (let i = 0; block && i < 5; i++, block = block.parentElement) {
+    let below = '';
+    for (let i = 0; block && i < 7; i++, block = block.parentElement) {
       const inside = [...block.querySelectorAll('input:not([type="hidden"]), select, textarea')];
-      if (inside.some((other) => !own.includes(other))) return sharedLabel(el, block, inside);
+      // Growing text boxes keep a hidden copy of themselves.
+      if (inside.some((other) => !own.includes(other) && other.getAttribute('aria-hidden') !== 'true'))
+        return sharedLabel(el, block, inside) || below;
       const label = [...block.querySelectorAll('label, legend, [class*="label" i], [class*="question" i]')].find(
         (l) => !own.some((o) => l.contains(o)) && textOf(l),
       );
       if (label) return textOf(label);
       // Not a counter such as "0/1000".
-      const before = textOf(block).replace(/^\d+ ?\/ ?\d+$/, '');
-      if (before) return before;
+      const before = textBefore(block, frameOf(el) ?? el);
+      if (before && el.type !== 'checkbox') return before;
+      below ||= textOf(block).replace(/^\d+ ?\/ ?\d+$/, '');
+      if (below && el.type === 'checkbox') return below;
     }
-    return '';
+    return below;
   }
 
   /** "Start date" over a list for the month and another for the year. */
@@ -131,6 +151,10 @@
       ''
     ).slice(0, 600);
   }
+
+  /** A list that takes several choices. */
+  const ALL_THAT_APPLY =
+    /\b(all that apply|(select|choose|check) (all|one or more|multiple)|todas las que|uno o mas|una o mas|varias opciones)\b/i;
 
   /** What some pages call every box. */
   const GENERIC_NAME = /^(checkbox|input|select|text|field|textarea)$/i;
@@ -280,6 +304,7 @@
       name: nameOf(el),
       autocomplete: el.getAttribute('autocomplete') ?? '',
       options: [...field.options.keys()].slice(0, 400),
+      multiple: field.kind === 'combobox' && (el.multiple || field.multiple || ALL_THAT_APPLY.test(field.label)),
       maxLength: limitOf(el),
       context: [field.note, contextOf(el)].filter(Boolean).join(' | ').slice(0, 300),
     };
@@ -452,7 +477,18 @@
       await pause(30);
       return !!radio?.checked;
     }
-    if (field.kind === 'combobox' && !(el instanceof HTMLSelectElement)) return choose(el, value);
+    if (field.kind === 'combobox' && el instanceof HTMLSelectElement) {
+      const wanted = [value].flat().map(plain);
+      for (const o of el.options) if (wanted.includes(plain(o.text))) o.selected = true;
+      el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      return el.selectedOptions.length > 0;
+    }
+    if (field.kind === 'combobox') {
+      let done = false;
+      for (const one of [value].flat()) done = (await choose(el, one)) || done;
+      return done;
+    }
     if (field.kind === 'select') {
       const option = field.options.get(value);
       if (!option) return false;
@@ -564,7 +600,7 @@
         leave(
           key,
           field.kind === 'combobox' ? 'not found in this list' : 'the page did not accept the value',
-          value.length <= 120 ? value : undefined,
+          String(value).length <= 120 ? String(value) : undefined,
         );
       } else if (source !== 'draft') {
         state.check.set(key, { label: titleOf(field), source });

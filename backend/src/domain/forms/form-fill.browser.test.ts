@@ -407,13 +407,15 @@ test(
       if (message.type === 'form-recognize') {
         return {
           ok: true,
-          fills: fields.map((f) => ({
-            key: f.key,
-            value: f.options[0],
-            check: true,
-            unsure: true,
-            source: 'recognized',
-          })),
+          fills: fields
+            .filter((f) => f.options.length)
+            .map((f) => ({
+              key: f.key,
+              value: f.multiple ? [f.options[0], f.options[2]] : f.options[0],
+              check: true,
+              unsure: true,
+              source: 'recognized',
+            })),
         };
       }
       if (message.type === 'form-draft') {
@@ -434,6 +436,15 @@ test(
     // The saved place is "Testville, Argentina"; the list only has towns.
     assert.equal(await shown('location.city'), 'Testville');
     assert.equal(await shown('gender'), 'Femenino');
+    const asked = sent.find((m) => m.type === 'form-recognize')!.fields!;
+    assert.ok(asked.some((f) => f.label === 'Describe a project you built.*'));
+    // A list that takes several choices gets each of them.
+    assert.deepEqual(
+      await page.evaluate(
+        `[...document.querySelectorAll('.ls__multi-value')].map((c) => c.textContent)`,
+      ),
+      ['Hammer', 'Drill'],
+    );
     assert.equal(await value(page, 'posts\\.1\\.company'), 'First Example');
     assert.equal(await shown('posts.0.from_year'), '2021');
     assert.equal(await shown('posts.1.from_month'), 'Marzo');
@@ -448,7 +459,7 @@ test(
     assert.equal(await shown('posts.0.from_month'), 'Julio');
     const texts = () =>
       page.evaluate(
-        `[...document.querySelectorAll('textarea')].map((t) => t.value)`,
+        `[...document.querySelectorAll('section textarea')].map((t) => t.value)`,
       );
     assert.deepEqual(await texts(), ['Summary: a short text.', '']);
     await page.getByRole('button', { name: 'Rewrite it for this job' }).click();

@@ -52,7 +52,7 @@ const field = (
 /** The value filled, or "open" / "unknown" / "left: reason". */
 function outcome(f: FormField, who = cv, saved = answers, letter = 'Letter.') {
   const r = matchForm([f], who, saved, letter);
-  if (r.fills[0]) return r.fills[0].value;
+  if (r.fills[0]) return String(r.fills[0].value);
   if (r.open.length) return 'open';
   if (r.unknown.length) return 'unknown';
   return `left: ${r.left[0]!.reason}`;
@@ -661,4 +661,42 @@ test('forms: a past job is described within its limit and in the form language',
   ]) {
     assert.ok(asked[0]!.replaceAll('\\"', '"').includes(part), part);
   }
+});
+
+test('forms: pay in the local currency, and English on other scales', () => {
+  const saved = { ...answers, salaryArs: '900000', englishLevel: 'C2' };
+  assert.equal(
+    outcome(
+      field('In your LOCAL CURRENCY, what is your desired gross salary?'),
+      cv,
+      saved,
+    ),
+    'ARS 900000 per month',
+  );
+  const options = ['Intermediate', 'Advanced', 'Advanced High', 'Native'];
+  assert.equal(
+    outcome(
+      field('What is your English proficiency level?', 'combobox', { options }),
+      cv,
+      saved,
+    ),
+    'Advanced High',
+  );
+});
+
+test('forms: the model can choose several options, only from the list', async () => {
+  const { llm, asked } = model(
+    '{"fields":{"f1":{"about":"tools used","use":null,"answer":["Python","Cobol"],"sure":true}}}',
+  );
+  const tools = field(
+    'Which have you used? (select all that apply)',
+    'combobox',
+    {
+      options: ['Python', 'n8n', 'None'],
+      multiple: true,
+    },
+  );
+  const { fills } = await recognizeFields(llm, [tools], answers, cv);
+  assert.deepEqual(fills[0]?.value, ['Python']);
+  assert.ok(asked[0]!.replaceAll('\\"', '"').includes('"multiple":true'));
 });

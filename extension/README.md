@@ -26,4 +26,6 @@ A browser extension for Firefox (140 or newer) and Chrome. It reads the job page
 5. When you answer a question yourself, **Save this answer** keeps it for other forms. It is offered only for questions other companies may ask too.
 6. Read everything and send it yourself, then press **I sent it** in the extension to log it.
 
+When a form has steps, as HiringRoom's do, fill each one in turn (**Alt+Shift+F** again). Pay counts as monthly unless the question says otherwise; a question in Spanish that names no currency is answered in gross pesos.
+
 It never submits, never ticks boxes, never changes a field that has something in it, and leaves ID numbers, birth dates, gender, visas and passwords alone. The extension can only read a page when you ask it to fill that page. A form inside a frame from another site has to be opened in its own tab; the extension offers a button for that.

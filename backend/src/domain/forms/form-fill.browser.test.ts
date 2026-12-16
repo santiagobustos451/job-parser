@@ -142,7 +142,7 @@ test('filler: Spanish form with loose labels', { skip }, async () => {
     ciudad: 'Testville',
     pais: 'Argentina',
     ars: '900000',
-    neto: '',
+    neto: 'ARS 900000 por mes',
     actual: '',
     ingles: 'Bilingüe',
     inicio: '2 weeks',
@@ -167,7 +167,7 @@ test('filler: traps, private fields and stubborn pages', { skip }, async () => {
     user: '',
     pass: '',
     gender: '',
-    pay: '',
+    pay: '2000',
     yearly: '24000',
     city: '',
     country: 'Argentina',
@@ -190,6 +190,7 @@ test('filler: traps, private fields and stubborn pages', { skip }, async () => {
     ],
     [null, null, '1'],
   );
+  await page.getByText('the page changed what was filled in').waitFor();
   // The app never hears about traps, passwords or what the user already wrote.
   const described = JSON.stringify(sent);
   for (const secret of ['mine@example.org', 'email2', 'Password']) {

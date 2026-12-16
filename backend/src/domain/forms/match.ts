@@ -81,11 +81,11 @@ export type MatchResult = {
 
 /** Never filled, whatever is saved: secrets, official ids, and protected traits. */
 const PRIVATE =
-  /\b(password|contrasena|clave|captcha|ssn|social security|passport|pasaporte|dni|cuil|cuit|rut|cpf|curp|national id|tax id|documento|credit card|card number|tarjeta|cvv|iban|cbu|bank account|cuenta bancaria|gender|genero|sexo?|pronouns?|pronombres?|race|racial|ethnic\w*|etnia|hispanic|veteran|disabilit\w*|discapacidad|orientation|orientacion sexual|religion|marital|estado civil|birth|nacimiento|age|edad)\b/;
+  /\b(password|contrasena|clave|captcha|ssn|social security|passport|pasaporte|dni|cuil|cuit|rut|cpf|curp|national id|tax id|documento|credit card|card number|tarjeta|cvv|iban|cbu|bank account|cuenta bancaria|gender|genero|sexo?|pronouns?|pronombres?|race|racial|ethnic\w*|etnia|hispanic|veteran|disabilit\w*|discapacidad|deficiencia|raca|orientation|orientacion sexual|religion|marital|estado civil|birth|nacimiento|age|edad)\b/;
 
 /** The field is about someone or something else, so the user's details do not go there. */
 const SOMEONE_ELSE =
-  /\b(referen\w+|referr\w+|referid\w*|emergency|emergencia|manager\w*|supervisor\w*|boss|jefe|recruiter|reclutador\w*|spouse|conyuge|employer|empleador|company|empresa|school|university|universidad|institution|institucion|friend|amig[oa]|colleague|user ?name|nombre de usuario|middle|preferred name|maiden)\b/;
+  /\b(referen\w+|referr\w+|referid\w*|emergency|emergencia|manager\w*|supervisor\w*|boss|jefe|recruiter|reclutador\w*|spouse|conyuge|employer|empleador|company|empresa|school|university|universidad|institution|institucion|friend|amig[oa]|conocid[oa]|persona|puesto|position|colleague|user ?name|nombre de usuario|middle|preferred name|maiden)\b/;
 
 /** Only for some people, or about the answer before it. */
 const CONDITIONAL = /^\(?(if|si) (?!you could\b)/;
@@ -136,44 +136,71 @@ type Found = Omit<Fill, 'key'> | { left: string; hint?: string } | null;
 const left = (reason: string, hint?: string): Found =>
   hint ? { left: reason, hint } : { left: reason };
 
+const OTHER_CURRENCY =
+  /\b(clp|pen|cop|mxn|brl|uyu|eur\w*|gbp|soles|reais|pesos (chilen|colombian|mexican|uruguay)\w+)\b|€|£|r\$/;
+const SPANISH =
+  /\b(remunera\w+|sueldo|salari(o|al|ales)|pretension\w*|pretendid\w+|renta|bruto|neto)\b/;
+
+/**
+ * Pay is per month unless the question says otherwise. In Spanish it is in
+ * pesos unless another currency is named, as Argentine forms never say it.
+ */
 function salary(label: string, field: FormField, answers: FormAnswers): Found {
   if (/\b(current|actual|previous|last|ultim\w+|anterior)\b/.test(label)) {
     return left('asks for your current pay');
   }
-  const ars = /\b(ars|pesos|argentin\w+)\b|\$ ?ars/.test(label);
-  const usd = /\b(usd|u\$[sd]|us\$|dollars?|dolares)\b|us\$|u\$s/.test(label);
-  const amount = ars ? answers.salaryArs : answers.salaryUsd;
-  const hint = [
+  if (/\bgrowth\b/.test(label)) return left('not about a figure');
+  const saved = [
     answers.salaryUsd && `USD ${answers.salaryUsd}`,
     answers.salaryArs && `ARS ${answers.salaryArs}`,
   ]
     .filter(Boolean)
     .join(' or ');
-  const saved = hint ? `you saved ${hint} a month` : undefined;
-  if (!hint) return left('no salary saved');
-  if (ars === usd) return left('does not say the currency', saved);
-  if (!amount) return left('no salary saved in that currency', saved);
-  if (field.options.length > 0) return left('pick the range', saved);
-  if (/\b(hour\w*|hora|daily|day|dia)\b/.test(label)) {
-    return left('asks for an hourly or daily rate', saved);
+  if (!saved) return left('no salary saved');
+  const hint = `you saved ${saved} a month`;
+  if (OTHER_CURRENCY.test(label)) return left('in another currency', hint);
+
+  const named = /\b(ars|pesos|argentin\w+)\b/.test(label);
+  const usd = /\b(usd|dollars?|dolares)\b|us\$|u\$[sd]/.test(label);
+  const ars = named || (!usd && SPANISH.test(label));
+  if (ars && usd) return left('names two currencies', hint);
+  // In a text box the answer itself can say it is in dollars; a number cannot.
+  if (!ars && !usd && field.kind !== 'text' && field.kind !== 'textarea') {
+    return left('does not say the currency', hint);
   }
-  const yearly = /\b(annual\w*|year\w*|anual\w*|ano|yr)\b/.test(label);
-  const monthly = /\b(month\w*|mensual\w*|mes)\b/.test(label);
-  if (yearly) {
+  const amount = ars ? answers.salaryArs : answers.salaryUsd;
+  if (!amount) return left('no salary saved in that currency', hint);
+  if (field.options.length > 0) return left('pick the range', hint);
+  // Gross and take-home pay differ for employees in Argentina; the saved one is gross.
+  if (
+    ars &&
+    /\b(net|neto|neta|bolsillo|en mano|liquid[oa])\b/.test(label) &&
+    !/\bbrut[oa]\b/.test(label)
+  ) {
+    return left('asks for take-home pay', hint);
+  }
+  if (/\b(hour\w*|por hora|daily|per day|por dia|diari\w+)\b/.test(label)) {
+    return left('asks for an hourly or daily rate', hint);
+  }
+  if (/\b(annual\w*|year\w*|anual\w*|por ano|yr)\b/.test(label)) {
     // Argentine salaries have 13 payments, so only dollars are multiplied.
     const year = Number(amount) * 12;
     return ars || !Number.isFinite(year)
-      ? left('asks for a yearly amount', saved)
+      ? left('asks for a yearly amount', hint)
       : { value: String(year), source: 'answer', check: true };
   }
-  if (monthly) return { value: amount, source: 'answer', check: true };
-  return field.kind === 'number'
-    ? left('does not say monthly or yearly', saved)
-    : {
-        value: ars ? `ARS ${amount} por mes` : `USD ${amount} per month`,
-        source: 'answer',
-        check: true,
-      };
+  // A bare number is enough when the question itself says what it is.
+  const clear = (named || usd) && /\b(month\w*|mensual\w*|mes)\b/.test(label);
+  return {
+    value:
+      clear || field.kind === 'number'
+        ? amount
+        : ars
+          ? `ARS ${amount} por mes`
+          : `USD ${amount} per month`,
+    source: 'answer',
+    check: true,
+  };
 }
 
 function contact(
@@ -183,6 +210,10 @@ function contact(
   answers: FormAnswers,
 ): Found {
   const { identity } = cv;
+  // Places and names inside a past job or a degree are not the user's own.
+  if (/\b(posts?|educations?|experiences?|employments?)\b/i.test(field.name)) {
+    return null;
+  }
   const auto = field.autocomplete.toLowerCase().split(/\s+/).at(-1) ?? '';
   const says = (pattern: RegExp, ...tokens: string[]) =>
     tokens.includes(auto) || pattern.test(label);
@@ -254,6 +285,7 @@ function contact(
   const isYesNo = field.options.some((o) => YES.has(normalizeText(o).trim()));
   if (!isYesNo) {
     const asks = (word: RegExp) => word.test(label);
+    if (says(/\b(provincia|province|state)\b/, 'address-level1')) return null;
     if (asks(/\b(country|pais)\b/)) {
       if (asks(/\btime ?zone\b|\bzona horaria\b/)) return null;
       if (asks(/\b(city|ciudad)\b/)) {
@@ -268,7 +300,7 @@ function contact(
     }
     if (
       says(
-        /\b(location|ubicacion|lugar de residencia|where (are|do) you (located|based|live)|donde vivis|domicilio)\b/,
+        /\b(location|ubicacion|lugar de residencia|where (are|do) you (located|based|live)|donde vivis)\b/,
       )
     ) {
       return profile(identity.location, 'location');
@@ -281,7 +313,8 @@ function cleanLabel(label: string): string {
   return normalizeText(label)
     .replace(/[*:_¿?¡!()[\]-]+/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .replace(/^\d+ ?[.°]+ ?/, '');
 }
 
 export const sameQuestion = (a: string, b: string): boolean =>
@@ -302,7 +335,10 @@ function find(
   letter: string | null,
 ): Found | 'open' | 'unknown' {
   const label = cleanLabel(field.label);
-  const words = label || normalizeText(field.name).replace(/[^a-z]+/g, ' ');
+  // "XX XXX XXX" is an example of the format, not a question.
+  const isSample = /^[x\d\s().+-]*$/.test(label);
+  const words =
+    (!isSample && label) || normalizeText(field.name).replace(/[^a-z]+/g, ' ');
 
   if (PRIVATE.test(words)) return left('private, fill it in yourself');
   if (field.kind === 'checkbox') return left('read it and tick it yourself');
@@ -344,14 +380,14 @@ function find(
       : left('about a work permit, answer it yourself');
   }
   if (
-    /\b(salar\w+|compensation|remunera\w+|sueldo|pretension\w*|pay (expectation|rate)\w*|expected (pay|rate)|desired pay)\b/.test(
+    /\b(salar\w+|compensation|remunera\w+|sueldo|renta|pretension\w*|pay (expectation|rate)\w*|expected (pay|rate)|desired pay)\b/.test(
       words,
     )
   ) {
     return salary(normalizeText(field.label), field, answers);
   }
   if (
-    /\b(notice period|start date|(when|how soon) (can|could|would) you (start|join|begin)|available to start|availability to start|earliest start|preaviso|fecha de (inicio|ingreso)|disponibilidad (para )?(comenzar|empezar|iniciar|de inicio|de ingreso|inmediata))\b/.test(
+    /\b(notice period|start date|(when|how soon) (can|could|would) you (start|join|begin)|available to start|availability to start|earliest start|preaviso|fecha de (inicio|ingreso)|disponibilidad (para )?(comenzar|empezar|iniciar|incorporar\w*|de inicio|de ingreso|inmediata))\b/.test(
       words,
     )
   ) {

@@ -6,8 +6,16 @@ const FIELDS = [
   ['lastName', 'Last name', ''],
   ['github', 'GitHub link', ''],
   ['portfolio', 'Portfolio or website', ''],
-  ['salaryUsd', 'Expected monthly pay in US dollars', 'Digits only, for example 1500'],
-  ['salaryArs', 'Expected monthly pay in Argentine pesos', 'Digits only'],
+  [
+    'salaryUsd',
+    'Expected monthly pay in US dollars',
+    'Digits only, for example 1500. Questions about pay count as monthly unless they say otherwise',
+  ],
+  [
+    'salaryArs',
+    'Expected monthly pay in Argentine pesos',
+    'Gross (en bruto), digits only. Used when a form in Spanish names no currency',
+  ],
   ['noticePeriod', 'When you can start', 'For example: Immediately'],
   ['englishLevel', 'English level', 'For example: C2. Empty: taken from your CV'],
 ];
@@ -37,6 +45,15 @@ const COMMON = [
   ['What is your strongest programming language?', ''],
   ['Which languages do you speak, and at what level?', ''],
   ['Do you have your own computer and a stable internet connection?', ''],
+  // From 18 Argentine companies' forms on HiringRoom and from Cabify's.
+  ['¿Cuál es tu disponibilidad horaria?', 'Por ejemplo: Full time'],
+  ['¿Cuál es tu nivel de estudios?', 'Por ejemplo: Universitario en curso'],
+  ['¿Tenés algún conocido o familiar en la empresa?', 'Normalmente: No'],
+  ['¿Cuál es tu nacionalidad?', ''],
+  ['¿Estás dispuesto/a a mudarte?', ''],
+  ['¿Estás de acuerdo con un esquema de trabajo híbrido?', ''],
+  ['¿Podés trabajar en turnos rotativos o nocturnos?', ''],
+  ['¿Cuál es tu nivel de Excel?', ''],
 ];
 const plain = (text) =>
   text
@@ -150,7 +167,7 @@ export async function formAnswers() {
       ? h(
           'p',
           { class: 'help' },
-          'The ones that came up most in 130 real application forms. Answer what you can; empty ones are ignored. Write them in the language you apply in most.',
+          'The ones that came up most in real application forms, in English and Spanish. Answer what you can; empty ones are ignored. Short answers work in both languages.',
         )
       : null,
     ...common.map(({ question, input }) => h('label', { class: 'field' }, h('span', null, question), input)),

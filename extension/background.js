@@ -62,7 +62,7 @@ async function fillForm({ tabId, jobId, jobTitle }) {
     const frameUrl = frames.flatMap((r) => r.result.frames)[0];
     return frameUrl
       ? { ok: false, frameUrl, error: `The form seems to be inside a frame from ${new URL(frameUrl).hostname}` }
-      : { ok: false, error: 'No form was found on this page' };
+      : { ok: false, error: 'No form was found here. If the application has steps, go to the one with the questions' };
   }
   await chrome.tabs.sendMessage(tabId, { type: 'form-start', jobId, jobTitle }, { frameId: best.frameId });
   return { ok: true };

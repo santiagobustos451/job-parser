@@ -101,6 +101,10 @@
       <label for="picky">LinkedIn</label>
       <input id="picky" />
 
+      <!-- Cuts the value a moment later. -->
+      <label for="cut">Phone</label>
+      <input id="cut" />
+
       <div id="shadow"></div>
       <button>Submit</button>
     </form>
@@ -110,6 +114,9 @@
       root.innerHTML = '<label for="deep">Phone number</label><input id="deep">';
       document.getElementById('strict').addEventListener('input', (e) => {
         document.getElementById('strict-state').textContent = e.target.value;
+      });
+      document.getElementById('cut').addEventListener('input', (e) => {
+        setTimeout(() => (e.target.value = '+54'), 100);
       });
       document.getElementById('picky').addEventListener('change', (e) => (e.target.value = ''));
     </script>

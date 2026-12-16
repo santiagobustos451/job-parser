@@ -127,9 +127,11 @@ test('forms: pay is filled only when currency and period are clear', () => {
     [field('Expected monthly salary in USD', 'number'), '2000'],
     [field('Expected salary (USD)'), 'USD 2000 per month'],
     [field('Expected annual salary, USD', 'number'), '24000'],
-    [field('Expected salary (USD)', 'number'), /monthly or yearly/],
-    [field('Salary expectations'), /currency/],
+    [field('Expected salary (USD)', 'number'), '2000'],
+    [field('What are your salary expectations?'), 'USD 2000 per month'],
+    [field('Salary expectations', 'number'), /currency/],
     [field('Remuneración pretendida en pesos'), /in that currency/],
+    [field('Expected salary in EUR'), /another currency/],
     [field('Current salary USD'), /current pay/],
     [field('Hourly rate expectation: expected rate in USD'), /hourly/],
     [
@@ -141,6 +143,51 @@ test('forms: pay is filled only when currency and period are clear', () => {
     if (typeof expected === 'string') assert.equal(outcome(f), expected);
     else assert.match(outcome(f), expected, f.label);
   }
+});
+
+test('forms: pay in Spanish is monthly gross pesos unless it says otherwise', () => {
+  const both = { ...answers, salaryArs: '900000' };
+  const cases: [FormField, string | RegExp][] = [
+    [field('Remuneración pretendida en bruto', 'number'), '900000'],
+    [field('Sueldo pretendido'), 'ARS 900000 por mes'],
+    [field('Pretensión salarial mensual en pesos'), '900000'],
+    [field('Expectativa salarial en dólares'), 'USD 2000 per month'],
+    [field('2. ¿Cuál es tu sueldo de bolsillo pretendido?'), /take-home/],
+    [field('Renta líquida mensual esperada en CLP'), /another currency/],
+    [field('Expectativas salariales mensuales (en PEN)'), /another currency/],
+    [field('Pretensión salarial anual en pesos'), /yearly/],
+    [field('Remuneración actual'), /current pay/],
+  ];
+  for (const [f, expected] of cases) {
+    const got = outcome(f, cv, both);
+    if (typeof expected === 'string') assert.equal(got, expected, f.label);
+    else assert.match(got, expected, f.label);
+  }
+});
+
+test('forms: fields found in Argentine forms', () => {
+  const named = (label: string, name: string, kind: FieldKind = 'text') =>
+    outcome(field(label, kind, { name }));
+  assert.equal(named('Nombre', 'firstname'), 'Ana');
+  assert.equal(named('Confirmar email', 'emailConfirm'), 'ana@example.com');
+  assert.equal(named('País de residencia', 'location.country'), 'Argentina');
+  assert.match(named('N° de documento', 'dni'), /private/);
+  // The number box shows only a sample; the country code is picked apart.
+  assert.match(named('XX XXX XXX', 'phone', 'number'), /needs a number/);
+  for (const [label, name] of [
+    ['Nombre y apellido de la persona conocida', 'known.name'],
+    ['País', 'educations.0.locality'],
+    ['País', 'posts.0.locality'],
+    ['Provincia', 'location.province'],
+    ['Domicilio actual', 'permanent_address'],
+    ['Nombre del puesto / Título', 'posts.0.job'],
+  ] as const) {
+    assert.equal(named(label, name), 'unknown', label);
+  }
+  assert.equal(
+    outcome(field('1. ¿Cuántos años tenés de experiencia?', 'textarea')),
+    'open',
+  );
 });
 
 test('forms: work permits are answered only for a saved country', () => {

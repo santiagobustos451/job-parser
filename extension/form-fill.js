@@ -323,10 +323,12 @@
   }
 
   async function apply(fills) {
+    const written = [];
     for (const { key, value, check, source } of fills) {
       const field = fields.get(key);
       if (!field) continue;
       if (await write(field, value)) {
+        written.push({ key, field, value });
         state.left.delete(key);
         state.open.delete(key);
         (check ? state.check : state.filled).set(key, { label: field.label, source });
@@ -337,6 +339,19 @@
         state.check.set(key, { label: field.label, source });
         outline(field, COLORS.check);
       }
+    }
+    await recheck(written);
+  }
+
+  /** Some pages reformat or cut a value a moment later, such as phone boxes with a country code. */
+  async function recheck(written) {
+    await pause(300);
+    for (const { key, field, value } of written) {
+      const [el] = field.elements;
+      if (field.kind === 'radio' || field.kind === 'select' || comparable(el.value) === comparable(value)) continue;
+      state.filled.delete(key);
+      state.check.delete(key);
+      leave(key, 'the page changed what was filled in', value.length <= 120 ? value : undefined);
     }
   }
 

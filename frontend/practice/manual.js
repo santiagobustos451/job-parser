@@ -12,12 +12,13 @@ export const MANUAL = {
   },
   log: {
     how: [
-      'Look at the launcher window while the app works: searches, documents, forms and Telegram all write there.',
-      'Lines in red are problems.',
-      'Scroll up to read older lines. It follows new ones again when you go back to the bottom.',
-      'Press Copy log to paste it to Claude when something fails.',
+      'Put the launcher window where you can see it next to your browser.',
+      'In Matches, open any job and go down to "Apply".',
+      'Choose Cover letter only and press Write with API. The AI writes a letter for that job and saves it there; it is not sent to anyone.',
+      'Watch the new lines in the launcher.',
+      'Lines in red are problems. Press Copy log and paste it to Claude.',
     ],
-    tip: 'The log of the last start is also saved as launcher.log in the same folder.',
+    tip: 'Searches, forms and Telegram write there too. Scroll up to read older lines. The log of the last start is also saved as launcher.log in the same folder.',
   },
   stop: {
     how: [
@@ -46,9 +47,9 @@ export const MANUAL = {
   },
   draft: {
     how: [
-      'Open the job and go to "Apply".',
+      'In Matches, open the job and go down to "Apply".',
       'Choose what to write: Resume and cover letter, Resume only, or Cover letter only.',
-      'Press Write with API and wait. The drafts appear below and stay saved with the job.',
+      'Press Write with API and wait. The AI adapts your CV to the job and writes a letter. Both appear below and stay saved with the job.',
     ],
     tip: 'Copy prompt does the same without using your model: it copies your CV and the job so you can paste them into any AI site.',
   },
@@ -99,7 +100,7 @@ export const MANUAL = {
   passport: {
     how: [
       'Check that Your CV has Italian under "EU citizenship".',
-      'Open a European job in Matches, choose Cover letter only, and press Write with API.',
+      'Open a European job in Matches, go down to "Apply", choose Cover letter only, and press Write with API.',
     ],
     tip: 'CVs get it too, under your name. Applications outside Europe never mention it.',
   },
@@ -149,7 +150,7 @@ export const MANUAL = {
   },
   approve: {
     how: [
-      'Press Approve when you like the documents.',
+      'Press Approve when you like both PDFs.',
       'Press "Open where to apply" and apply there yourself.',
       'Come back and press "I sent it".',
     ],
@@ -174,7 +175,7 @@ export const MANUAL = {
   english: {
     how: [
       'Press the extension button.',
-      'Under "For this job", choose a job. The list has jobs marked Interested or with documents written.',
+      'Under "For this job", choose a job. The list has jobs marked Interested, and jobs with a CV or letter already written.',
       'Press Fill in this form.',
     ],
     tip: 'Choosing the job is what lets it use that job’s cover letter, write drafts and attach your CV.',
@@ -221,7 +222,7 @@ export const MANUAL = {
   },
   'real-write': {
     how: [
-      'In the same job, choose "Resume and cover letter" and press Write with API.',
+      'In the same job, go down to "Apply", choose "Resume and cover letter" and press Write with API.',
       'Read both drafts. If something is off, write them again or correct it in the form later.',
     ],
     tip: 'From the phone: Prepare application in Telegram does the same.',
@@ -246,7 +247,7 @@ export const MANUAL = {
     tip: 'Pay counts as monthly, and in gross pesos when a Spanish form names no currency.',
   },
   'real-drafts': {
-    how: ['Press Write drafts.', 'Read each answer and make it yours.'],
+    how: ['Press Write drafts in the panel.', 'Read each answer and make it yours.'],
     tip: 'They use only your CV, your cover letter and the posting. If your CV does not answer a question, it is left to you.',
   },
   'real-attach': {

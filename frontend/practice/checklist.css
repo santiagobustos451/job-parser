@@ -120,3 +120,14 @@ section > ol {
 .how p {
   margin: 8px 0 4px;
 }
+
+.how dl {
+  max-width: 68ch;
+  margin: 4px 0 0;
+}
+.how dt {
+  font-weight: 600;
+}
+.how dd {
+  margin: 0 0 8px;
+}

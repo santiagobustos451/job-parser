@@ -14,8 +14,9 @@ const SECTIONS = [
       },
       {
         id: 'log',
-        do: 'Write a document or fill in a form, and watch the log.',
-        expect: 'A line says what started, and another says when it is ready.',
+        do: 'Ask the AI for a cover letter and watch the log while it writes.',
+        expect: 'The log says "Writing a cover letter for" that job, and later that it is ready.',
+        link: ['Open Matches', '/#/matches'],
       },
       {
         id: 'stop',
@@ -42,8 +43,8 @@ const SECTIONS = [
       },
       {
         id: 'draft',
-        do: 'On a job you like, choose "Resume and cover letter" and press Write with API.',
-        expect: 'Both appear in under a minute and say nothing untrue about you.',
+        do: 'Have the AI write a CV and a cover letter for a job you like.',
+        expect: 'Both appear below the button in under a minute and say nothing untrue about you.',
         link: ['Open Matches', '/#/matches'],
       },
       {
@@ -84,7 +85,7 @@ const SECTIONS = [
       },
       {
         id: 'passport',
-        do: 'Write a cover letter for one of the European jobs.',
+        do: 'Have the AI write a cover letter for one of the European jobs.',
         expect: 'It says you are an EU citizen with an Italian passport, and does not say you live in Europe.',
         link: ['Open Matches', '/#/matches'],
       },
@@ -102,7 +103,7 @@ const SECTIONS = [
     steps: [
       {
         id: 'digest',
-        do: 'Run this in the backend folder to send yourself a digest.',
+        do: 'Send yourself a digest, the Telegram message with your best new jobs. Run this in the backend folder.',
         code: 'npm run search:daily -- --no-search',
         expect: 'A title with the date, up to 5 jobs, and a last message with how many more are waiting.',
       },
@@ -158,8 +159,8 @@ const SECTIONS = [
       },
       {
         id: 'drafts',
-        do: 'Press Write drafts on the English form.',
-        expect: 'Open questions get short answers that are true and sound like you.',
+        do: 'Have the AI answer the open questions on the English form.',
+        expect: 'Questions such as "Why do you want to work here?" get short answers that are true and sound like you.',
         link: ['Open the English form', '/practice/english.html'],
       },
       {
@@ -207,7 +208,7 @@ const SECTIONS = [
       },
       {
         id: 'real-write',
-        do: 'Choose "Resume and cover letter", press Write with API, and read both.',
+        do: 'Have the AI write your CV and cover letter for that job, and read both.',
         expect: 'Everything in them is true, and they are in the language of the posting.',
         link: ['Open Matches', '/#/matches'],
       },
@@ -228,7 +229,7 @@ const SECTIONS = [
       },
       {
         id: 'real-drafts',
-        do: 'If there are open questions, press Write drafts.',
+        do: 'If the form asks open questions, such as "Why do you want to work here?", have the AI answer them.',
         expect: 'The answers are true and sound like you.',
       },
       {
@@ -278,6 +279,28 @@ const SECTIONS = [
       },
     ],
   },
+];
+
+/** Words the app uses in its own way. */
+const WORDS = [
+  ['Target job', 'A kind of job you want, such as IT support, with its titles, search words and places.'],
+  ['Match', 'A job the app found that fits one of your target jobs. Its score goes from 0 to 100.'],
+  [
+    'Documents, or drafts',
+    'A CV (the app calls it Resume) and a cover letter the AI writes for one job, from your own CV. They are saved with that job, and nobody receives them until you send them.',
+  ],
+  [
+    'Write with API',
+    'The button that makes the AI write those documents. It is in Matches, under "Apply", once you open a job.',
+  ],
+  [
+    'Everyday model and writing model',
+    'the two AIs. The everyday one rates jobs; the writing one writes to companies.',
+  ],
+  ['Digest', 'The daily Telegram message with your best new jobs.'],
+  ['Launch pad', 'Ready-made LinkedIn and Indeed searches for when you browse yourself.'],
+  ['Panel', 'The box the extension shows at the bottom right of a form, saying what it filled and what is left.'],
+  ['Open question', 'One that needs sentences, such as "Why do you want to work here?" Write drafts answers these.'],
 ];
 
 const KEY = 'job-matches-checklist';
@@ -431,3 +454,8 @@ $('reset').addEventListener('click', () => {
   drawAll();
 });
 drawAll();
+
+fill(
+  $('words'),
+  WORDS.flatMap(([word, meaning]) => [h('dt', null, word), h('dd', null, meaning)]),
+);

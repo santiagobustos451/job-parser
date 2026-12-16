@@ -43,7 +43,7 @@ Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.
 
 ## Telegram buttons (P6.3)
 
-While the API runs it listens to the bot's buttons (no endpoint). A digest is at most `digestSize` (default 5) messages, one per job, each with Prepare / Skip / Open, then one with how many other matches wait in the app. Prepare drafts the CV and cover letter with the writing model, saves them as documents and sends both as PDFs, with Approve / Redo / Change (language or focus) buttons. Approve only shows where to apply; "I sent it" marks the job applied and records those two documents. Only one running copy of the app can listen to a bot at a time.
+While the API runs it listens to the bot's buttons (no endpoint). A digest is at most `digestSize` (default 5) messages, one per job, each with Prepare / Skip / Open, between a title with the date and one with how many other matches wait in the app. Prepare drafts the CV and cover letter with the writing model, saves them as documents and sends both as PDFs, with Approve / Redo / Change (language or focus) buttons. Approve only shows where to apply; "I sent it" marks the job applied and records those two documents. Only one running copy of the app can listen to a bot at a time.
 
 ## Stats and learning (P5)
 

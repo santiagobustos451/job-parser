@@ -66,11 +66,13 @@ function jobText(job: DigestJob): string {
 }
 
 /**
- * One digest: a silent message per job with its buttons (best first, already
- * cut to size by the caller), then a closing message with what else waits in
- * the app and any board problems.
+ * One digest: a title with the day, a message per job with its buttons (best
+ * first, already cut to size by the caller), then a closing message with what
+ * else waits in the app and any board problems. Only the last one makes a sound.
+ * A day without jobs is a single message.
  */
 export function buildDigest(input: {
+  date: Date;
   jobs: DigestJob[];
   /** Other unread jobs in the app that reach the score floor. */
   waiting: number;
@@ -80,11 +82,17 @@ export function buildDigest(input: {
 }): TelegramMessage[] {
   const { jobs, waiting } = input;
   const closing: string[] = [];
-  closing.push(
+  const day = input.date.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+  const title = `<b>━━━  ${day}  ━━━</b>\n${
     jobs.length === 0
       ? 'No new jobs worth a look today.'
-      : `<b>${jobs.length} new ${jobs.length === 1 ? 'job' : 'jobs'} above.</b>`,
-  );
+      : `${jobs.length} new ${jobs.length === 1 ? 'job' : 'jobs'}`
+  }`;
+  if (jobs.length === 0) closing.push(title);
   if (waiting > 0) {
     closing.push(
       `${waiting} other ${waiting === 1 ? 'match is' : 'matches are'} waiting in the app.`,
@@ -100,9 +108,13 @@ export function buildDigest(input: {
     if (problem) problems.push(`${escapeHtml(source.label)}: ${problem}`);
   }
   if (problems.length > 0) {
-    closing.push(`\n<i>Job boards</i>\n${problems.join('\n')}`);
+    closing.push(
+      `${closing.length ? '\n' : ''}<i>Job boards</i>\n${problems.join('\n')}`,
+    );
   }
+  if (closing.length === 0) closing.push("That's all for today.");
   return [
+    ...(jobs.length > 0 ? [{ text: title, silent: true }] : []),
     ...jobs.map((job) => ({
       text: jobText(job),
       keyboard: jobButtons(job),

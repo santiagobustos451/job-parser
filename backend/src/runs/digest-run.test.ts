@@ -62,24 +62,28 @@ test('digest: sends the best new jobs once, escaped, and marks all considered', 
 
   const result = await sendDigest({ run: null, fetchImpl });
   assert.equal(result.sent, true);
-  // One silent message per job, then a closing one that makes a sound.
-  assert.equal(sent.length, 3);
+  // A title, one message per job, then a closing one: only that one makes a sound.
+  assert.equal(sent.length, 4);
   assert.match(sent[0]!.url, /botTOKEN\/sendMessage$/);
   assert.equal(sent[0]!.body.chat_id, '42');
-  const [first, second, closing] = sent.map((m) => m.body);
+  const [title, first, second, closing] = sent.map((m) => m.body);
   assert.match(first.text, /Good &lt;Job&gt; &amp; more/);
   assert.match(second.text, /Fair job/);
   assert.equal(first.disable_notification, true);
   assert.match(first.reply_markup.inline_keyboard[0][0].callback_data, /^p:/);
   assert.equal(closing.disable_notification, undefined);
-  assert.equal(closing.text, '<b>2 new jobs above.</b>');
+  assert.match(title.text, /^<b>━━━ .+ ━━━<\/b>\n2 new jobs$/);
+  assert.equal(title.disable_notification, true);
+  assert.equal(closing.text, "That's all for today.");
   assert.equal(listUndigested().length, 0);
 
   // Nothing new: one short line, and a failed send marks nothing.
   const again = await sendDigest({ run: null, fetchImpl });
-  assert.deepEqual(again.messages, [
-    'No new jobs worth a look today.\n2 other matches are waiting in the app.',
-  ]);
+  assert.equal(again.messages.length, 1);
+  assert.match(
+    again.messages[0]!,
+    /No new jobs worth a look today\.\n2 other matches are waiting in the app\.$/,
+  );
 
   add('d', 'Later job', 80);
   const failing = (async () =>
@@ -96,6 +100,7 @@ test('digest: sends the best new jobs once, escaped, and marks all considered', 
 test('digest text: board problems close the digest; and counts what waits', () => {
   const blocks = buildDigest({
     jobs: [],
+    date: new Date(2026, 11, 16),
     waiting: 1,
     searchError: null,
     sources: [
@@ -122,7 +127,7 @@ test('digest text: board problems close the digest; and counts what waits', () =
   assert.deepEqual(
     blocks.map((b) => b.text),
     [
-      'No new jobs worth a look today.\n1 other match is waiting in the app.\n\n<i>Job boards</i>\nLinkedIn: blocked',
+      '<b>━━━  Wednesday, December 16  ━━━</b>\nNo new jobs worth a look today.\n1 other match is waiting in the app.\n\n<i>Job boards</i>\nLinkedIn: blocked',
     ],
   );
 });

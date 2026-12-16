@@ -68,6 +68,7 @@ export async function sendDigest(options: {
 
   const progress = options.run?.progress;
   const messages = buildDigest({
+    date: new Date(),
     jobs,
     waiting: unread.filter((item) => !sending.has(item.job.id)).length,
     sources: progress && 'sources' in progress ? progress.sources : null,

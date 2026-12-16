@@ -31,7 +31,7 @@ Return only JSON:
 How searching works (this matters most):
 - The job boards are searched with ONE general word at a time ("developer", "analyst", "support"), and everything that comes back is filtered afterwards by job title. Specific searches miss most postings.
 - "queries": the few general words that cover this kind of job. 1 word each, 2 at most ("project manager"). Never technologies, tools, seniority, industries or locations. Good: "developer", "analyst". Bad: "Senior React Developer", "Technical Project Manager Python".
-- "queriesEs": the same in Spanish, as postings in Latin America word it: "desarrollador", "analista", "soporte". Not literal translations. If the description is written in Spanish, still write "queries" in English.
+- "queriesEs": the same in Spanish, as postings in Latin America word it: "desarrollador", "analista", "soporte". Not literal translations. Only Spanish there, except names postings in Spanish also use as they are ("full stack", "React", "PHP"): some boards are searched with this list alone. If the description is written in Spanish, still write "queries" in English.
 - "searchTerms" decide which of the found jobs are kept: a job is kept when its title contains one of them as a phrase. So write short fragments, 1-2 words, English and Spanish: "full stack", "fullstack", "desarrollador", "business analyst", "analista funcional". A long title such as "Senior Full Stack Web Developer" would match almost nothing.
 - Cover the main role, its close synonyms, and one or two adjacent roles the person could also do.
 - No Boolean operators.

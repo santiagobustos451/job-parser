@@ -17,7 +17,7 @@ export function createJobspySources(): JobSource[] {
       label: label(site),
       needsBrowser: false,
       // Indeed's local sites are mostly in the local language.
-      queryLanguages: site === 'indeed' ? ['base', 'es'] : ['base'],
+      queryLanguages: site === 'indeed' ? ['es', 'base'] : ['base'],
       availability: async () => ({ ok: true }),
       fetch: (request, ctx) =>
         fetchJobs(request, {

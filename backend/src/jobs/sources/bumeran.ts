@@ -100,7 +100,7 @@ export function createBumeranSource(
     id: 'bumeran',
     label: 'Bumeran',
     needsBrowser: true,
-    queryLanguages: ['es', 'base'],
+    queryLanguages: ['es'],
     async availability() {
       const browser = await browserAvailability();
       return browser.ok ? { ok: true } : { ok: false, reason: browser.reason };

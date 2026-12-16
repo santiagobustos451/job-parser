@@ -30,6 +30,8 @@ export type ComputrabajoOptions = {
 
 /** Fewest words a query is shortened to when it finds nothing. */
 const MIN_QUERY_WORDS = 2;
+/** Words a shortened search must not end on ("líder de"). */
+const CONNECTORS = new Set(['de', 'del', 'en', 'y', 'e', 'la', 'el', 'para']);
 
 type PageRead = {
   total: number | null;
@@ -146,7 +148,7 @@ export function createComputrabajoSource(
     id: 'computrabajo',
     label: 'Computrabajo',
     needsBrowser: true,
-    queryLanguages: ['es', 'base'],
+    queryLanguages: ['es'],
     async availability() {
       const availability = await browserAvailability();
       return availability.ok
@@ -244,6 +246,10 @@ export function createComputrabajoSource(
             }
             if (words.length <= MIN_QUERY_WORDS) break;
             words.pop();
+            while (CONNECTORS.has((words.at(-1) ?? '').toLowerCase())) {
+              words.pop();
+            }
+            if (words.length < MIN_QUERY_WORDS) break;
           }
           tagFound(jobs, from, query, location);
         }

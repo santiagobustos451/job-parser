@@ -315,12 +315,12 @@ export async function render(root) {
         field(
           'Search words',
           f.queries,
-          'One per line. General words sent to the job boards, such as "developer" or "analyst". Everything they return is then filtered by the job titles above. Up to 10.',
+          'One per line, in English. General words such as "developer" or "analyst", sent to the international boards, LinkedIn, Indeed and Get on Board. Everything they return is then filtered by the job titles above. Up to 10.',
         ),
         field(
           'Spanish search words',
           f.queriesEs,
-          'One per line, such as "desarrollador" or "analista". Sent to the boards together with the words above. Up to 10.',
+          'One per line, such as "desarrollador" or "analista". Computrabajo and Bumeran are searched only with these; LinkedIn, Indeed and Get on Board use both lists. Add names used as they are in Spanish ads too, such as "full stack" or "PHP". Up to 10.',
         ),
         h(
           'div',

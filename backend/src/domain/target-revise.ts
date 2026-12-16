@@ -48,7 +48,7 @@ Return only JSON with the complete updated target:
 Rules:
 - excludedTitleKeywords silently drops jobs whose title contains them: add a word only when the request asks for it, and never add level words such as Senior or Lead on your own.
 - Keep every item the request does not ask to change. Only add, remove or reword what the request needs.
-- "queries" and "queriesEs" are general search words sent to the job boards one at a time: 1 word each, 2 at most ("developer", "analyst", "project manager"; no technologies, seniority or industries), no Boolean operators, no locations, at most 10 each. "queriesEs" are the natural Spanish words used in Latin American job postings, not literal translations.
+- "queries" and "queriesEs" are general search words sent to the job boards one at a time: 1 word each, 2 at most ("developer", "analyst", "project manager"; no technologies, seniority or industries), no Boolean operators, no locations, at most 10 each. "queriesEs" are the natural Spanish words used in Latin American job postings, not literal translations. Only Spanish there, except names postings in Spanish also use as they are ("full stack", "React", "PHP"): some boards are searched with this list alone.
 - "searchTerms" decide which found jobs are kept: a job is kept when its title contains one of them as a phrase. Keep them short, 1-2 words ("full stack", "analista funcional").
 - When the request is about adding Spanish, add the Spanish form of titles to searchTerms and of excluded words to excludedTitleKeywords, and add Spanish queries to queriesEs. Keep technology names as they are.
 - Locations, remote policy and cities are not part of this target. Ignore any request about them.

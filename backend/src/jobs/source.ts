@@ -104,7 +104,11 @@ export type JobSource = {
   label: string;
   /** True when the source drives the shared visible browser window. */
   needsBrowser: boolean;
-  /** Which of the target's query lists this board gets, most preferred first. */
+  /**
+   * The languages this board's postings are written in, most common first. It
+   * only gets the targets' search words in these: ['es'] for Spanish-only
+   * boards, ['base'] (English) for international ones, both for mixed ones.
+   */
   queryLanguages: QueryLanguage[];
   /** Cheap check for the UI and for run start. */
   availability(): Promise<SourceAvailability>;
@@ -176,6 +180,15 @@ async function runSource(
       0,
       ctx.settings.maxQueries,
     );
+    if (queries.length === 0 && !source.queryLanguages.includes('base')) {
+      return done(
+        {
+          jobs: [],
+          errors: ['no Spanish search words in the enabled targets'],
+        },
+        'failed',
+      );
+    }
     return done(
       await source.fetch(
         {

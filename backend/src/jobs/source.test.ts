@@ -61,7 +61,10 @@ test('queriesFor: language order, no repeats, and source defaults', () => {
     'Data Analyst',
   ]);
   assert.deepEqual(queriesFor({ base: ['a b'], es: [] }, ['es']), []);
-  assert.deepEqual(getSource('indeed')?.queryLanguages, ['base', 'es']);
+  // Boards are searched only in the languages they post in.
+  assert.deepEqual(getSource('indeed')?.queryLanguages, ['es', 'base']);
   assert.deepEqual(getSource('linkedin')?.queryLanguages, ['base', 'es']);
-  assert.deepEqual(getSource('computrabajo')?.queryLanguages, ['es', 'base']);
+  assert.deepEqual(getSource('computrabajo')?.queryLanguages, ['es']);
+  assert.deepEqual(getSource('bumeran')?.queryLanguages, ['es']);
+  assert.deepEqual(getSource('himalayas')?.queryLanguages, ['base']);
 });

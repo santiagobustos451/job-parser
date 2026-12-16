@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Test checklist</title>
+    <link rel="stylesheet" href="../styles.css" />
+    <link rel="stylesheet" href="checklist.css" />
+    <script type="module" src="checklist.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <h1>Test checklist</h1>
+        <p id="count" role="status"></p>
+        <button id="copy" class="primary">Copy report</button>
+        <progress id="progress" aria-label="Steps done"></progress>
+      </div>
+    </header>
+    <main class="wrap">
+      <p class="lead">
+        Mark each step as it goes. If something breaks, write what you saw, then press Copy report and paste it to
+        Claude. Your marks are saved in this browser.
+      </p>
+      <label class="only"><input type="checkbox" id="todo" /> Show only what is left</label>
+      <div id="sections"></div>
+      <button id="reset" class="quiet">Clear all marks</button>
+    </main>
+  </body>
+</html>

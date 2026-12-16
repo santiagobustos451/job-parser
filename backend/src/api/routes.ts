@@ -19,7 +19,11 @@ import type { Stage } from '../db/repos/applications.ts';
 import { payFacts, workMode } from '../domain/job-facts.ts';
 import { captureJobs, parseCapture } from '../runs/capture.ts';
 import { launchLinks } from '../domain/launchpad.ts';
-import { browserAvailability, browserSession } from '../browser/session.ts';
+import {
+  browserAvailability,
+  browserSession,
+  htmlToPdf,
+} from '../browser/session.ts';
 import { listScreens } from '../browser/screens.ts';
 import { insertDocument, listDocuments } from '../db/repos/documents.ts';
 import { getProfile, saveProfile } from '../db/repos/profile.ts';
@@ -30,6 +34,8 @@ import {
   setNotifySettings,
   setSearchSettings,
   getLearnedWeights,
+  getFormAnswers,
+  setFormAnswers,
   setLearnedWeights,
 } from '../db/repos/settings.ts';
 import { outcomesBySource, outcomesByTarget } from '../db/repos/stats.ts';
@@ -56,6 +62,16 @@ import { findTelegramChat, sendTelegram } from '../notify/telegram.ts';
 import { cvSkills } from '../domain/cv/summary.ts';
 import { buildApplicationPrompt } from '../domain/prompts/application.ts';
 import { draftDocument } from '../runs/draft-document.ts';
+import {
+  applicationFiles,
+  draftForm,
+  fillForm,
+  jobsForPage,
+  parseAnswers,
+  parseFields,
+  parseQuestions,
+  recognizeForm,
+} from '../runs/form-fill.ts';
 import { withBotPaused } from '../runs/telegram-bot.ts';
 import type { ApplicationKind } from '../domain/prompts/application.ts';
 import { draftTarget } from '../domain/target-draft.ts';
@@ -918,6 +934,55 @@ export const routes: Route[] = [
     });
     return { body: getApplication(job.id) };
   }),
+
+  // Form filling (browser extension)
+  route('GET', '/api/forms/answers', () => ({ body: getFormAnswers() })),
+  route('PUT', '/api/forms/answers', ({ body }) => {
+    setFormAnswers(parseAnswers(body));
+    return { body: getFormAnswers() };
+  }),
+  route('POST', '/api/forms/jobs', ({ body }) => {
+    const { url } = asObject(body);
+    return { body: jobsForPage(typeof url === 'string' ? url : '') };
+  }),
+  route('POST', '/api/forms/match', ({ body }) => {
+    const { jobId, fields } = asObject(body);
+    const job = jobId == null ? null : requireJob(parseId(String(jobId)));
+    return { body: fillForm(parseFields(fields), job?.id ?? null) };
+  }),
+  route('POST', '/api/forms/recognize', async ({ body }) => {
+    const fields = parseFields(asObject(body).fields);
+    try {
+      return {
+        body: { fills: await recognizeForm(fields, tryGetLLM('cheap')) },
+      };
+    } catch (error) {
+      throw new ApiError(
+        502,
+        'llm_failed',
+        error instanceof Error ? error.message : 'LLM request failed',
+      );
+    }
+  }),
+  route('POST', '/api/forms/draft', async ({ body }) => {
+    const { jobId, questions } = asObject(body);
+    const job = requireJob(parseId(String(jobId)));
+    const parsed = parseQuestions(questions);
+    const llm = getLLM('strong');
+    try {
+      return { body: { answers: await draftForm(job, parsed, llm) } };
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(
+        502,
+        'llm_failed',
+        error instanceof Error ? error.message : 'LLM request failed',
+      );
+    }
+  }),
+  route('POST', '/api/jobs/:id/files', async ({ params }) => ({
+    body: await applicationFiles(requireJob(parseId(params.id)), htmlToPdf),
+  })),
 
   // Apply helper
   route('POST', '/api/jobs/:id/prompt', ({ params, body }) => {

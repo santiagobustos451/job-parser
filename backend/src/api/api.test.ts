@@ -58,6 +58,10 @@ before(async () => {
           queries: ['frontend developer'],
           queriesEs: ['desarrollador frontend', 'programador react'],
         });
+      } else if (system.includes('match questions on')) {
+        content = '{"matches":{"f1":"a1"}}';
+      } else if (system.includes('open questions of a job application')) {
+        content = '{"answers":{"q1":"I enjoy it."}}';
       } else if (system.includes('rate how well')) {
         content = '```json\n{"score": 90, "reason": "Strong React match"}\n```';
       }
@@ -670,4 +674,63 @@ test('capture: saves wanted cards, fills descriptions later, and lists launch li
         l.url.includes('sortBy=DD'),
     ),
   );
+});
+
+test('forms: saved answers, matching, recognizing and drafting', async () => {
+  const bad = await call('PUT', '/api/forms/answers', { salaryUsd: '2.000' });
+  assert.equal(bad.status, 400);
+  const saved = await call('PUT', '/api/forms/answers', {
+    salaryUsd: '2000',
+    workCountries: ['Argentina', ''],
+    custom: [{ question: 'Can you work US hours?', answer: 'Yes' }],
+  });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body.workCountries, ['Argentina']);
+  assert.equal(saved.body.custom[0].id, 'a1');
+
+  const fields = [
+    { key: 'k1', kind: 'email', label: 'Email' },
+    { key: 'k2', kind: 'textarea', label: 'Why this job?' },
+    { key: 'k3', kind: 'text', label: 'Are US hours fine?' },
+  ];
+  const match = await call('POST', '/api/forms/match', { jobId, fields });
+  assert.equal(match.body.fills[0].value, fakeCv.identity.email);
+  assert.deepEqual([match.body.open, match.body.unknown], [['k2'], ['k3']]);
+  const known = await call('POST', '/api/forms/recognize', {
+    fields: [fields[2]],
+  });
+  assert.equal(known.body.fills[0].value, 'Yes');
+  const draft = await call('POST', '/api/forms/draft', {
+    jobId,
+    questions: [{ key: 'k2', label: 'Why this job?' }],
+  });
+  assert.deepEqual(draft.body.answers, { k2: 'I enjoy it.' });
+
+  const odd = [{ key: 'k', kind: 'password', label: 'x' }];
+  assert.equal(
+    (await call('POST', '/api/forms/match', { fields: odd })).status,
+    400,
+  );
+  assert.equal(
+    (await call('POST', '/api/forms/match', { jobId: 9999, fields })).status,
+    404,
+  );
+});
+
+test('forms: a page is matched to its own job only', async () => {
+  const { insertJob } = await import('../db/repos/jobs.ts');
+  const { fakeJob } = await import('../fixtures.ts');
+  const add = (sourceId: string, url: string) =>
+    insertJob(fakeJob({ sourceId, url, title: sourceId, company: sourceId }))
+      .jobId;
+  const path = add('path', 'https://jobs.example.com/acme/42?utm_source=x');
+  const query = add('query', 'https://www.example.org/viewjob?jk=abc&from=s');
+  const find = async (url: string) =>
+    (await call('POST', '/api/forms/jobs', { url })).body.jobId;
+  assert.equal(await find('https://jobs.example.com/acme/42/apply?x=1'), path);
+  assert.equal(await find('https://example.org/viewjob?tk=1&jk=abc'), query);
+  // The same page with another job's number is another job.
+  assert.equal(await find('https://example.org/viewjob?jk=zzz'), null);
+  assert.equal(await find('https://nowhere.example/'), null);
+  assert.equal(await find('about:blank'), null);
 });

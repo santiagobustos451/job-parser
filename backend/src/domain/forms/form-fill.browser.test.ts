@@ -1,0 +1,277 @@
+// Runs the extension's form filler on the practice forms in a hidden browser,
+// with fake data and no network. Skipped when no Chromium/Chrome is installed.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
+import { findChromium } from '../../browser/chromium.ts';
+import { fakeCv } from '../../fixtures.ts';
+import { EMPTY_ANSWERS, matchForm } from './match.ts';
+import type { FormField } from './match.ts';
+
+const ROOT = join(import.meta.dirname, '../../../..');
+const FILLER = join(ROOT, 'extension/form-fill.js');
+const executablePath = findChromium(null);
+const skip = executablePath ? false : 'no Chromium or Chrome installed';
+
+const cv = {
+  ...fakeCv,
+  identity: {
+    ...fakeCv.identity,
+    location: 'Testville, Argentina',
+    phone: '+54 000 000',
+    linkedin: 'https://linkedin.com/in/ana-example',
+  },
+};
+const answers = {
+  ...EMPTY_ANSWERS,
+  salaryUsd: '2000',
+  salaryArs: '900000',
+  noticePeriod: '2 weeks',
+  englishLevel: 'C2',
+  workCountries: ['Argentina'],
+};
+const LETTER =
+  'Dear team,\n\nThis is a practice cover letter, longer than forty characters.';
+
+type Sent = {
+  type: string;
+  fields?: FormField[];
+  questions?: { key: string; label: string }[];
+};
+
+let browser: Browser;
+before(async () => {
+  if (executablePath) {
+    browser = await chromium.launch({ executablePath, headless: true });
+  }
+});
+after(async () => {
+  await browser?.close();
+});
+
+/** Opens a practice form with the filler injected and the app's answers faked. */
+async function open(
+  name: string,
+  app: (message: Sent) => unknown = () => null,
+): Promise<{ page: Page; sent: Sent[]; fill: () => Promise<void> }> {
+  const page = await browser.newPage();
+  const sent: Sent[] = [];
+  await page.route('**/*', (route) => {
+    const { hostname, pathname } = new URL(route.request().url());
+    return hostname === 'localhost' &&
+      /^\/[a-z]+\.(html|css|js)$/.test(pathname)
+      ? route.fulfill({ path: join(ROOT, 'frontend/practice', pathname) })
+      : route.abort();
+  });
+  await page.exposeFunction('appAnswer', (message: Sent) => {
+    sent.push(message);
+    const custom = app(message);
+    if (custom) return custom;
+    if (message.type === 'form-match') {
+      return { ok: true, ...matchForm(message.fields!, cv, answers, LETTER) };
+    }
+    if (message.type === 'form-recognize') return { ok: true, fills: [] };
+    return { ok: false, error: 'The app is not running' };
+  });
+  await page.addInitScript(`
+    const attach = Element.prototype.attachShadow;
+    // Open, so the test can read the panel.
+    Element.prototype.attachShadow = function () { return attach.call(this, { mode: 'open' }); };
+    window.chrome = { runtime: {
+      onMessage: { addListener: (f) => (window.startFill = f) },
+      sendMessage: (m) => window.appAnswer(m),
+    } };
+  `);
+  await page.goto(`http://localhost/${name}.html`);
+  await page.evaluate(readFileSync(FILLER, 'utf8'));
+  const fill = async () => {
+    await page.evaluate(
+      `window.startFill({ type: 'form-start', jobId: 1, jobTitle: 'Test job' }, null, () => {})`,
+    );
+    await idle(page);
+  };
+  return { page, sent, fill };
+}
+
+const idle = (page: Page) =>
+  page.locator('p[role="status"]', { hasText: 'filled in' }).waitFor();
+const value = (page: Page, id: string) => page.locator(`#${id}`).inputValue();
+const checked = (page: Page, name: string) =>
+  page.evaluate(
+    `document.querySelector('input[name="${name}"]:checked')?.value ?? null`,
+  );
+async function expectValues(page: Page, expected: Record<string, string>) {
+  for (const [id, text] of Object.entries(expected)) {
+    assert.equal(await value(page, id), text, id);
+  }
+}
+
+test('filler: English form', { skip }, async () => {
+  const { page, fill } = await open('english');
+  await fill();
+  await expectValues(page, {
+    first: 'Ana',
+    last: 'Example',
+    email: 'ana@example.com',
+    phone: '+54 000 000',
+    where: 'Testville, Argentina',
+    li: 'https://linkedin.com/in/ana-example',
+    english: '4',
+    salary: '2000',
+    why: '',
+    shift: '',
+  });
+  assert.equal(await checked(page, 'auth'), '1');
+  assert.equal(await page.locator('#consent').isChecked(), false);
+  assert.equal(await page.evaluate('document.body.dataset.sent'), undefined);
+  await page.close();
+});
+
+test('filler: Spanish form with loose labels', { skip }, async () => {
+  const { page, fill } = await open('spanish');
+  await fill();
+  await expectValues(page, {
+    nombre: 'Ana Example',
+    correo: 'ana@example.com',
+    cel: '+54 000 000',
+    dni: '',
+    nacimiento: '',
+    ciudad: 'Testville',
+    pais: 'Argentina',
+    ars: '900000',
+    neto: '',
+    actual: '',
+    ingles: 'Bilingüe',
+    inicio: '2 weeks',
+    carta: LETTER,
+    coment: '',
+  });
+  assert.equal(await checked(page, 'viajar'), null);
+  await page.close();
+});
+
+test('filler: traps, private fields and stubborn pages', { skip }, async () => {
+  const { page, sent, fill } = await open('tricky');
+  await fill();
+  await expectValues(page, {
+    kept: 'mine@example.org',
+    trap1: '',
+    trap2: '',
+    trap3: '',
+    ref: '',
+    mgr: '',
+    company: '',
+    user: '',
+    pass: '',
+    gender: '',
+    pay: '',
+    yearly: '24000',
+    city: '',
+    country: 'Argentina',
+    chosen: 'Chile',
+    short: '',
+    inject: '',
+    strict: 'Ana Example',
+    picky: '',
+    deep: '+54 000 000',
+  });
+  assert.equal(
+    await page.locator('#strict-state').textContent(),
+    'Ana Example',
+  );
+  assert.deepEqual(
+    [
+      await checked(page, 'us'),
+      await checked(page, 'visa'),
+      await checked(page, 'pill'),
+    ],
+    [null, null, '1'],
+  );
+  // The app never hears about traps, passwords or what the user already wrote.
+  const described = JSON.stringify(sent);
+  for (const secret of ['mine@example.org', 'email2', 'Password']) {
+    assert.ok(!described.includes(secret), secret);
+  }
+  await page.close();
+});
+
+test(
+  'filler: filling again keeps what the user changed',
+  { skip },
+  async () => {
+    const { page, fill } = await open('tricky');
+    await page.locator('#country').selectOption('Argentina');
+    await page.locator('#country').focus();
+    await page.keyboard.press('Home'); // The user picks the first option.
+    await fill();
+    assert.equal(await value(page, 'country'), 'Afghanistan');
+    await page.locator('#strict').fill('Someone Else');
+    await fill();
+    assert.equal(await value(page, 'strict'), 'Someone Else');
+    await page.close();
+  },
+);
+
+test(
+  'filler: drafts only on request and only into empty fields',
+  { skip },
+  async () => {
+    const { page, sent, fill } = await open('english', (message) =>
+      message.type === 'form-draft'
+        ? {
+            ok: true,
+            answers: { [message.questions![0]!.key]: 'Because I like it.' },
+          }
+        : null,
+    );
+    await fill();
+    assert.ok(!sent.some((m) => m.type === 'form-draft'));
+    // A click made by the page itself does nothing.
+    await page.evaluate(`
+    [...document.documentElement.children].at(-1).shadowRoot
+      .querySelector('button.main').click()`);
+    assert.ok(!sent.some((m) => m.type === 'form-draft'));
+    await page.getByRole('button', { name: 'Write drafts' }).click();
+    await idle(page);
+    assert.equal(await value(page, 'why'), 'Because I like it.');
+    assert.deepEqual(
+      sent.find((m) => m.type === 'form-draft')!.questions!.map((q) => q.label),
+      ['Why do you want to work at Example Corp?'],
+    );
+    await page.close();
+  },
+);
+
+test('filler: attaches the CV to the right box', { skip }, async () => {
+  const { page, fill } = await open('english', (message) =>
+    message.type === 'form-files'
+      ? {
+          ok: true,
+          resume: { name: 'CV.pdf', base64: btoa('pdf') },
+          coverLetter: null,
+        }
+      : null,
+  );
+  await fill();
+  await page.getByRole('button', { name: 'Attach CV' }).click();
+  await page.getByText('Attached: CV.pdf').waitFor();
+  const names = `['resume', 'cover'].map((id) => document.getElementById(id).files[0]?.name ?? null)`;
+  assert.deepEqual(await page.evaluate(names), ['CV.pdf', null]);
+  await page.getByRole('button', { name: 'Attach cover letter' }).click();
+  await page.getByText('No cover letter has been written').waitFor();
+  await page.close();
+});
+
+test('filler: says so when the app is off', { skip }, async () => {
+  const { page, fill } = await open('english', () => ({
+    ok: false,
+    error: 'Failed to fetch',
+  }));
+  await fill();
+  await page.getByText('Failed to fetch').waitFor();
+  assert.equal(await value(page, 'email'), '');
+  await page.close();
+});

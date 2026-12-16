@@ -41,6 +41,15 @@ Target body: `{name, description?, searchTerms[], preferredKeywords?[], excluded
 
 Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.6 x LLM fit when the cheap LLM has scored the job. Each run rates the best `llmTopN` jobs per target (by deterministic score) that have no fresh LLM score yet.
 
+## Application forms (P6.4, used by the extension)
+
+- `GET/PUT /api/forms/answers`: `{firstName, lastName, github, portfolio, salaryUsd, salaryArs, noticePeriod, englishLevel, workCountries: [], custom: [{question, answer}]}`. PUT changes only the keys sent. Salaries are whole monthly amounts.
+- `POST /api/forms/jobs` `{url}` → `{jobId, jobs}`: the job whose page that is (or null), and the jobs being worked on (interested, or with drafts). The URL goes in the body, so it stays out of logs.
+- `POST /api/forms/match` `{jobId?, fields: [{key, kind, label, name, autocomplete, options, maxLength}]}` → `{fills: [{key, value, source, check}], open, unknown, left: [{key, reason, hint?}]}`. Code only, no model.
+- `POST /api/forms/recognize` `{fields}` → `{fills}`: the everyday model matches fields to saved questions. It sees questions, never answers. Empty without a model.
+- `POST /api/forms/draft` `{jobId, questions: [{key, label, maxLength}]}` → `{answers: {key: text|null}}`: the writing model, without contact details. 409 `llm_not_configured`, 502 `llm_failed`.
+- `POST /api/jobs/:id/files` → `{resume, coverLetter}`, each `{documentId, name, base64}` (PDF of the latest draft) or null.
+
 ## Telegram buttons (P6.3)
 
 While the API runs it listens to the bot's buttons (no endpoint). A digest is at most `digestSize` (default 5) messages, one per job, each with Prepare / Skip / Open, between a title with the date and one with how many other matches wait in the app. Prepare drafts the CV and cover letter with the writing model, saves them as documents and sends both as PDFs, with Approve / Redo / Change (language or focus) buttons. Approve only shows where to apply; "I sent it" marks the job applied and records those two documents. Only one running copy of the app can listen to a bot at a time.

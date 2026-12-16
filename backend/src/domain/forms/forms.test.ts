@@ -1,0 +1,246 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fakeJob } from '../../fixtures.ts';
+import type { StoredJob } from '../../jobs/types.ts';
+import type { LLMProvider } from '../../llm/provider.ts';
+import type { MasterProfile } from '../../types/master-profile.ts';
+import { draftAnswers, fitSentences } from './draft.ts';
+import { EMPTY_ANSWERS, matchForm, pickOption } from './match.ts';
+import type { FieldKind, FormField } from './match.ts';
+import { recognizeFields } from './recognize.ts';
+
+const cv: MasterProfile = {
+  identity: {
+    name: 'Ana Example',
+    location: 'Testville, Argentina',
+    headline: 'Developer',
+    email: 'ana@example.com',
+    phone: '+54 000 000',
+    linkedin: 'https://linkedin.com/in/ana-example',
+  },
+  experience: [],
+  education: [],
+  skills: [],
+  languages: [{ language: 'English', level: 'C2' }],
+};
+const answers = {
+  ...EMPTY_ANSWERS,
+  salaryUsd: '2000',
+  noticePeriod: '2 weeks',
+  workCountries: ['Argentina'],
+  custom: [
+    { id: 'a1', question: 'Can you work US hours?', answer: 'Yes' },
+    { id: 'a2', question: 'How did you hear about us?', answer: 'LinkedIn' },
+  ],
+};
+
+const field = (
+  label: string,
+  kind: FieldKind = 'text',
+  more: Partial<FormField> = {},
+): FormField => ({
+  key: 'f',
+  kind,
+  label,
+  name: '',
+  autocomplete: '',
+  options: [],
+  maxLength: null,
+  ...more,
+});
+
+/** The value filled, or "open" / "unknown" / "left: reason". */
+function outcome(f: FormField, who = cv, saved = answers, letter = 'Letter.') {
+  const r = matchForm([f], who, saved, letter);
+  if (r.fills[0]) return r.fills[0].value;
+  if (r.open.length) return 'open';
+  if (r.unknown.length) return 'unknown';
+  return `left: ${r.left[0]!.reason}`;
+}
+
+test('forms: contact details by label, attribute or type, in both languages', () => {
+  const cases: [FormField, string][] = [
+    [field('First Name *'), 'Ana'],
+    [field('Apellidos'), 'Example'],
+    [field('Nombre y apellido'), 'Ana Example'],
+    [field('First and last name'), 'Ana Example'],
+    [field('Name'), 'Ana Example'],
+    [field('', 'text', { autocomplete: 'section-a given-name' }), 'Ana'],
+    [field('Correo electrónico'), 'ana@example.com'],
+    [field('E-mail', 'email'), 'ana@example.com'],
+    [field('Celular'), '+54 000 000'],
+    [field('LinkedIn URL', 'url'), 'https://linkedin.com/in/ana-example'],
+    [field('Ciudad'), 'Testville'],
+    [field('País', 'select', { options: ['Chile', 'Argentina'] }), 'Argentina'],
+    [field('', 'text', { name: 'email' }), 'ana@example.com'],
+  ];
+  for (const [f, expected] of cases) {
+    assert.equal(outcome(f), expected, f.label || f.autocomplete || f.name);
+  }
+});
+
+test("forms: other people's details and private questions stay empty", () => {
+  for (const label of [
+    "Reference's email",
+    'Emergency contact phone',
+    'Company name',
+    'Manager name',
+    'Username',
+    'Preferred name',
+    'Email de tu referido',
+  ]) {
+    assert.equal(outcome(field(label)), 'unknown', label);
+  }
+  for (const label of [
+    'DNI',
+    'CUIL',
+    'Date of birth',
+    'Género',
+    'Do you have a disability?',
+    'Password',
+    'Edad',
+    'Passport number',
+  ]) {
+    assert.match(outcome(field(label)), /^left: private/, label);
+  }
+  assert.match(
+    outcome(field('I agree to the terms', 'checkbox')),
+    /tick it yourself/,
+  );
+});
+
+test('forms: names that cannot be split safely are left, unless saved', () => {
+  const who = {
+    ...cv,
+    identity: { ...cv.identity, name: 'Ana María Example' },
+  };
+  assert.match(outcome(field('First name'), who), /unsure/);
+  assert.equal(
+    outcome(field('First name'), who, { ...answers, firstName: 'Ana María' }),
+    'Ana María',
+  );
+  assert.equal(outcome(field('Full name'), who), 'Ana María Example');
+});
+
+test('forms: pay is filled only when currency and period are clear', () => {
+  const cases: [FormField, string | RegExp][] = [
+    [field('Expected monthly salary in USD', 'number'), '2000'],
+    [field('Expected salary (USD)'), 'USD 2000 per month'],
+    [field('Expected annual salary, USD', 'number'), '24000'],
+    [field('Expected salary (USD)', 'number'), /monthly or yearly/],
+    [field('Salary expectations'), /currency/],
+    [field('Remuneración pretendida en pesos'), /in that currency/],
+    [field('Current salary USD'), /current pay/],
+    [field('Hourly rate expectation: expected rate in USD'), /hourly/],
+    [
+      field('Expected salary USD monthly', 'select', { options: ['1-2k'] }),
+      /range/,
+    ],
+  ];
+  for (const [f, expected] of cases) {
+    if (typeof expected === 'string') assert.equal(outcome(f), expected);
+    else assert.match(outcome(f), expected, f.label);
+  }
+});
+
+test('forms: work permits are answered only for a saved country', () => {
+  const yesNo = { options: ['Yes', 'No'] };
+  const ask = (label: string) => outcome(field(label, 'radio', yesNo));
+  assert.equal(ask('Are you authorized to work in Argentina?'), 'Yes');
+  assert.match(ask('Are you legally authorized to work in the US?'), /^left/);
+  assert.match(ask('Are you legally authorized to work here?'), /^left/);
+  assert.match(ask('Do you need a visa to work in Argentina?'), /^left/);
+  assert.match(
+    ask('Are you authorized to work in Argentina without sponsorship?'),
+    /^left/,
+  );
+});
+
+test('forms: options must fit exactly one choice', () => {
+  assert.equal(pickOption(['Yes', 'No'], 'sí'), 'Yes');
+  assert.equal(
+    pickOption(['Argentina (+54)', 'Chile'], 'Argentina'),
+    'Argentina (+54)',
+  );
+  assert.equal(pickOption(['Córdoba, AR', 'Córdoba, ES'], 'Cordoba'), null);
+  assert.equal(pickOption(['Yes, with a visa', 'No'], 'Yes'), null);
+  assert.equal(
+    outcome(
+      field('English level', 'select', {
+        options: ['Basic', 'Advanced', 'Fluent'],
+      }),
+    ),
+    'Fluent',
+  );
+});
+
+test('forms: limits, letters, open and optional questions', () => {
+  assert.equal(outcome(field('Cover letter', 'textarea')), 'Letter.');
+  assert.match(
+    outcome(field('Cover letter', 'textarea', { maxLength: 3 })),
+    /longer than the 3/,
+  );
+  assert.equal(outcome(field('Why this company?', 'textarea')), 'open');
+  assert.equal(
+    outcome(field('Why do you want to work with our team?')),
+    'open',
+  );
+  assert.match(outcome(field('Additional comments', 'textarea')), /optional/);
+  assert.equal(outcome(field('How did you hear about us?')), 'LinkedIn');
+  assert.match(outcome(field('City', 'combobox')), /search list/);
+  assert.match(outcome(field('Notice period', 'number')), /pick it yourself/);
+});
+
+const model = (content: string) => {
+  const asked: string[] = [];
+  const llm = {
+    label: 'fake',
+    complete: async (m: { content: string }[]) => {
+      asked.push(m.map((x) => x.content).join('\n'));
+      return { content };
+    },
+  } as unknown as LLMProvider;
+  return { llm, asked };
+};
+
+test('forms: the everyday model sees questions only and cannot invent answers', async () => {
+  const shift = field('Are you comfortable with US hours?', 'select', {
+    key: 'x',
+    options: ['Yes', 'No'],
+  });
+  const other = field('Favourite colour', 'text', { key: 'y' });
+  const { llm, asked } = model(
+    '{"matches":{"f1":"a1","f2":"made-up","f9":"a1"}}',
+  );
+  assert.deepEqual(await recognizeFields(llm, [shift, other], answers), [
+    { key: 'x', value: 'Yes', source: 'recognized', check: true },
+  ]);
+  assert.ok(!asked[0]!.includes('"answer"'));
+  assert.ok(!asked[0]!.includes(cv.identity.email));
+  assert.deepEqual(
+    await recognizeFields(model('not json').llm, [shift], answers),
+    [],
+  );
+});
+
+test('forms: drafts go without contact details and respect the limit', async () => {
+  const { llm, asked } = model(
+    '{"answers":{"q1":"I built an app. Then I grew it a lot more.","q2":null}}',
+  );
+  const job = { ...fakeJob(), id: 1, createdAt: '' } as StoredJob;
+  const drafts = await draftAnswers(llm, cv, job, null, [
+    { key: 'a', label: 'What did you build?', maxLength: 20 },
+    { key: 'b', label: 'Your salary?', maxLength: null },
+  ]);
+  assert.deepEqual(drafts, { a: 'I built an app.', b: null });
+  for (const secret of [cv.identity.email, cv.identity.phone, 'Ana Example']) {
+    assert.ok(!asked[0]!.includes(secret), secret);
+  }
+  assert.equal(fitSentences('One long sentence without an end', 10), null);
+  await assert.rejects(
+    draftAnswers(model('sorry').llm, cv, job, null, [
+      { key: 'a', label: 'x', maxLength: null },
+    ]),
+    /usable answers/,
+  );
+});

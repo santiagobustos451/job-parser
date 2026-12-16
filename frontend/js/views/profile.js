@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { formAnswers } from './form-answers.js';
 import { fill, errorNotice, formatDate, h, toast } from '../dom.js';
 
 const EXAMPLE = `{
@@ -96,6 +97,7 @@ export async function render(root) {
         ),
         feedback,
       ),
+      cv ? await formAnswers() : null,
       h(
         'details',
         null,

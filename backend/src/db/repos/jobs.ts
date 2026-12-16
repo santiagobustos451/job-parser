@@ -621,6 +621,46 @@ export function getJobScores(jobId: number): JobTargetScore[] {
   }));
 }
 
+/** Jobs with the pages an application may start from; active = the user is working on it. */
+export function listApplyPages(): {
+  id: number;
+  title: string;
+  company: string | null;
+  urls: string[];
+  hasDrafts: boolean;
+  active: boolean;
+}[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT j.id, j.title, j.company, j.url, j.direct_url, j.apply_url,
+              COALESCE(s.status, 'new') AS status,
+              (SELECT MAX(d.id) FROM documents d
+               WHERE d.job_id = j.id AND d.kind IN ('resume', 'cover_letter')) AS draft
+       FROM jobs j LEFT JOIN job_status s ON s.job_id = j.id
+       WHERE j.duplicate_of IS NULL AND j.archived_at IS NULL
+       ORDER BY draft DESC, s.updated_at DESC, j.id DESC`,
+    )
+    .all() as {
+    id: number;
+    title: string;
+    company: string | null;
+    url: string;
+    direct_url: string | null;
+    apply_url: string | null;
+    status: JobStatusValue;
+    draft: number | null;
+  }[];
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    company: r.company,
+    urls: [r.url, r.direct_url, r.apply_url].filter((u) => u !== null),
+    hasDrafts: r.draft !== null,
+    active:
+      r.status === 'interested' || (r.draft !== null && r.status === 'new'),
+  }));
+}
+
 export function getJobStatus(jobId: number): JobStatus {
   const row = getDb()
     .prepare('SELECT status, rating, notes FROM job_status WHERE job_id = ?')

@@ -61,3 +61,27 @@ export function documentHtml(content: string, title: string): string {
   flush();
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escape(title)}</title><style>${STYLE}</style></head><body>${out.join('\n')}</body></html>`;
 }
+
+/** The draft without its layout marks, for pasting into a form. */
+export function plainText(content: string): string {
+  return content
+    .split(/\r?\n/)
+    .map((line) =>
+      line.replace(/^#{1,6}\s+/, '').replace(/\*\*(.+?)\*\*/g, '$1'),
+    )
+    .join('\n')
+    .trim();
+}
+
+/** "CV - Ana Example - Acme.pdf", with only characters every system accepts. */
+export function fileName(
+  kind: string,
+  person: string,
+  job: { title: string; company: string | null },
+): string {
+  const clean = `${kind} - ${person} - ${job.company ?? job.title}`
+    .replace(/[^\p{L}\p{N} .&-]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `${clean.slice(0, 100)}.pdf`;
+}

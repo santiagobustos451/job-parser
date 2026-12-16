@@ -1,3 +1,5 @@
+import { EMPTY_ANSWERS } from '../../domain/forms/match.ts';
+import type { FormAnswers } from '../../domain/forms/match.ts';
 import { getDb, transaction } from '../client.ts';
 import { modelLabel } from '../../llm/label.ts';
 import type {
@@ -183,6 +185,15 @@ export function setBrowserSettings(browser: BrowserSettings): void {
 
 export function setNotifySettings(notify: NotifySettings): void {
   writeKey('notify', notify);
+}
+
+/** Answers for application forms. */
+export function getFormAnswers(): FormAnswers {
+  return { ...EMPTY_ANSWERS, ...readKey<Partial<FormAnswers>>('form.answers') };
+}
+
+export function setFormAnswers(answers: FormAnswers): void {
+  writeKey('form.answers', answers);
 }
 
 /** Keyword-score weights learned from the user's ratings, or null for the defaults. */

@@ -1,11 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Job matches: assisted capture",
-  "version": "1.0.5",
-  "description": "Sends the job pages you browse to your local Job matches app and marks jobs you have already seen.",
-  "permissions": [
-    "storage"
-  ],
+  "version": "1.1.0",
+  "description": "Sends the job pages you browse to your local Job matches app, marks jobs you have seen, and fills in application forms when you ask.",
+  "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": [
     "http://127.0.0.1:3001/*",
     "https://*.linkedin.com/*",
@@ -15,9 +13,7 @@
   ],
   "background": {
     "service_worker": "background.js",
-    "scripts": [
-      "background.js"
-    ]
+    "scripts": ["background.js"]
   },
   "content_scripts": [
     {
@@ -27,13 +23,8 @@
         "https://*.computrabajo.com/*",
         "https://www.bumeran.com.ar/*"
       ],
-      "js": [
-        "boards.js",
-        "content.js"
-      ],
-      "css": [
-        "overlay.css"
-      ],
+      "js": ["boards.js", "content.js"],
+      "css": ["overlay.css"],
       "run_at": "document_idle"
     }
   ],
@@ -59,6 +50,12 @@
         "default": "Alt+Shift+A"
       },
       "description": "Start or stop auto-advance on this page"
+    },
+    "fill-form": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Fill in the application form on this page"
     }
   },
   "browser_specific_settings": {
@@ -66,9 +63,7 @@
       "id": "{52aa7459-bc89-4957-a9ee-6c7d2ca58464}",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
-        "required": [
-          "none"
-        ]
+        "required": ["none"]
       }
     }
   }

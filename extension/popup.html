@@ -4,17 +4,75 @@
     <meta charset="utf-8" />
     <title>Job matches</title>
     <style>
-      body { width: 320px; margin: 0; padding: 12px 14px; font: 14px/1.45 system-ui, sans-serif; color: #1a2233; }
-      h1 { font-size: 15px; margin: 0 0 6px; }
-      p { margin: 6px 0; }
-      .help { color: #5e6878; font-size: 12.5px; }
-      .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
-      button { font: inherit; padding: 5px 10px; border: 1px solid #c4cad3; border-radius: 6px; background: #fff; cursor: pointer; }
-      button.primary { background: #2b4bd6; border-color: #2b4bd6; color: #fff; }
-      label { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
-      .err { color: #b3261e; }
-      input[type='text'] { width: 100%; box-sizing: border-box; font: inherit; padding: 4px 6px; }
-      fieldset { border: 1px solid #dce0e6; border-radius: 6px; margin: 8px 0; padding: 6px 10px; }
+      body {
+        width: 320px;
+        margin: 0;
+        padding: 12px 14px;
+        font:
+          14px/1.45 system-ui,
+          sans-serif;
+        color: #1a2233;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0 0 6px;
+      }
+      p {
+        margin: 6px 0;
+      }
+      .help {
+        color: #5e6878;
+        font-size: 12.5px;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin: 8px 0;
+      }
+      button {
+        font: inherit;
+        padding: 5px 10px;
+        border: 1px solid #c4cad3;
+        border-radius: 6px;
+        background: #fff;
+        cursor: pointer;
+      }
+      button.primary {
+        background: #2b4bd6;
+        border-color: #2b4bd6;
+        color: #fff;
+      }
+      label {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        margin: 4px 0;
+      }
+      .err {
+        color: #b3261e;
+      }
+      select {
+        width: 100%;
+        font: inherit;
+        padding: 4px;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      input[type='text'] {
+        width: 100%;
+        box-sizing: border-box;
+        font: inherit;
+        padding: 4px 6px;
+      }
+      fieldset {
+        border: 1px solid #dce0e6;
+        border-radius: 6px;
+        margin: 8px 0;
+        padding: 6px 10px;
+      }
     </style>
   </head>
   <body>
@@ -31,11 +89,24 @@
     </div>
     <label><input type="checkbox" id="chain" /> When a search ends, open the next one</label>
     <fieldset>
+      <legend class="help">Application form on this page</legend>
+      <label for="job">For this job</label>
+      <select id="job"></select>
+      <div class="row">
+        <button id="fill" class="primary">Fill in this form</button>
+        <button id="sent">I sent it</button>
+      </div>
+      <p id="formStatus" class="help" role="status"></p>
+    </fieldset>
+    <fieldset>
       <legend class="help">Boards on the launch pad</legend>
       <label><input type="checkbox" value="linkedin" class="board" /> LinkedIn</label>
       <label><input type="checkbox" value="indeed" class="board" /> Indeed</label>
     </fieldset>
-    <p class="help">Keys: Alt+Shift+N next search, Alt+Shift+P next page, Alt+Shift+A auto-advance. Any key or click pauses auto-advance.</p>
+    <p class="help">
+      Keys: Alt+Shift+N next search, Alt+Shift+P next page, Alt+Shift+A auto-advance, Alt+Shift+F fill in a form. Any
+      key or click pauses auto-advance.
+    </p>
     <details>
       <summary class="help">App address</summary>
       <input type="text" id="api" placeholder="http://127.0.0.1:3001" />

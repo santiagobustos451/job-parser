@@ -1,4 +1,4 @@
-# Job matches: assisted capture
+# Job matches: assisted capture and form filling
 
 A browser extension for Firefox (140 or newer) and Chrome. It reads the job pages you browse on LinkedIn, Indeed, Computrabajo and Bumeran, sends them to the local app (http://127.0.0.1:3001), and marks jobs you have already seen. The app must be running.
 
@@ -16,3 +16,13 @@ A browser extension for Firefox (140 or newer) and Chrome. It reads the job page
 - Every results page you open or scroll is saved; a badge on each job shows its score or that you have seen it.
 - **Alt+Shift+A** starts auto-advance: it opens each new job so its description loads, then moves to the next page. Any key or click pauses it.
 - **Alt+Shift+P** goes to the next page.
+
+### Filling in application forms
+
+1. Save your answers once in the app: **Your CV** page, "Answers for application forms".
+2. On a page with an application form, press the extension's button, check the job, and press **Fill in this form** (or **Alt+Shift+F**).
+3. Green fields come from your details. Orange ones need a check. Red ones are left for you, and the panel says why.
+4. **Write drafts** asks the writing model to answer the open questions. **Attach CV** and **Attach cover letter** add the PDFs written for that job.
+5. Read everything and send it yourself, then press **I sent it** in the extension to log it.
+
+It never submits, never ticks boxes, never changes a field that has something in it, and leaves ID numbers, birth dates, gender, visas and passwords alone. The extension can only read a page when you ask it to fill that page. A form inside a frame from another site has to be opened in its own tab; the extension offers a button for that.

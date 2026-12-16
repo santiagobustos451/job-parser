@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Practice form: English</title>
+    <link rel="stylesheet" href="practice.css" />
+  </head>
+  <body>
+    <h1>Support Engineer at Example Corp</h1>
+    <p class="note">Practice form. Nothing here is sent anywhere.</p>
+    <form>
+      <label for="first">First Name *</label>
+      <input id="first" name="job_application[first_name]" autocomplete="given-name" required />
+      <label for="last">Last Name *</label>
+      <input id="last" name="job_application[last_name]" autocomplete="family-name" required />
+      <label>Email * <input id="email" type="email" required /></label>
+      <label for="phone">Phone</label>
+      <input id="phone" type="tel" />
+      <label for="where">Where are you located?</label>
+      <input id="where" />
+      <label for="li">LinkedIn Profile</label>
+      <input id="li" />
+      <label for="resume">Resume/CV *</label>
+      <input id="resume" type="file" accept=".pdf" />
+      <label for="cover">Cover Letter</label>
+      <input id="cover" type="file" accept=".pdf" />
+      <label for="why">Why do you want to work at Example Corp?</label>
+      <textarea id="why" maxlength="300"></textarea>
+      <label for="english">What is your English proficiency level?</label>
+      <select id="english">
+        <option value="">Select...</option>
+        <option value="1">Basic</option>
+        <option value="2">Intermediate</option>
+        <option value="3">Advanced</option>
+        <option value="4">Fluent</option>
+      </select>
+      <label for="salary">What is your expected monthly salary in USD?</label>
+      <input id="salary" type="number" />
+      <fieldset>
+        <legend>Are you legally authorized to work in Argentina?</legend>
+        <label><input type="radio" name="auth" value="1" /> Yes</label>
+        <label><input type="radio" name="auth" value="0" /> No</label>
+      </fieldset>
+      <label for="shift">Are you comfortable working US hours?</label>
+      <select id="shift">
+        <option value="">Please select</option>
+        <option value="y">Yes</option>
+        <option value="n">No</option>
+      </select>
+      <label><input id="consent" type="checkbox" /> I agree to the privacy policy</label>
+      <button>Submit application</button>
+    </form>
+    <script src="practice.js"></script>
+  </body>
+</html>

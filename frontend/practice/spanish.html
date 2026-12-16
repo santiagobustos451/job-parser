@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Formulario de práctica: español</title>
+    <link rel="stylesheet" href="practice.css" />
+  </head>
+  <body>
+    <h1>Analista Funcional en Empresa de Ejemplo</h1>
+    <p class="note">Formulario de práctica. No se envía a ningún lado.</p>
+    <form>
+      <div class="field"><label>Nombre y apellido</label><input id="nombre" /></div>
+      <div class="field"><span class="form-label">Correo electrónico</span><input id="correo" type="text" /></div>
+      <div class="field"><label>Teléfono celular</label><input id="cel" type="text" /></div>
+      <div class="field"><label>DNI</label><input id="dni" /></div>
+      <div class="field"><label>Fecha de nacimiento</label><input id="nacimiento" type="date" /></div>
+      <div class="field"><label>Ciudad</label><input id="ciudad" /></div>
+      <div class="field">
+        <label for="pais">País</label>
+        <select id="pais">
+          <option value="">Seleccioná una opción</option>
+          <option>Argentina</option>
+          <option>Chile</option>
+          <option>Uruguay</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="ars">Remuneración pretendida mensual en pesos argentinos</label>
+        <input id="ars" type="number" />
+      </div>
+      <div class="field">
+        <label for="neto">Remuneración pretendida</label>
+        <input id="neto" />
+      </div>
+      <div class="field">
+        <label for="actual">Remuneración actual en pesos</label>
+        <input id="actual" />
+      </div>
+      <div class="field">
+        <p class="question">¿Tenés disponibilidad para viajar?</p>
+        <label><input type="radio" name="viajar" value="si" /> Sí</label>
+        <label><input type="radio" name="viajar" value="no" /> No</label>
+      </div>
+      <div class="field">
+        <label for="ingles">Nivel de inglés</label>
+        <select id="ingles">
+          <option value="">Elegí</option>
+          <option>Básico</option>
+          <option>Intermedio</option>
+          <option>Avanzado</option>
+          <option>Bilingüe</option>
+        </select>
+      </div>
+      <div class="field"><label for="inicio">Disponibilidad para comenzar</label><input id="inicio" /></div>
+      <div class="field"><label for="carta">Carta de presentación</label><textarea id="carta"></textarea></div>
+      <div class="field"><label for="coment">Comentarios adicionales</label><textarea id="coment"></textarea></div>
+      <div class="field"><label for="cv">Adjuntá tu CV</label><input id="cv" type="file" /></div>
+      <button>Postularme</button>
+    </form>
+    <script src="practice.js"></script>
+  </body>
+</html>

@@ -8,7 +8,7 @@ import { getSettings } from '../db/repos/settings.ts';
 import { listTargets } from '../db/repos/targets.ts';
 import { applyLabel } from '../domain/apply.ts';
 import { jobButtons } from '../domain/digest.ts';
-import { documentHtml } from '../domain/document-html.ts';
+import { documentHtml, fileName } from '../domain/document-html.ts';
 import type { DraftLanguage } from '../domain/prompts/application.ts';
 import type { StoredJob } from '../jobs/types.ts';
 import type { LLMProvider } from '../llm/provider.ts';
@@ -97,14 +97,6 @@ function changeKeyboard(r: Review): Keyboard {
       .map((t) => [choice(`Focus: ${t.name}`, { focus: t.id })]),
     [{ text: '‹ Back', data: reviewData('v', r) }],
   ];
-}
-
-function fileName(kind: string, person: string, job: StoredJob): string {
-  const clean = `${kind} - ${person} - ${job.company ?? job.title}`
-    .replace(/[^\p{L}\p{N} .&-]+/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return `${clean.slice(0, 100)}.pdf`;
 }
 
 async function prepare(

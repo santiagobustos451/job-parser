@@ -353,10 +353,18 @@ export function isArchived(jobId: number): boolean {
 export function markFound(jobId: number, datePosted: string | null): void {
   getDb()
     .prepare(
-      `UPDATE jobs SET archived_at = NULL, last_found_at = datetime('now')
+      `UPDATE jobs SET archived_at = NULL, last_found_at = datetime('now'),
+         date_posted = CASE WHEN ? > COALESCE(date_posted, '') THEN ? ELSE date_posted END
        WHERE id = ? AND (? IS NULL OR date(?) >= date('now', ?))`,
     )
-    .run(jobId, datePosted, datePosted, `-${ARCHIVE_AFTER_DAYS} days`);
+    .run(
+      datePosted,
+      datePosted,
+      jobId,
+      datePosted,
+      datePosted,
+      `-${ARCHIVE_AFTER_DAYS} days`,
+    );
 }
 
 export function linkJobTarget(jobId: number, targetId: string): void {

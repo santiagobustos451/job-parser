@@ -18,8 +18,8 @@ import {
 } from './computrabajo-parse.ts';
 import type { DetailOffer, RawCard } from './computrabajo-parse.ts';
 
-/** The detail fixture was posted on 2026-09-23; tests run "one day later". */
-const FIXTURE_NOW = () => Date.parse('2026-09-24T12:00:00');
+/** The detail fixture was posted on 2026-09-23 and renewed on 2026-10-25; tests run "one day later". */
+const FIXTURE_NOW = () => Date.parse('2026-10-26T12:00:00');
 
 const fixtures = join(import.meta.dirname, '__fixtures__');
 const detail: DetailOffer = JSON.parse(
@@ -57,6 +57,12 @@ test('hoursSince', () => {
   assert.equal(hoursSince('Hace 1 semana'), 168);
   assert.equal(hoursSince('Hace 1 mes'), 720);
   assert.equal(hoursSince('Hoy'), 0);
+  assert.equal(hoursSince('Ayer'), 24);
+  assert.equal(hoursSince('Más de 30 días'), 31 * 24);
+  const now = new Date(2026, 11, 16, 12).getTime();
+  assert.equal(hoursSince('19 de noviembre', now), 27 * 24 + 12);
+  // No year on the site: a later date was last year's.
+  assert.equal(hoursSince('20 de diciembre', now), 361 * 24 + 12);
   assert.equal(hoursSince('algo raro'), null);
 });
 
@@ -66,7 +72,8 @@ test('detailToJob maps the fields we use', () => {
   assert.equal(job.sourceId, card.id);
   assert.equal(job.company, 'Yel');
   assert.equal(job.location, 'Córdoba, Córdoba, Argentina');
-  assert.equal(job.datePosted, '2026-09-23');
+  // The renewed date, as the site shows it.
+  assert.equal(job.datePosted, '2026-10-25');
   assert.ok(job.description.startsWith('En Yel'));
   // No hash, absolute URL.
   assert.equal(
@@ -86,16 +93,19 @@ test('detailToJob maps the fields we use', () => {
 test('detailToJob: remote flag and salary rules', () => {
   const remote = detailToJob(
     card,
-    { o: { ...detail.o, iwt: 2, smin: 100, smax: 200 } },
+    { o: { ...detail.o, iwt: 2, smin: 900000, smax: 1200000 } },
     ar,
   );
   assert.equal(remote.isRemote, true);
   assert.deepEqual(remote.salary, {
-    min: 100,
-    max: 200,
+    min: 900000,
+    max: 1200000,
     currency: 'ARS',
     interval: null,
   });
+  // An amount typed only to fill the field.
+  const filler = detailToJob(card, { o: { smin: 2222, smax: 2222 } }, ar);
+  assert.equal(filler.salary.max, null);
   const onlyMin = detailToJob(card, { o: { smin: 100, smax: 0 } }, ar);
   assert.equal(onlyMin.salary.min, null);
   const unknown = detailToJob(
@@ -247,7 +257,7 @@ test('source.fetch: skips detail calls for known jobs, drops stale cards, report
           cards: [
             { ...card, id: 'NEW' },
             { ...card, id: 'KNOWN' },
-            { ...card, id: 'OLD', age: 'Hace 9 días' },
+            { ...card, id: 'OLD', age: 'Hace 20 días' },
             { ...card, id: 'BAD' },
             { ...card, id: 'NEW' },
           ],
@@ -396,11 +406,11 @@ test('source.fetch: shortened searches are remembered, and stop at two words', a
 
 test('source.fetch: a posting older than the window is dropped by its date; a page of known jobs ends the paging', async () => {
   await withDetailServer(async (base) => {
-    // Ten days after the fixture's posting date; the window is 72 hours.
+    // Three weeks after the fixture was renewed; this board looks back two.
     const late = createComputrabajoSource({
       detailBase: base,
       sleep: instant,
-      now: () => Date.parse('2026-10-03T12:00:00'),
+      now: () => Date.parse('2026-11-15T12:00:00'),
     });
     const old = await late.fetch(
       request,
@@ -435,6 +445,46 @@ test('source.fetch: a posting older than the window is dropped by its date; a pa
       ),
     );
     assert.equal(visited.length, 1);
-    assert.deepEqual(result.jobs, [known]);
+    assert.deepEqual(
+      result.jobs.map((j) => j.sourceId),
+      ['K'],
+    );
+  });
+});
+
+test('source.fetch: a renewed posting is current again, and unwanted titles cost no detail request', async () => {
+  await withDetailServer(async (base, requested) => {
+    const known = {
+      ...detailToJob({ ...card, id: 'K' }, detail, ar),
+      datePosted: '2026-08-01',
+    };
+    const visited: string[] = [];
+    const noise = { ...card, id: 'X', title: 'Operario de Producción' };
+    const source = createComputrabajoSource({
+      detailBase: base,
+      sleep: instant,
+      now: FIXTURE_NOW,
+    });
+    const result = await source.fetch(request, {
+      ...ctxFor(
+        fakeBrowser(
+          [
+            { total: 90, cards: [{ ...card, id: 'K', age: 'Ayer' }, noise] },
+            { total: 90, cards: [noise] },
+            { total: 90, cards: [{ ...card, id: 'NEXT' }] },
+          ],
+          visited,
+        ),
+        { K: known },
+      ),
+      acceptTitle: (title) => title.includes('Analista'),
+    });
+    assert.deepEqual(
+      result.jobs.map((j) => [j.sourceId, j.datePosted]),
+      [['K', '2026-10-25']],
+    );
+    assert.deepEqual(requested, []);
+    // The second page had nothing wanted, so the third was not opened.
+    assert.equal(visited.length, 2);
   });
 });

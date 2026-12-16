@@ -8,6 +8,7 @@ import type {
 } from '../source.ts';
 import type { Job } from '../types.ts';
 import { tagFound } from '../types.ts';
+import { isoDate, wantsTitle } from './feed-util.ts';
 import {
   countryFor,
   detailToJob,
@@ -18,6 +19,11 @@ import type { DetailOffer, RawCard } from './computrabajo-parse.ts';
 
 const DETAIL_BASE = 'https://oferta.computrabajo.com';
 const PAGE_SIZE = 20;
+/**
+ * Local jobs stay open for weeks and there are few of them, so this board looks
+ * back at least this far, whatever the run's window.
+ */
+const MIN_WINDOW_HOURS = 14 * 24;
 
 export type ComputrabajoOptions = {
   detailBase?: string;
@@ -64,7 +70,11 @@ export function readSearchPage(): PageRead {
         age:
           [...el.querySelectorAll('p, div, span')]
             .map((n) => text(n))
-            .find((t) => /^hace \d+ \S+$/i.test(t)) ?? null,
+            .find((t) =>
+              /^(hace \d+ \S+|hoy|ayer|m[aá]s de \d+ d[ií]as|\d{1,2} de [a-z]+)$/i.test(
+                t,
+              ),
+            ) ?? null,
       };
     },
   );
@@ -102,15 +112,15 @@ export function createComputrabajoSource(
   async function collectCards(
     page: Page,
     urlFor: (n: number) => string,
-    limit: number,
     maxPages: number,
     errors: string[],
     label: string,
     isKnown: (id: string) => boolean,
+    isWanted: (title: string) => boolean,
   ): Promise<{ cards: RawCard[]; failed: boolean }> {
     const cards: RawCard[] = [];
     let failed = false;
-    for (let n = 1; n <= maxPages && cards.length < limit; n++) {
+    for (let n = 1; n <= maxPages; n++) {
       if (n > 1) await sleep(pageDelay());
       const response = await page.goto(urlFor(n), {
         waitUntil: 'domcontentloaded',
@@ -136,12 +146,13 @@ export function createComputrabajoSource(
       if (
         read.cards.length === 0 ||
         (read.total !== null && n * PAGE_SIZE >= read.total) ||
-        // Results come newest first: a page of jobs we already have means the rest is older.
+        // The best matches come first: a page without a wanted title means the rest is noise.
+        !read.cards.some((card) => isWanted(card.title)) ||
         read.cards.every((card) => card.id !== '' && isKnown(card.id))
       )
         break;
     }
-    return { cards: cards.slice(0, limit), failed };
+    return { cards, failed };
   }
 
   return {
@@ -171,6 +182,7 @@ export function createComputrabajoSource(
         };
       }
       const maxPages = ctx.settings.maxPagesPerQuery;
+      const windowHours = Math.max(ctx.settings.hoursOld, MIN_WINDOW_HOURS);
       const seen = new Set<string>();
       /** "location|term" -> whether that search found anything. */
       const tried = new Map<string, boolean>();
@@ -181,7 +193,7 @@ export function createComputrabajoSource(
         const posted = job.datePosted ? Date.parse(job.datePosted) : NaN;
         return (
           Number.isNaN(posted) ||
-          now() - posted <= (ctx.settings.hoursOld + 24) * 3600 * 1000
+          now() - posted <= (windowHours + 24) * 3600 * 1000
         );
       };
 
@@ -189,12 +201,19 @@ export function createComputrabajoSource(
         for (const card of cards) {
           if (!card.id || seen.has(card.id)) continue;
           seen.add(card.id);
-          const age = card.age ? hoursSince(card.age) : null;
-          if (age !== null && age > ctx.settings.hoursOld) continue;
+          const age = card.age ? hoursSince(card.age, now()) : null;
+          if (age !== null && age > windowHours) continue;
+          // A title no target wants would be rejected after the detail request.
+          if (!wantsTitle(card.title, ctx)) continue;
 
           const known = ctx.knownJob('computrabajo', card.id);
           if (known) {
-            if (fresh(known)) jobs.push(known);
+            // The employer may have renewed it since it was saved.
+            const job =
+              age === null
+                ? known
+                : { ...known, datePosted: isoDate(now() - age * 3600 * 1000) };
+            if (fresh(job)) jobs.push(job);
             continue;
           }
           try {
@@ -226,11 +245,11 @@ export function createComputrabajoSource(
                 const { cards, failed } = await collectCards(
                   page,
                   (n) => searchUrl(country, term, location, n),
-                  ctx.settings.resultsWanted,
                   maxPages,
                   errors,
                   label,
                   (id) => ctx.knownJob('computrabajo', id) !== null,
+                  (title) => wantsTitle(title, ctx),
                 );
                 tried.set(key, cards.length > 0);
                 if (failed) break;

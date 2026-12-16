@@ -67,14 +67,46 @@ const UNIT_HOURS: [RegExp, number][] = [
   [/^mes(es)?$/, 24 * 30],
 ];
 
-/** "Hace 16 horas" -> 16, "Hace 2 días" -> 48. Null when the text is not understood. */
-export function hoursSince(text: string): number | null {
+const MONTHS = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+];
+
+/**
+ * "Hace 16 horas" -> 16, "Ayer" -> 24, "Más de 30 días" -> 744,
+ * "19 de noviembre" -> hours since then. Null when the text is not understood.
+ */
+export function hoursSince(text: string, now = Date.now()): number | null {
   const normalized = normalizeText(text).replace(/\s+/g, ' ').trim();
   if (normalized === 'hoy') {
     return 0;
   }
   if (normalized === 'ayer') {
     return 24;
+  }
+  const over = /^mas de (\d+) dias$/.exec(normalized);
+  if (over) {
+    return (Number(over[1]) + 1) * 24;
+  }
+  const dated = /^(\d{1,2}) de ([a-z]+)$/.exec(normalized);
+  const month = dated ? MONTHS.indexOf(dated[2] as string) : -1;
+  if (dated && month >= 0) {
+    const day = new Date(now);
+    day.setHours(0, 0, 0, 0);
+    day.setMonth(month, Number(dated[1]));
+    // The site leaves the year out: a date to come was last year's.
+    if (day.getTime() > now) day.setFullYear(day.getFullYear() - 1);
+    return Math.round((now - day.getTime()) / 3_600_000);
   }
   const match = /^hace (\d+) (\S+)/.exec(normalized);
   if (!match) {
@@ -105,7 +137,10 @@ export type DetailOffer = {
     c?: string;
     l?: string;
     iwt?: number;
+    /** First published. */
     pt?: string;
+    /** Last renewed by the employer: the date the site shows. */
+    dlu?: string;
     smin?: number;
     smax?: number;
     ur?: string;
@@ -137,6 +172,9 @@ export function absoluteUrl(country: Country, href: string): string {
   return url.href;
 }
 
+/** Employers type amounts like 2222 to get past the field: no monthly pay is this low. */
+const MIN_REAL_PAY_ARS = 200_000;
+
 export function detailToJob(
   card: RawCard,
   detail: DetailOffer,
@@ -149,7 +187,10 @@ export function detailToJob(
   const place = [o.c, o.l, country.name]
     .filter((p): p is string => !!p?.trim())
     .join(', ');
-  const hasSalary = (o.smin ?? 0) > 0 && (o.smax ?? 0) > 0;
+  const hasSalary =
+    (o.smin ?? 0) > 0 &&
+    (o.smax ?? 0) > 0 &&
+    !(country.code === 'ar' && (o.smax as number) < MIN_REAL_PAY_ARS);
   return {
     source: 'computrabajo',
     sourceId: card.id,
@@ -158,7 +199,7 @@ export function detailToJob(
     location: place,
     url: absoluteUrl(country, card.href),
     directUrl: null,
-    datePosted: o.pt ? o.pt.slice(0, 10) : null,
+    datePosted: (o.dlu ?? o.pt)?.slice(0, 10) ?? null,
     description,
     isRemote: remoteFlag(
       o.iwt,

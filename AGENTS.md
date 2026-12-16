@@ -77,7 +77,9 @@ src/llm/                      provider.ts, openai.ts (fetch, retries 429/5xx), s
 src/domain/llm-models.ts      saved-model library: add/update/remove (not while a search runs), slots, test call
 src/jobs/                     jobspy.ts (ONLY file importing ts-jobspy), types.ts, remote.ts (work mode from text), source.ts (JobSource registry + fetchFromSources, per-board SourceReport), sources/ (jobspy-source.ts, linkedin*.ts (linkedin-account*.ts: signed in, visible browser), computrabajo*.ts, bumeran.ts (browser), getonbrd.ts, remotive.ts, remoteok.ts, himalayas.ts, weworkremotely.ts, company-boards.ts (Greenhouse/Lever/Ashby from `search.companyBoards`), feed-util.ts; see sources-plan.md and practical-plan.md)
 src/browser/                  session.ts (ONLY file importing playwright-core: shared visible window, screen placement), chromium.ts, screens.ts
-src/notify/telegram.ts        Telegram Bot API over fetch (send, find chat); used by runs/digest-run.ts and domain/digest.ts
+src/notify/telegram.ts        Telegram Bot API over fetch (send, files, buttons, updates, find chat)
+src/runs/telegram-bot.ts      digest buttons: prepare / skip / redo / approve / sent. Runs inside the API process; acts only on buttons from the saved chat, never on text
+src/runs/draft-document.ts    one CV or cover letter through a model; domain/document-html.ts + htmlToPdf (browser/session.ts) make the PDF
 src/db/                       client.ts (getDb, transaction), migrate.ts, migrations/, repos/*.ts (one per table group)
 src/types/                    master-profile, target, settings
 src/cli/                      search.ts, seed-dev.ts, seed-dev-data.ts, lib/helpers.ts

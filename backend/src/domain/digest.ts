@@ -1,8 +1,12 @@
 // Builds the notification digest: plain data in, Telegram-HTML blocks out.
-import { escapeHtml } from '../notify/telegram.ts';
+import { escapeHtml, isWebUrl } from '../notify/telegram.ts';
+import type { Button } from '../notify/telegram.ts';
 import type { SourceReport } from '../jobs/source.ts';
 
+export type DigestBlock = { text: string; buttons?: Button[] };
+
 export type DigestJob = {
+  id: number;
   title: string;
   company: string | null;
   location: string | null;
@@ -27,13 +31,28 @@ const BOARD_PROBLEM: Partial<Record<SourceReport['status'], string>> = {
   empty: 'returned no jobs',
 };
 
-function jobBlock(job: DigestJob): string {
+/** The buttons of job `number` in a digest, read by runs/telegram-bot.ts. */
+export function jobButtons(
+  number: number,
+  job: { id: number; url: string },
+  skipped = false,
+): Button[] {
+  return [
+    { text: `${number} · Prepare`, data: `p:${job.id}` },
+    skipped
+      ? { text: `${number} · Undo skip`, data: `u:${job.id}` }
+      : { text: `${number} · Skip`, data: `s:${job.id}` },
+    ...(isWebUrl(job.url) ? [{ text: `${number} · Open`, url: job.url }] : []),
+  ];
+}
+
+function jobBlock(job: DigestJob, number: number): string {
   const mode = job.workMode
     ? { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' }[job.workMode]
     : null;
   const place = [job.location, mode].filter(Boolean).join(' · ');
   const lines = [
-    `<b>${Math.round(job.rank)}</b> · <a href="${escapeHtml(job.url)}">${escapeHtml(job.title)}</a>`,
+    `${number}. <b>${Math.round(job.rank)}</b> · <a href="${escapeHtml(job.url)}">${escapeHtml(job.title)}</a>`,
     escapeHtml([job.company, place].filter(Boolean).join(' — ')),
   ];
   const facts = [
@@ -59,20 +78,26 @@ export function buildDigest(input: {
   /** Null when no search ran before this digest. */
   sources: SourceReport[] | null;
   searchError: string | null;
-}): string[] {
+}): DigestBlock[] {
   const { jobs, leftOut } = input;
-  const blocks: string[] = [];
+  const blocks: DigestBlock[] = [];
+  const add = (text: string) => blocks.push({ text });
   if (jobs.length === 0) {
-    blocks.push(
+    add(
       leftOut > 0
         ? `No new jobs worth a look today (${leftOut} below your score floor).`
         : 'No new jobs today.',
     );
   } else {
-    blocks.push(
+    add(
       `<b>${jobs.length} new ${jobs.length === 1 ? 'job' : 'jobs'}</b>${leftOut > 0 ? ` (${leftOut} more in the app)` : ''}`,
     );
-    blocks.push(...jobs.map(jobBlock));
+    jobs.forEach((job, i) =>
+      blocks.push({
+        text: jobBlock(job, i + 1),
+        buttons: jobButtons(i + 1, job),
+      }),
+    );
   }
 
   const problems: string[] = [];
@@ -84,7 +109,7 @@ export function buildDigest(input: {
     if (problem) problems.push(`${escapeHtml(source.label)}: ${problem}`);
   }
   if (problems.length > 0) {
-    blocks.push(`<i>Job boards</i>\n${problems.join('\n')}`);
+    add(`<i>Job boards</i>\n${problems.join('\n')}`);
   }
   return blocks;
 }

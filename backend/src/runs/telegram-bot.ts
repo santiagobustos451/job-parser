@@ -1,0 +1,381 @@
+// Listens to the buttons of the digest: prepare, review and log applications.
+// Only buttons are read, and only from the saved chat; text messages are never acted on.
+import { getApplication, updateApplication } from '../db/repos/applications.ts';
+import { listDocuments } from '../db/repos/documents.ts';
+import { getJob, getJobStatus, setJobStatus } from '../db/repos/jobs.ts';
+import { getProfile } from '../db/repos/profile.ts';
+import { getSettings } from '../db/repos/settings.ts';
+import { listTargets } from '../db/repos/targets.ts';
+import { applyLabel } from '../domain/apply.ts';
+import { jobButtons } from '../domain/digest.ts';
+import { documentHtml } from '../domain/document-html.ts';
+import type { DraftLanguage } from '../domain/prompts/application.ts';
+import type { StoredJob } from '../jobs/types.ts';
+import type { LLMProvider } from '../llm/provider.ts';
+import { tryGetLLM } from '../llm/slots.ts';
+import {
+  answerButton,
+  editButtons,
+  escapeHtml,
+  getUpdates,
+  isWebUrl,
+  sendFile,
+  sendTelegram,
+} from '../notify/telegram.ts';
+import type {
+  Button,
+  ButtonPress,
+  Keyboard,
+  TelegramTarget,
+} from '../notify/telegram.ts';
+import { draftDocument } from './draft-document.ts';
+
+export type BotDeps = {
+  fetchImpl: typeof fetch;
+  toPdf: (html: string) => Promise<Uint8Array>;
+  llm: () => LLMProvider | null;
+};
+
+const LANGUAGES: Record<string, DraftLanguage | undefined> = {
+  auto: undefined,
+  es: 'es',
+  en: 'en',
+};
+/** Telegram's limit for the data behind a button, in bytes. */
+const MAX_DATA = 64;
+
+/** Jobs being prepared now, so a second tap does not write them twice. */
+const preparing = new Set<number>();
+/** One at a time: the writing model may be a small local one. */
+let queue: Promise<void> = Promise.resolve();
+
+/** Resolves when everything asked for so far is prepared. For tests. */
+export const whenPrepared = (): Promise<void> => queue;
+
+/** Buttons under the drafts. Their data carries the choices, so they work after a restart. */
+function reviewKeyboard(
+  jobId: number,
+  language: string,
+  focus: string,
+  resumeId: number,
+  letterId: number,
+): Keyboard {
+  const mark = (on: boolean, label: string) => (on ? `• ${label}` : label);
+  const focuses = listTargets()
+    .filter((t) => t.enabled)
+    .map((t) => ({
+      text: mark(focus === t.id, `Focus: ${t.name}`),
+      data: `r:${jobId}:${language}:${t.id}`,
+    }))
+    .filter((b) => Buffer.byteLength(b.data) <= MAX_DATA);
+  return [
+    [
+      { text: 'Approve', data: `a:${jobId}:${resumeId}:${letterId}` },
+      { text: 'Redo', data: `r:${jobId}:${language}:${focus}` },
+    ],
+    [
+      {
+        text: mark(language === 'es', 'Redo in Spanish'),
+        data: `r:${jobId}:es:${focus}`,
+      },
+      {
+        text: mark(language === 'en', 'Redo in English'),
+        data: `r:${jobId}:en:${focus}`,
+      },
+    ],
+    ...focuses.map((b): Button[] => [b]),
+  ];
+}
+
+function fileName(kind: string, person: string, job: StoredJob): string {
+  const clean = `${kind} - ${person} - ${job.company ?? job.title}`
+    .replace(/[^\p{L}\p{N} .&-]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `${clean.slice(0, 100)}.pdf`;
+}
+
+async function prepare(
+  target: TelegramTarget,
+  job: StoredJob,
+  language: string,
+  focus: string,
+  deps: BotDeps,
+): Promise<void> {
+  const profile = getProfile();
+  const llm = deps.llm();
+  if (!profile) throw new Error('no CV is loaded. Add it in the app');
+  if (!llm) {
+    throw new Error('no writing model is set. Add one in Settings');
+  }
+  const { masterCv } = profile;
+  const options = {
+    layout: 'markdown' as const,
+    language: LANGUAGES[language],
+    focus: listTargets().find((t) => t.id === focus)?.name,
+  };
+  const resume = await draftDocument(masterCv, job, 'resume', llm, options);
+  const letter = await draftDocument(
+    masterCv,
+    job,
+    'cover_letter',
+    llm,
+    options,
+  );
+
+  // Both PDFs are made before anything is sent, so a failure leaves no half set.
+  const person = masterCv.identity.name;
+  const files: { name: string; pdf: Uint8Array }[] = [];
+  for (const { document, label } of [
+    { document: resume, label: 'CV' },
+    { document: letter, label: 'Cover letter' },
+  ]) {
+    const name = fileName(label, person, job);
+    files.push({
+      name,
+      pdf: await deps.toPdf(documentHtml(document.content, name)),
+    });
+  }
+  for (const { name, pdf } of files) {
+    await sendFile(target, name, pdf, deps.fetchImpl);
+  }
+
+  const how = applyLabel(job.apply);
+  const text = [
+    `<b>${escapeHtml(job.title)}</b>${job.company ? ` — ${escapeHtml(job.company)}` : ''}`,
+    how ? `Apply ${escapeHtml(how)}.` : null,
+    'Read both files before approving: the model can overstate your experience.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  await sendTelegram(
+    target,
+    [
+      {
+        text,
+        keyboard: reviewKeyboard(job.id, language, focus, resume.id, letter.id),
+      },
+    ],
+    deps.fetchImpl,
+  );
+}
+
+function queuePreparation(
+  target: TelegramTarget,
+  job: StoredJob,
+  language: string,
+  focus: string,
+  deps: BotDeps,
+): string {
+  if (preparing.has(job.id)) return 'Already writing that one';
+  preparing.add(job.id);
+  queue = queue
+    .then(() => prepare(target, job, language, focus, deps))
+    .catch((error) =>
+      sendTelegram(
+        target,
+        [
+          `Could not prepare <b>${escapeHtml(job.title)}</b>: ${escapeHtml(error instanceof Error ? error.message : String(error))}`,
+        ],
+        deps.fetchImpl,
+      ),
+    )
+    .catch((error) => console.error('Telegram bot:', error))
+    .finally(() => preparing.delete(job.id));
+  return 'Writing your CV and cover letter. This takes a few minutes';
+}
+
+/** True when both documents are saved drafts of this job. */
+function ownDrafts(jobId: number, resumeId: number, letterId: number) {
+  const documents = listDocuments(jobId);
+  return (
+    documents.some((d) => d.id === resumeId && d.kind === 'resume') &&
+    documents.some((d) => d.id === letterId && d.kind === 'cover_letter')
+  );
+}
+
+/** Redraws one job's row in a digest message, keeping the others. */
+function withRow(
+  keyboard: Keyboard,
+  job: StoredJob,
+  skipped: boolean,
+): Keyboard {
+  return keyboard.map((row) => {
+    const own = row.find((b) => 'data' in b && b.data === `p:${job.id}`);
+    const number = Number.parseInt(own?.text ?? '', 10);
+    return Number.isInteger(number) ? jobButtons(number, job, skipped) : row;
+  });
+}
+
+/** Acts on one button press. Returns the short notice shown to the user. */
+async function act(
+  press: ButtonPress,
+  target: TelegramTarget,
+  deps: BotDeps,
+): Promise<string> {
+  const [action, id, first = '', second = ''] = press.data.split(':');
+  const job = getJob(Number(id));
+  if (!job) return 'That job is no longer saved';
+  const status = getJobStatus(job.id);
+
+  switch (action) {
+    case 'p':
+      return queuePreparation(target, job, 'auto', 'auto', deps);
+    case 'r':
+      return queuePreparation(target, job, first, second, deps);
+    case 's':
+    case 'u': {
+      const skip = action === 's';
+      if (status.status === 'applied') return 'You already applied to this one';
+      setJobStatus(job.id, { ...status, status: skip ? 'skipped' : 'new' });
+      await editButtons(
+        target,
+        press.messageId,
+        withRow(press.keyboard, job, skip),
+        deps.fetchImpl,
+      );
+      return skip ? 'Skipped' : 'Back in your matches';
+    }
+    case 'a': {
+      if (!ownDrafts(job.id, Number(first), Number(second))) {
+        return 'Those drafts are no longer saved';
+      }
+      const rows: Keyboard = [
+        [{ text: 'I sent it', data: `d:${job.id}:${first}:${second}` }],
+      ];
+      if (isWebUrl(job.apply.url)) {
+        rows.unshift([{ text: 'Open where to apply', url: job.apply.url }]);
+      }
+      await editButtons(target, press.messageId, rows, deps.fetchImpl);
+      return job.apply.method === 'email'
+        ? `Approved. Email both files to ${job.apply.email}, then tap "I sent it"`
+        : 'Approved. Apply with both files, then tap "I sent it"';
+    }
+    case 'd': {
+      if (!ownDrafts(job.id, Number(first), Number(second))) {
+        return 'Those drafts are no longer saved';
+      }
+      setJobStatus(job.id, { ...status, status: 'applied' });
+      const entry = getApplication(job.id);
+      if (!entry) throw new Error('The application could not be logged');
+      updateApplication(job.id, {
+        ...entry,
+        resumeDocumentId: Number(first),
+        coverLetterDocumentId: Number(second),
+      });
+      await editButtons(
+        target,
+        press.messageId,
+        isWebUrl(job.url) ? [[{ text: 'Applied ✓', url: job.url }]] : [],
+        deps.fetchImpl,
+      );
+      return 'Logged in Applications';
+    }
+    default:
+      return 'That button is from an older version';
+  }
+}
+
+export async function handlePress(
+  press: ButtonPress,
+  target: TelegramTarget,
+  deps: BotDeps,
+): Promise<void> {
+  // Anyone can find a bot; only the saved private chat may use it.
+  if (press.chatId !== target.chatId || press.fromId !== target.chatId) return;
+  let notice: string;
+  try {
+    notice = await act(press, target, deps);
+  } catch (error) {
+    notice = error instanceof Error ? error.message : String(error);
+  }
+  // A press made while the app was off is too old to answer, but it still counts.
+  await answerButton(target.token, press.id, notice, deps.fetchImpl).catch(
+    () => undefined,
+  );
+}
+
+const RETRY_MS = 30_000;
+const IDLE_MS = 10_000;
+
+let botDeps: BotDeps | null = null;
+let stopPolling: AbortController | null = null;
+let loop: Promise<void> | null = null;
+let lastChat: { chatId: string; name: string } | null = null;
+
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done);
+  });
+
+async function poll(signal: AbortSignal, deps: BotDeps): Promise<void> {
+  let offset = 0;
+  let lastError = '';
+  while (!signal.aborted) {
+    const { telegramToken: token, telegramChatId: chatId } =
+      getSettings().notify;
+    if (!token || !chatId) {
+      await pause(IDLE_MS, signal);
+      continue;
+    }
+    try {
+      const updates = await getUpdates(token, offset, signal, deps.fetchImpl);
+      lastError = '';
+      for (const update of updates) {
+        offset = update.id + 1;
+        if (update.chat) lastChat = update.chat;
+        if (update.press) {
+          await handlePress(update.press, { token, chatId }, deps);
+        }
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      const message = error instanceof Error ? error.message : String(error);
+      // Once per problem: a PC that is offline overnight should not fill the log.
+      if (message !== lastError) console.error('Telegram bot:', message);
+      lastError = message;
+      await pause(RETRY_MS, signal);
+    }
+  }
+}
+
+/** Starts listening. Waits quietly until Telegram is set up in Settings. */
+export function startBot(
+  deps: Partial<BotDeps> & Pick<BotDeps, 'toPdf'>,
+): void {
+  botDeps = { fetchImpl: fetch, llm: () => tryGetLLM('strong'), ...deps };
+  stopPolling = new AbortController();
+  loop = poll(stopPolling.signal, botDeps);
+}
+
+export async function stopBot(): Promise<void> {
+  stopPolling?.abort();
+  await loop;
+  botDeps = null;
+}
+
+/**
+ * Runs `fn` with the listener stopped: Telegram allows one reader of a bot's
+ * updates at a time. Passes the last chat the listener saw.
+ */
+export async function withBotPaused<T>(
+  fn: (lastChat: { chatId: string; name: string } | null) => Promise<T>,
+): Promise<T> {
+  const deps = botDeps;
+  await stopBot();
+  try {
+    return await fn(lastChat);
+  } finally {
+    if (deps) startBot(deps);
+  }
+}

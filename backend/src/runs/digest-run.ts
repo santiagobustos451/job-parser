@@ -8,7 +8,7 @@ import { buildDigest } from '../domain/digest.ts';
 import type { DigestJob } from '../domain/digest.ts';
 import { remoteEligibility } from '../domain/filters/eligibility.ts';
 import { payFacts, workMode } from '../domain/job-facts.ts';
-import { packMessages, sendTelegram } from '../notify/telegram.ts';
+import { packWithButtons, sendTelegram } from '../notify/telegram.ts';
 
 export type DigestResult = {
   /** The messages, as sent (or as they would be sent). */
@@ -38,6 +38,7 @@ export async function sendDigest(options: {
   const jobs: DigestJob[] = picked.map((row) => {
     const target = targets.get(row.targetId);
     return {
+      id: row.job.id,
       title: row.job.title,
       company: row.job.company,
       location: row.job.location,
@@ -56,7 +57,7 @@ export async function sendDigest(options: {
   });
 
   const progress = options.run?.progress;
-  const messages = packMessages(
+  const packed = packWithButtons(
     buildDigest({
       jobs,
       leftOut: rows.length - picked.length,
@@ -69,7 +70,7 @@ export async function sendDigest(options: {
   );
 
   const result = {
-    messages,
+    messages: packed.map((m) => m.text),
     sent: false,
     included: picked.length,
     leftOut: rows.length - picked.length,
@@ -79,7 +80,7 @@ export async function sendDigest(options: {
   }
   await sendTelegram(
     { token: notify.telegramToken, chatId: notify.telegramChatId },
-    messages,
+    packed,
     options.fetchImpl,
   );
   // Everything considered is marked, so jobs left out do not pile up into later digests.

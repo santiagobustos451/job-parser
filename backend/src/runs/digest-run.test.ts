@@ -115,10 +115,13 @@ test('digest text: board problems close the digest; messages respect the size li
       },
     ],
   });
-  assert.deepEqual(blocks, [
-    'No new jobs worth a look today (3 below your score floor).',
-    '<i>Job boards</i>\nLinkedIn: blocked',
-  ]);
+  assert.deepEqual(
+    blocks.map((b) => b.text),
+    [
+      'No new jobs worth a look today (3 below your score floor).',
+      '<i>Job boards</i>\nLinkedIn: blocked',
+    ],
+  );
   assert.deepEqual(packMessages(['aaaa', 'bbbb', 'cc'], 10), [
     'aaaa\n\nbbbb',
     'cc',

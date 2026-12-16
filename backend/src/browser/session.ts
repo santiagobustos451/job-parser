@@ -112,6 +112,30 @@ export const browserSession: BrowserSession = {
   },
 };
 
+/** Prints a page to PDF in a separate hidden browser, with scripts and network off. */
+export async function htmlToPdf(html: string): Promise<Uint8Array> {
+  const availability = await browserAvailability();
+  if (!availability.ok) {
+    throw new Error(`PDFs need a browser: ${availability.reason}`);
+  }
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({
+    executablePath: availability.executablePath,
+    headless: true,
+  });
+  try {
+    const printer = await browser.newContext({
+      javaScriptEnabled: false,
+      offline: true,
+    });
+    const page = await printer.newPage();
+    await page.setContent(html);
+    return await page.pdf({ preferCSSPageSize: true });
+  } finally {
+    await browser.close();
+  }
+}
+
 /** Called when a search ends: closes the window unless the user asked to keep it. */
 export async function releaseBrowser(): Promise<void> {
   if (context && !pinned && !getSettings().browser.keepOpen) {

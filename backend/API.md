@@ -41,6 +41,10 @@ Target body: `{name, description?, searchTerms[], preferredKeywords?[], excluded
 
 Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.6 x LLM fit when the cheap LLM has scored the job. Each run rates the best `llmTopN` jobs per target (by deterministic score) that have no fresh LLM score yet.
 
+## Telegram buttons (P6.3)
+
+While the API runs it listens to the bot's buttons (no endpoint). Each digest job has Prepare / Skip / Open. Prepare drafts the CV and cover letter with the writing model, saves them as documents and sends both as PDFs, with Approve / Redo / language / focus buttons. Approve only shows where to apply; "I sent it" marks the job applied and records those two documents. Only one running copy of the app can listen to a bot at a time.
+
 ## Stats and learning (P5)
 
 - `GET /api/stats` → `{sources: {<source>: counts}, targets: {<targetId>: counts}, words: [{source, query, runs, fetched, kept, new, saved, interested, applied, skipped, goodMatch, poorMatch, avgScore}], boardRuns: {runs, boards: {<boardId>: {runs, ok, empty, blocked, failed, jobs}}}, labels: {<boardId>: label}, scoring: {defaults, learned: {weights, positives, negatives, learnedAt}|null, positives, negatives, minEach}}`. counts = `{saved, digested, interested, applied, skipped, goodMatch, poorMatch}`. `words`: one row per board and search word (places summed), most kept first; `query` is "" for feeds that take no word; counted from migration 008 on.

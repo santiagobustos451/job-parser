@@ -54,10 +54,9 @@ import { validateMasterProfile } from '../domain/cv/validate.ts';
 import { remoteEligibility } from '../domain/filters/eligibility.ts';
 import { findTelegramChat, sendTelegram } from '../notify/telegram.ts';
 import { cvSkills } from '../domain/cv/summary.ts';
-import {
-  buildApplicationMessages,
-  buildApplicationPrompt,
-} from '../domain/prompts/application.ts';
+import { buildApplicationPrompt } from '../domain/prompts/application.ts';
+import { draftDocument } from '../runs/draft-document.ts';
+import { withBotPaused } from '../runs/telegram-bot.ts';
 import type { ApplicationKind } from '../domain/prompts/application.ts';
 import { draftTarget } from '../domain/target-draft.ts';
 import {
@@ -432,7 +431,12 @@ export const routes: Route[] = [
   // Daily digest (Telegram)
   route('POST', '/api/notify/find-chat', async () => {
     const token = requireToken();
-    const chat = await telegram(() => findTelegramChat(token));
+    // The button listener also receives messages, so it may have seen the chat first.
+    const chat = await telegram(() =>
+      withBotPaused(
+        async (lastChat) => (await findTelegramChat(token)) ?? lastChat,
+      ),
+    );
     if (!chat) {
       throw new ApiError(
         400,
@@ -957,22 +961,9 @@ export const routes: Route[] = [
         'No writing model is set. Use the exported prompt, or add one in settings',
       );
     }
-    const { system, user } = buildApplicationMessages(
-      requireProfile().masterCv,
-      job,
-      kind,
-    );
+    const { masterCv } = requireProfile();
     try {
-      const response = await llm.complete([system, user]);
-      if (!response.content) {
-        throw new Error('The model returned no text');
-      }
-      const document = insertDocument(
-        job.id,
-        kind,
-        response.content,
-        llm.label,
-      );
+      const document = await draftDocument(masterCv, job, kind, llm);
       return { body: { document } };
     } catch (error) {
       throw new ApiError(

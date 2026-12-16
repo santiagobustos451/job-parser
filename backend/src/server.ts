@@ -3,6 +3,8 @@ import { getArg } from './cli/lib/helpers.ts';
 import { DB_PATH } from './db/client.ts';
 import { runMigrations } from './db/migrate.ts';
 import { backfillApplyInfo, backfillDuplicates } from './db/repos/jobs.ts';
+import { htmlToPdf } from './browser/session.ts';
+import { startBot } from './runs/telegram-bot.ts';
 import { failStaleSearches } from './db/repos/searches.ts';
 
 const DEFAULT_PORT = 3001;
@@ -25,6 +27,7 @@ async function main() {
 
   const server = createApiServer({ port, allowedOrigins });
   await listen(server, port);
+  startBot({ toPdf: htmlToPdf });
   console.log(
     `API listening on http://127.0.0.1:${port} (allowed origins: ${allowedOrigins.join(', ')})`,
   );

@@ -233,6 +233,20 @@ Skipped: Wellfound (DataDome), Torre (no stable endpoint found), Workana, Arc/Tu
 - Per-source and per-query stats: found, kept, shown in a digest, marked interested / applied. Drop queries and sources that never produce an "interested".
 - Use the stored ratings to adjust the score weights (the long-planned "learning from ratings").
 
+## Phase P6: apply from Telegram (idea agreed 2026-12-16, not started)
+
+Measured on 138 saved jobs: one gives an email address to apply to. The rest use the board's own application or a company form, so forms matter most and email comes last. The user approves every application; nothing is submitted unattended.
+
+1. **How to apply, per job.** Store `apply_method` (`email`, `company_form`, `board`, `unknown`), `apply_url`, `apply_email` and the form system when known (Greenhouse, Lever, Ashby...). Worked out by code from the links and the text. An address counts only when the text invites applications to it: most addresses in postings are for accommodation requests or support. Show it in Matches and in the digest.
+2. **Application log.** Date applied, the exact documents sent, and stages (replied, interview, rejected, offer).
+3. **Telegram buttons.** Each digest job gets Prepare / Skip / Open. Prepare writes the CV and cover letter with the writing model and sends both as PDFs, then Approve / Redo / fixed options (language, focus). Buttons only, no free text read by a model. Only the saved chat is obeyed. Needs the app running.
+4. **Form filling in the extension.** On the user's click it reads the form's fields. Code fills the known ones (name, email, phone, links) from the saved profile. The everyday model only matches unusual fields to saved answers and drafts open questions; drafts are highlighted for review. Salary, work permit and similar answers come from answers the user saved, never from a guess. The user attaches or confirms the file, checks and presses submit.
+5. **Email sending**, only for jobs with an address, after Approve.
+
+Privacy: contact details are filled by code and are not sent to the model. Form text is data, never instructions.
+
+Order: 1 and 2, then 3, then 4, then 5.
+
 ## Rules this plan changes
 
 The "no stealth patches, header spoofing or proxies" rule was removed from `AGENTS.md` on 2026-12-14 at the user's request (it could be misread as forbidding the LinkedIn source and signed-in browsing). `sources-plan.md` still carries the original wording as history.
@@ -251,6 +265,7 @@ Added to `AGENTS.md` on 2026-12-14 by the user: signed-in automation such as aut
 | P3 | ~1 day | unattended daily digest on Telegram |
 | P4 | half a day per source | wider coverage, mostly remote roles |
 | P5 | later | tuning from real use |
+| P6 | not sized | prepare, approve and log applications from Telegram; form filling in the extension |
 
 ## Open points
 

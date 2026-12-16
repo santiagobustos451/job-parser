@@ -461,6 +461,17 @@ test('remote eligibility: jobs in Brazil or Europe that need another language ar
     check('Fluent German required.', 'Remote (Germany)'),
     'not_eligible',
   );
+  assert.equal(
+    remoteEligibility(
+      fakeJob({
+        isRemote: true,
+        title: 'Junior Java Developer with German',
+        location: 'Remote (Spain)',
+      }),
+      ['Europe'],
+    ),
+    'not_eligible',
+  );
   // Only for jobs limited to those regions.
   assert.equal(
     check('Fluent Portuguese required.', 'Remote (LATAM)'),

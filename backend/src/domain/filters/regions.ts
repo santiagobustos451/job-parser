@@ -108,6 +108,11 @@ const NEEDS_LANGUAGE = new RegExp(
 const OPTIONAL =
   /\b(plus|nice to have|bonus|preferred|preferably|desirable|desejavel|diferencial|advantage|asset|optional|not required|or (english|spanish))\b/;
 
+/** In a title: "Java Developer with German", "Support Agent (Dutch speaking)". */
+const LANGUAGE_IN_TITLE = new RegExp(
+  `\\b(with|con|and|y) (${LANGUAGES})\\b|\\b(${LANGUAGES})[- ]?(speaking|speaker)\\b`,
+);
+
 /** Common words that Spanish and English do not share with these languages. */
 const WRITTEN_IN = [
   ['voce', 'nao', 'uma', 'trabalho', 'conhecimento', 'equipe', 'sua', 'seu'],
@@ -122,7 +127,12 @@ const PORTUGUESE_WORD =
   /(?<!\p{L})(?!são(?!\p{L}))\p{L}+(?:ão|ãos|ões|ães)(?!\p{L})/gu;
 
 /** True when the posting asks for such a language, or is written in one. */
-export function needsOtherLanguage(posting: string): boolean {
+export function needsOtherLanguage(
+  title: string,
+  description: string,
+): boolean {
+  if (LANGUAGE_IN_TITLE.test(normalizeText(title))) return true;
+  const posting = `${title}\n${description}`;
   const text = normalizeText(posting);
   const portuguese = new Set(
     posting.normalize('NFC').toLowerCase().match(PORTUGUESE_WORD),

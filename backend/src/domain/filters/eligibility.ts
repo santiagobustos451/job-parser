@@ -47,7 +47,7 @@ export function remoteEligibility(job: Job, regions: string[]): Eligibility {
   /** Limited to `where`: fine when that is an accepted region and language. */
   const limitedTo = (where: string): Eligibility =>
     awayRegion(where, regions) !== null &&
-    !needsOtherLanguage(`${job.title}\n${job.description}`)
+    !needsOtherLanguage(job.title, job.description)
       ? 'away'
       : 'not_eligible';
   const own = words.some((word) => text.includes(word));

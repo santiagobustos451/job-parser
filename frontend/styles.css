@@ -524,6 +524,13 @@ section.block {
 }
 
 /* Tables */
+@media (max-width: 700px) {
+  /* Wide tables scroll on their own instead of widening the page. */
+  table {
+    display: block;
+    overflow-x: auto;
+  }
+}
 table {
   border-collapse: collapse;
   width: 100%;

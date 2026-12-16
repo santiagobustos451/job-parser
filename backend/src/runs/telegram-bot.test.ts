@@ -326,4 +326,14 @@ test('document page: marks become layout and text is escaped', () => {
   assert.match(html, /<h1>Ana<\/h1>\n<p>a@b\.c<\/p>\n<h2>Skills<\/h2>/);
   assert.match(html, /<li><b>SQL<\/b> &amp; more<\/li>/);
   assert.ok(!html.includes('<script>'));
+
+  // Written as plain text from the app: the headings are found.
+  const plain = documentHtml(
+    'Ana Example\nana@example.com\n\nEXPERIENCE\n\nDeveloper | Acme\n2020 – 2022\n- Built SQL\n\nEDUCATION\nDegree',
+    'CV',
+  );
+  assert.match(plain, /<h1>Ana Example<\/h1>/);
+  assert.match(plain, /<h2>EXPERIENCE<\/h2>\n<h3>Developer \| Acme<\/h3>/);
+  assert.match(plain, /<h2>EDUCATION<\/h2>\n<p>Degree<\/p>/);
+  assert.ok(!documentHtml('Dear team,\n\nHi.', 'Letter').includes('<h1>'));
 });

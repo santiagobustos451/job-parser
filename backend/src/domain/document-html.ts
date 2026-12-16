@@ -30,6 +30,35 @@ p { margin: 0 0 5pt; }
 ul { margin: 0 0 6pt; padding-left: 14pt; }
 li { margin-bottom: 2pt; break-inside: avoid; }`;
 
+/** "EXPERIENCE", "EDUCACIÓN Y CURSOS": a section title in a plain-text resume. */
+const SECTION = /^(?=.{4,50}$)\p{Lu}[\p{Lu} &/,-]*$/u;
+
+/**
+ * A resume written as plain text (from the app) with heading marks added: the
+ * name, the sections, and the line that opens each role. Anything else, a
+ * cover letter included, is returned as it is.
+ */
+function withHeadings(content: string): string {
+  const lines = content
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.trim());
+  if (lines.some((line) => /^#{1,6}\s/.test(line))) return content;
+  if (lines.filter((line) => SECTION.test(line)).length < 2) return content;
+  return lines
+    .map((line, i) => {
+      if (i === 0) return `# ${line}`;
+      if (SECTION.test(line)) return `## ${line}`;
+      // A role: one or two lines after a gap, then bullets.
+      const opens = lines[i - 1] === '' || SECTION.test(lines[i - 1]!);
+      const isBullet = (at: number) => /^[-*•]\s/.test(lines[at] ?? '');
+      const role =
+        opens && line && !isBullet(i) && (isBullet(i + 1) || isBullet(i + 2));
+      return role ? `### ${line}` : line;
+    })
+    .join('\n');
+}
+
 export function documentHtml(content: string, title: string): string {
   const out: string[] = [];
   let list: string[] = [];
@@ -40,7 +69,7 @@ export function documentHtml(content: string, title: string): string {
     paragraph = [];
     list = [];
   };
-  for (const raw of content.split(/\r?\n/)) {
+  for (const raw of withHeadings(content).split(/\r?\n/)) {
     const line = raw.trim();
     const heading = /^(#{1,6})\s+(.+)$/.exec(line);
     const bullet = /^[-*•]\s+(.+)$/.exec(line);

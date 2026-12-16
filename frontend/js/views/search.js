@@ -257,7 +257,8 @@ export async function render(root) {
     return;
   }
 
-  page.append(
+  fill(
+    page,
     h('h1', null, 'Search'),
     h(
       'p',

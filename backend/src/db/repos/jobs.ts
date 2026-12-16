@@ -472,8 +472,11 @@ export function listJobs(
               COALESCE(s.notes, '') AS st_notes
        FROM jobs j
        JOIN job_targets jt ON jt.job_id = j.id
+       JOIN targets t ON t.id = jt.target_id
        LEFT JOIN job_status s ON s.job_id = j.id
        WHERE j.duplicate_of IS NULL
+         -- A disabled target's old scores count only for jobs the user acted on.
+         AND (t.enabled = 1 OR jt.target_id = ? OR COALESCE(s.status, 'new') != 'new')
          AND (j.archived_at IS NOT NULL) = ?
          AND (? IS NULL OR jt.target_id = ?)
          AND (? IS NULL OR COALESCE(s.status, 'new') = ?)
@@ -483,6 +486,7 @@ export function listJobs(
        LIMIT ? OFFSET ?`,
     )
     .all(
+      filters.targetId ?? null,
       filters.archived ? 1 : 0,
       filters.targetId ?? null,
       filters.targetId ?? null,
@@ -546,8 +550,9 @@ export type JobTargetScore = {
 export function getJobScores(jobId: number): JobTargetScore[] {
   const rows = getDb()
     .prepare(
-      `SELECT target_id, rank, det_score, llm_score, llm_reason, llm_model
-       FROM job_targets WHERE job_id = ? ORDER BY rank DESC`,
+      `SELECT jt.target_id, jt.rank, jt.det_score, jt.llm_score, jt.llm_reason, jt.llm_model
+       FROM job_targets jt JOIN targets t ON t.id = jt.target_id
+       WHERE jt.job_id = ? AND t.enabled = 1 ORDER BY jt.rank DESC`,
     )
     .all(jobId) as {
     target_id: string;

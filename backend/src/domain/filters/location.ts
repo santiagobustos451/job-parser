@@ -19,6 +19,8 @@ const GENERIC_REMOTE_LOCATIONS = new Set([
   'desde casa',
   'anywhere',
   'anywhere in the world',
+  'remote anywhere',
+  'remote global',
 ]);
 
 function mentionsAny(normalizedLocation: string, places: string[]): boolean {
@@ -32,7 +34,7 @@ function mentionsAny(normalizedLocation: string, places: string[]): boolean {
 
 function isGenericRemote(normalizedLocation: string): boolean {
   return GENERIC_REMOTE_LOCATIONS.has(
-    normalizedLocation.replace(/[()[\]]/g, ''),
+    normalizedLocation.replace(/[()[\],]/g, ''),
   );
 }
 

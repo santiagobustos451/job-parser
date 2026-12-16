@@ -268,6 +268,7 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
         }
       }
 
+      let current: { from: number; query: string; where: string } | null = null;
       try {
         for (const query of request.queries) {
           for (const { place, remote, label } of places(query)) {
@@ -277,6 +278,7 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
                 ? 'Remote'
                 : `Remote (${place})`
               : place.replace(`, ${country}`, '');
+            current = { from, query, where };
             const workType: WorkType = remote ? 'remote' : 'any';
             let start = 0;
             let collected = 0;
@@ -329,6 +331,10 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
         }
       } catch (error) {
         if (!(error instanceof Blocked)) throw error;
+        // The interrupted search keeps the jobs it had found.
+        if (current) {
+          tagFound(jobs, current.from, current.query, current.where);
+        }
         if (error.message === 'budget') {
           errors.push(
             `stopped after ${maxRequests} requests; the remaining searches wait for the next run`,

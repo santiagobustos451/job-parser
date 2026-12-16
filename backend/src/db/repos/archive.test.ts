@@ -38,6 +38,21 @@ before(async () => {
   createTarget('t1', input);
 });
 
+test('listing: scores of a disabled target do not surface', () => {
+  const { id: _id, createdAt: _c, updatedAt: _u, ...input } = fakeTarget();
+  createTarget('off', { ...input, enabled: false });
+  const { jobId } = jobs.insertJob(
+    fakeJob({ sourceId: 'off', title: 'Only in a disabled target' }),
+  );
+  jobs.linkJobTarget(jobId, 'off');
+  jobs.setDetScore(jobId, 'off', 100, 100);
+  assert.deepEqual(listed(), []);
+  assert.deepEqual(jobs.getJobScores(jobId), []);
+  jobs.setJobStatus(jobId, { status: 'applied', rating: 0, notes: '' });
+  assert.deepEqual(listed(), [jobId]);
+  jobs.setJobStatus(jobId, { status: 'new', rating: 0, notes: '' });
+});
+
 test('archive: old untouched jobs are hidden, marked ones stay, found ones return', () => {
   const recent = add('recent', daysAgo(2));
   const undated = add('undated', null);

@@ -10,7 +10,7 @@
   /** Forms that limit or forbid AI-written answers say so in a question or a note. */
   const AI_RULE =
     /\b(use of|using|usage of) (ai|artificial intelligence|chatgpt)\b|\bai[\w -]{0,20}(usage|use|policy|attestation)\b|\bai[- ]generated\b|\bonly my own words\b|\buso de (la )?(ia|inteligencia artificial)\b/i;
-  const COLORS = { filled: '#12805c', check: '#c77700', needs: '#b3261e' };
+  const COLORS = { filled: '#12805c', check: '#c77700', needs: '#b3261e', none: '#5e6878' };
 
   /** key -> { kind, label, elements, options: Map(text -> element), required } */
   const fields = new Map();
@@ -19,6 +19,8 @@
   let state = null;
   /** Lists someone chose from, so their first option is a choice and not just the default. */
   const chosen = new WeakSet();
+  /** Search lists the filler answered: many leave their text box empty. */
+  const pickedLists = new WeakSet();
   document.addEventListener('change', (event) => event.isTrusted && chosen.add(event.composedPath()[0]), true);
 
   // --- Reading the page ---
@@ -40,6 +42,10 @@
     if (box.width < 4 || box.height < 4) return false;
     return box.right + scrollX > 0 && box.bottom + scrollY > 0;
   }
+
+  /** The visible frame of a styled list, whose real text box is only as wide as what is typed. */
+  const frameOf = (el) =>
+    el.getAttribute('role') === 'combobox' ? el.parentElement?.closest('[class*="control" i]') : null;
 
   function textOf(el) {
     if (!el) return '';
@@ -128,6 +134,13 @@
     if (field.kind === 'radio') return field.elements.every((r) => !r.checked);
     if (field.kind === 'checkbox') return !el.checked;
     if (el instanceof HTMLSelectElement) return selectIsEmpty(el);
+    if (field.kind === 'combobox') {
+      if (pickedLists.has(el)) return false;
+      // A choice shown beside the box, as many styled lists do.
+      const shown = frameOf(el)?.querySelector('[class*="single-value" i], [class*="singleValue" i]');
+      if (shown && textOf(shown)) return false;
+      if (!(el instanceof HTMLInputElement)) return !textOf(el) || PLACEHOLDER_OPTION.test(textOf(el));
+    }
     return !(el.value ?? el.textContent ?? '').trim();
   }
 
@@ -139,7 +152,10 @@
       if (el.type === 'radio' || el.type === 'checkbox') {
         // Styled choices hide the real input, so its label counts as well.
         if (!isShown(el) && ![...(el.labels ?? [])].some(isShown)) continue;
-      } else if (!isShown(el)) continue;
+      } else if (!isShown(el)) {
+        const frame = frameOf(el);
+        if (!frame || !isShown(frame) || el.closest('[aria-hidden="true"], [inert]')) continue;
+      }
 
       if (el.type === 'radio') {
         const owner = el.form ?? el.getRootNode();
@@ -194,7 +210,9 @@
     const section = el.closest('fieldset, section, [role="group"]');
     const title = section && [...section.querySelectorAll('legend, h1, h2, h3, h4')].find((t) => isShown(t));
     const parts = [byIds(el, 'aria-describedby'), el.placeholder, el.title, textOf(title)];
-    return [...new Set(parts.filter(Boolean))].join(' | ').slice(0, 300);
+    return [...new Set(parts.filter((part) => part && !/^(select|seleccion\w*)\W*$/i.test(part)))]
+      .join(' | ')
+      .slice(0, 300);
   }
 
   function describe(key, field) {
@@ -244,6 +262,114 @@
       .replace(/[^\p{L}\p{N}@]+/gu, '')
       .toLowerCase();
 
+  // --- Lists that open or search as you type ---
+
+  const plain = (text) =>
+    String(text)
+      .normalize('NFD')
+      .replace(/\p{M}+/gu, '')
+      .replace(/[^\p{L}\p{N}+]+/gu, ' ')
+      .toLowerCase()
+      .trim();
+
+  const press = (el, types) => {
+    for (const type of types) {
+      const Kind = type.startsWith('pointer') ? PointerEvent : MouseEvent;
+      el.dispatchEvent(new Kind(type, { bubbles: true, cancelable: true, composed: true, button: 0 }));
+    }
+  };
+  const pressKey = (el, key) => {
+    for (const type of ['keydown', 'keyup']) {
+      el.dispatchEvent(new KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true, composed: true }));
+    }
+  };
+
+  /** The choices a list shows now: its own when it names them, else the only list that is open. */
+  function shownOptions(el) {
+    const root = el.getRootNode();
+    const ids = `${el.getAttribute('aria-controls') ?? ''} ${el.getAttribute('aria-owns') ?? ''}`.split(/\s+/);
+    const own = ids.map((id) => id && root.getElementById?.(id)).filter(Boolean);
+    const boxes = own.length > 0 ? own : findAll('[role="listbox"]').filter(isShown);
+    if (boxes.length !== 1) return [];
+    return [...boxes[0].querySelectorAll('[role="option"]')].filter(
+      (o) => isShown(o) && textOf(o) && o.getAttribute('aria-disabled') !== 'true',
+    );
+  }
+
+  async function waitForOptions(el, ms, accept = (options) => options.length > 0) {
+    for (let waited = 0; ; waited += 60) {
+      const options = shownOptions(el);
+      if (accept(options) || waited >= ms) return options;
+      await pause(60);
+    }
+  }
+
+  function typeInto(el, text) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, text);
+    el.dispatchEvent(new InputEvent('input', { data: text, inputType: 'insertText', bubbles: true, composed: true }));
+  }
+
+  function closeList(el) {
+    pressKey(el, 'Escape');
+    el.blur();
+  }
+
+  async function openList(el, ms) {
+    el.focus({ preventScroll: true });
+    press(el, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+    let options = await waitForOptions(el, ms);
+    if (options.length === 0) {
+      pressKey(el, 'ArrowDown');
+      options = await waitForOptions(el, 150);
+    }
+    return options;
+  }
+
+  /** What a closed list offers, so the app can choose. Empty for lists that only search. */
+  async function peek(el) {
+    const texts = (await openList(el, 250)).map(textOf);
+    closeList(el);
+    await pause(30);
+    return texts.length <= 100 ? texts : [];
+  }
+
+  /** The option that says all of `value` ("Córdoba, Argentina"); the shortest when several do. */
+  function bestOption(options, value) {
+    const exact = options.find((o) => plain(textOf(o)) === plain(value));
+    if (exact) return exact;
+    const parts = value.split(',').map(plain).filter(Boolean);
+    return options
+      .filter((o) => parts.every((p) => ` ${plain(textOf(o))} `.includes(` ${p} `)))
+      .sort((a, b) => textOf(a).length - textOf(b).length)[0];
+  }
+
+  /** Opens the list, searches for the value and presses its option. False, and left empty, when it is not there. */
+  async function choose(el, value) {
+    let option = bestOption(await openList(el, 250), value);
+    const canType = el instanceof HTMLInputElement;
+    if (!option && canType) {
+      typeInto(el, value.split(',')[0].trim());
+      // Searches answer after a moment; old results may show until then.
+      option = bestOption(await waitForOptions(el, 3000, (options) => !!bestOption(options, value)), value);
+    }
+    if (option) {
+      const wanted = plain(textOf(option));
+      press(option, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+      await pause(150);
+      // Some lists show the choice in the box, others beside it.
+      const around = frameOf(el) ?? el.parentElement;
+      const shows = [el.value ?? '', textOf(el), textOf(around)].map(plain);
+      if (shows.some((text) => text && (text.includes(wanted) || wanted.startsWith(text)))) {
+        pickedLists.add(el);
+        el.blur();
+        return true;
+      }
+    }
+    if (canType && el.value) typeInto(el, '');
+    closeList(el);
+    return false;
+  }
+
   /** Writes one value. Returns false when the field was taken, gone, or refused it. */
   async function write(field, value) {
     const [el] = field.elements;
@@ -255,6 +381,7 @@
       await pause(30);
       return !!radio?.checked;
     }
+    if (field.kind === 'combobox' && !(el instanceof HTMLSelectElement)) return choose(el, value);
     if (field.kind === 'select') {
       const option = field.options.get(value);
       if (!option) return false;
@@ -270,7 +397,9 @@
 
   function outline(field, color, style = 'solid') {
     const targets =
-      field.kind === 'radio' ? [field.elements[0].closest('fieldset') ?? field.elements[0]] : field.elements;
+      field.kind === 'radio'
+        ? [field.elements[0].closest('fieldset') ?? field.elements[0]]
+        : field.elements.map((el) => frameOf(el) ?? el);
     for (const el of targets) {
       el.style.outline = `2px ${style} ${color}`;
       el.style.outlineOffset = '2px';
@@ -344,7 +473,11 @@
         (unsure ? state.unsure : check ? state.check : state.filled).set(key, { label: field.label, source, reason });
         outline(field, check ? COLORS.check : COLORS.filled, unsure ? 'dashed' : 'solid');
       } else if (isEmpty(field)) {
-        leave(key, 'the page did not accept the value', value.length <= 120 ? value : undefined);
+        leave(
+          key,
+          field.kind === 'combobox' ? 'not found in this list' : 'the page did not accept the value',
+          value.length <= 120 ? value : undefined,
+        );
       } else if (source !== 'draft') {
         state.check.set(key, { label: field.label, source });
         outline(field, COLORS.check);
@@ -358,7 +491,23 @@
     await pause(300);
     for (const { key, field, value } of written) {
       const [el] = field.elements;
-      if (field.kind === 'radio' || field.kind === 'select' || comparable(el.value) === comparable(value)) continue;
+      if (['radio', 'select', 'combobox'].includes(field.kind) || comparable(el.value) === comparable(value)) continue;
+      // Boxes with their own country code want the number without it.
+      const local = /^\+\d{1,3} (.+)$/.exec(value)?.[1];
+      if (local) {
+        setValue(el, local);
+        await pause(300);
+        if (comparable(el.value).endsWith(comparable(local))) {
+          state.filled.delete(key);
+          state.check.delete(key);
+          state.unsure.set(key, {
+            label: field.label,
+            reason: 'Written without the country code: check the code beside it',
+          });
+          outline(field, COLORS.check, 'dashed');
+          continue;
+        }
+      }
       state.filled.delete(key);
       state.check.delete(key);
       state.unsure.delete(key);
@@ -378,6 +527,7 @@
       check: new Map(),
       unsure: new Map(),
       left: new Map(),
+      others: new Map(),
       open: new Map(),
       reusable: new Set(),
       saved: new Set(),
@@ -393,6 +543,11 @@
       draw();
       const empty = [...fields].filter(([, field]) => isEmpty(field)).slice(0, 200);
       state.kept = fields.size - empty.length;
+      for (const [, field] of empty.slice(0, 60)) {
+        const [el] = field.elements;
+        if (field.kind !== 'combobox' || el instanceof HTMLSelectElement) continue;
+        field.options = new Map((await peek(el)).map((text) => [text, el]));
+      }
       const described = empty.map(([key, field]) => describe(key, field));
       if (described.length > 0) {
         const match = await ask({ type: 'form-match', jobId, fields: described });
@@ -411,6 +566,12 @@
           for (const item of about ?? []) {
             const field = fields.get(item.key);
             if (state.left.has(item.key) && field && isEmpty(field)) {
+              if (item.someoneElse) {
+                state.left.delete(item.key);
+                state.others.set(item.key, { label: field.label });
+                outline(field, COLORS.none);
+                continue;
+              }
               leave(item.key, `seems to ask for: ${item.about}`, item.hint);
             }
           }
@@ -527,6 +688,7 @@
         {},
         button(short, () => goTo(key), 'link'),
         reason ? make('small', { textContent: hint ? `${reason} (${hint})` : reason }) : null,
+        hint ? button('Copy', () => navigator.clipboard.writeText(hint), 'save') : null,
         state.saved.has(key)
           ? make('small', { textContent: 'Saved for next time' })
           : savable && state.reusable.has(key) && answerOf(fields.get(key))
@@ -606,6 +768,7 @@
             )
           : null,
         list('Needs you', COLORS.needs, state.left, true),
+        list("Other people's details, left empty", COLORS.none, state.others),
         make(
           'div',
           { className: 'row' },

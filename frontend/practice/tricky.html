@@ -69,9 +69,18 @@
       <label for="yearly">Expected annual salary in USD</label>
       <input id="yearly" type="number" />
 
-      <!-- A list that filters as you type. -->
+      <!-- A list that searches as you type, a moment later, with towns of the same name. -->
       <label for="city">City</label>
-      <input id="city" role="combobox" aria-autocomplete="list" />
+      <input id="city" role="combobox" aria-autocomplete="list" aria-controls="city-list" autocomplete="off" />
+      <ul id="city-list" role="listbox" hidden></ul>
+
+      <!-- A list that opens when pressed and shows the choice beside its box. -->
+      <div class="styled-control">
+        <label for="mode">English level</label>
+        <span class="single-value" id="mode-shown"></span>
+        <input id="mode" role="combobox" aria-controls="mode-list" autocomplete="off" class="sliver" />
+        <ul id="mode-list" role="listbox" hidden></ul>
+      </div>
 
       <!-- First option shown by default is not a choice; a chosen one is. -->
       <label for="country">Country</label>
@@ -112,7 +121,7 @@
       <label for="picky">LinkedIn</label>
       <input id="picky" />
 
-      <!-- Cuts the value a moment later. -->
+      <!-- Has its own country code, so it keeps only that when given a whole number. -->
       <label for="cut">Phone</label>
       <input id="cut" />
 
@@ -127,8 +136,43 @@
         document.getElementById('strict-state').textContent = e.target.value;
       });
       document.getElementById('cut').addEventListener('input', (e) => {
-        setTimeout(() => (e.target.value = '+54'), 100);
+        setTimeout(() => e.target.value.startsWith('+') && (e.target.value = '+54'), 100);
       });
+      const list = (id, find, pick) => {
+        const box = document.getElementById(id);
+        const items = document.getElementById(`${id}-list`);
+        const show = (names) => {
+          items.replaceChildren(
+            ...names.map((name) => {
+              const item = document.createElement('li');
+              item.role = 'option';
+              item.textContent = name;
+              item.addEventListener('mousedown', () => {
+                pick(box, name);
+                show([]);
+              });
+              return item;
+            }),
+          );
+          items.hidden = names.length === 0;
+        };
+        find(box, show);
+        box.addEventListener('keydown', (e) => e.key === 'Escape' && show([]));
+      };
+      const country = (name) => ['España', 'Argentina'].map((c) => `${name}, ${c}`);
+      list(
+        'city',
+        (box, show) =>
+          box.addEventListener('input', () =>
+            setTimeout(() => show(box.value.length > 2 ? country(box.value) : []), 400),
+          ),
+        (box, name) => (box.value = name),
+      );
+      list(
+        'mode',
+        (box, show) => box.addEventListener('mousedown', () => show(['Basic', 'Intermediate', 'Fluent'])),
+        (_box, name) => (document.getElementById('mode-shown').textContent = name),
+      );
       document.getElementById('picky').addEventListener('change', (e) => (e.target.value = ''));
     </script>
   </body>

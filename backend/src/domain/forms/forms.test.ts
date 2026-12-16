@@ -190,17 +190,60 @@ test('forms: fields found in Argentine forms', () => {
   );
 });
 
-test('forms: work permits are answered only for a saved country', () => {
+test('forms: work permits and visas are answered from the saved countries', () => {
   const yesNo = { options: ['Yes', 'No'] };
   const ask = (label: string) => outcome(field(label, 'radio', yesNo));
   assert.equal(ask('Are you authorized to work in Argentina?'), 'Yes');
-  assert.match(ask('Are you legally authorized to work in the US?'), /^left/);
-  assert.match(ask('Are you legally authorized to work here?'), /^left/);
-  assert.match(ask('Do you need a visa to work in Argentina?'), /^left/);
-  assert.match(
-    ask('Are you authorized to work in Argentina without sponsorship?'),
-    /^left/,
+  for (const [label, expected] of [
+    ['Are you legally authorized to work in the US?', 'No'],
+    ['Are you legally authorized to work in the United States?', 'No'],
+    ['Are you authorized to work in Argentina without sponsorship?', 'Yes'],
+    ['Can you work in Canada without visa sponsorship?', 'No'],
+    ['Do you need a visa to work in Argentina?', 'No'],
+    [
+      'Will you now or in the future require visa sponsorship to work in Argentina?',
+      'No',
+    ],
+    ['Will you require sponsorship to work in the UK?', 'Yes'],
+    ['¿Necesitás visa para trabajar en Estados Unidos?', 'Yes'],
+  ] as const) {
+    assert.equal(ask(label), expected, label);
+  }
+  // No country, two that differ, or two questions at once.
+  for (const label of [
+    'Are you legally authorized to work here?',
+    'Will you require visa sponsorship?',
+    'Are you authorized to work in Argentina or the United States?',
+    'Are you authorized to work in Argentina, and will you require sponsorship?',
+    'What visa do you hold in Argentina?',
+  ]) {
+    assert.match(ask(label), /^left/, label);
+  }
+  const at = (label: string, place: string) =>
+    matchForm([field(label, 'radio', yesNo)], cv, answers, null, place).fills[0]
+      ?.value;
+  assert.equal(
+    at('Do you require visa sponsorship?', 'Córdoba, Argentina'),
+    'No',
   );
+  assert.equal(
+    at('Do you require visa sponsorship?', 'Remote (Canada)'),
+    'Yes',
+  );
+  assert.equal(at('Do you require visa sponsorship?', 'Remote'), undefined);
+  assert.equal(at('Can you legally work in Canada?', 'Argentina'), 'No');
+  assert.equal(
+    ask('Will you require a visa to remain in your current location?'),
+    'No',
+  );
+  const eu = { ...answers, workCountries: ['Argentina', 'European Union'] };
+  const inEu = field(
+    'Do you have the right to work in the EU?',
+    'radio',
+    yesNo,
+  );
+  assert.equal(outcome(inEu, cv, eu), 'Yes');
+  assert.match(outcome(inEu, cv, { ...answers, workCountries: [] }), /^left/);
 });
 
 test('forms: real questions that were answered wrongly before', () => {
@@ -271,10 +314,18 @@ test('forms: options must fit exactly one choice', () => {
 
 test('forms: limits, letters, open and optional questions', () => {
   assert.equal(outcome(field('Cover letter', 'textarea')), 'Letter.');
-  assert.match(
+  // None that fits: the writing model can write one for this field.
+  assert.equal(
     outcome(field('Cover letter', 'textarea', { maxLength: 3 })),
-    /longer than the 3/,
+    'open',
   );
+  const none = matchForm(
+    [field('Cover letter', 'textarea')],
+    cv,
+    answers,
+    null,
+  );
+  assert.deepEqual(none.open, ['f']);
   assert.equal(outcome(field('Why this company?', 'textarea')), 'open');
   assert.equal(
     outcome(field('Why do you want to work with our team?')),
@@ -282,7 +333,11 @@ test('forms: limits, letters, open and optional questions', () => {
   );
   assert.match(outcome(field('Additional comments', 'textarea')), /optional/);
   assert.equal(outcome(field('How did you hear about us?')), 'LinkedIn');
-  assert.match(outcome(field('City', 'combobox')), /search list/);
+  assert.equal(outcome(field('City', 'combobox')), 'Testville, Argentina');
+  assert.equal(
+    outcome(field('City', 'combobox', { options: ['Other', 'Testville'] })),
+    'Testville',
+  );
   assert.match(outcome(field('Notice period', 'number')), /pick it yourself/);
 });
 

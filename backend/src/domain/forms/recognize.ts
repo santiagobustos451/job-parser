@@ -19,7 +19,13 @@ import type { Fill, FormAnswers, FormField } from './match.ts';
 export type Recognized = {
   fills: Fill[];
   /** What each field still empty asks for, in a few words. */
-  about: { key: string; about: string; hint?: string }[];
+  about: {
+    key: string;
+    about: string;
+    hint?: string;
+    /** About another person: nothing the user forgot to save. */
+    someoneElse?: boolean;
+  }[];
 };
 
 /** Details the model can point to, by a label the rules in match.ts know. */
@@ -38,6 +44,9 @@ const DETAILS: Record<string, string> = {
   when_can_start: 'Notice period',
   english_level: 'English level',
 };
+
+const OTHER_PERSON =
+  /\b(referen\w+|referr\w+|referid\w*|emergency|emergencia|manager\w*|supervisor\w*|boss|jefe|recruiter|reclutador\w*|spouse|conyuge|friend|amig[oa]|conocid[oa]|colleague)\b/;
 
 const MAX_ANSWER = 150;
 
@@ -148,7 +157,15 @@ export async function recognizeFields(
         ...(about ? { about } : {}),
       });
     const leave = (hint?: string) => {
-      if (about) result.about.push({ key, about, ...(hint ? { hint } : {}) });
+      if (!about) return;
+      result.about.push({
+        key,
+        about,
+        ...(hint ? { hint } : {}),
+        ...(OTHER_PERSON.test(normalizeText(field.label))
+          ? { someoneElse: true }
+          : {}),
+      });
     };
 
     const own = saved.find((c) => c.id === use);

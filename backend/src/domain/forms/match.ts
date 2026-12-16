@@ -235,6 +235,71 @@ function salary(label: string, field: FormField, answers: FormAnswers): Found {
   };
 }
 
+/** Countries forms ask about; one the user did not list is a place they cannot work without a permit. */
+const COUNTRIES =
+  /\b(united states|u\.?s\.?a\.?|estados unidos|ee ?uu|canada|united kingdom|u\.?k\.?|great britain|england|reino unido|mexico|brazil|brasil|chile|colombia|peru|uruguay|paraguay|bolivia|ecuador|venezuela|costa rica|panama|australia|new zealand|nueva zelanda|india|japan|japon|china|singapore|singapur|philippines|filipinas|israel|turkey|turquia|south africa|sudafrica|nigeria|kenya|egypt|egipto|uae|united arab emirates|emiratos arabes|saudi arabia|ukraine|ucrania|serbia|russia|rusia)\b/;
+const US = /\bU\.?S\.?(?![\w$])/;
+
+/**
+ * "Yes" or "No" to a question on work permits or visas, from the countries the
+ * user saved. Null when it names no country, several that differ, or asks two
+ * things at once.
+ */
+function permitAnswer(
+  words: string,
+  field: FormField,
+  home: string,
+  saved: string[],
+  jobPlace: string | null,
+): 'Yes' | 'No' | null {
+  if (saved.length === 0) return null;
+  const countries = saved.some((c) => /^europe(an union)?$/i.test(c.trim()))
+    ? [...saved, 'EU', 'UE']
+    : saved;
+  const mayWork = countries.some(
+    (c) =>
+      containsTerm(field.label, c) ||
+      (normalizeText(c) === normalizeText(home) &&
+        /\b(country of residence|your current (location|country)|you( currently)? (reside|live))\b/.test(
+          words,
+        )),
+  );
+  // The user's own countries are taken out first, so any other one left counts.
+  const rest = countries.reduce(
+    (text, c) => text.replaceAll(normalizeText(c).trim() || ' ', ' '),
+    normalizeText(field.label),
+  );
+  const mayNot = COUNTRIES.test(rest) || US.test(field.label);
+  if (!mayWork && !mayNot && jobPlace) {
+    // It names no country, so it is about the one the job is in.
+    const label = `${field.label} (${jobPlace})`;
+    return permitAnswer(words, { ...field, label }, home, saved, null);
+  }
+  if (mayWork === mayNot) return null;
+
+  const without =
+    /\b(without|sin)\b.{0,40}\b(sponsor\w*|visa|patrocinio)\b/.test(words);
+  const needs =
+    !without &&
+    /\b(requir\w*|need\w*|necesit\w*|requer\w*|requier\w*)\b.{0,60}\b(sponsor\w*|visa|patrocinio|permit|permiso)\b/.test(
+      words,
+    );
+  const able =
+    /\b(authori[sz]ed|legally|eligible|right to work|entitled|autorizad[oa]|habilitad[oa]|can you|able to|podes|puedes|permiso de trabajo|work (permit|authori[sz]ation))\b/.test(
+      words,
+    );
+  if (needs) {
+    return /\b(authori[sz]ed|legally|eligible|right to work|autorizad[oa])\b/.test(
+      words,
+    )
+      ? null
+      : mayWork
+        ? 'No'
+        : 'Yes';
+  }
+  return able ? (mayWork ? 'Yes' : 'No') : null;
+}
+
 function contact(
   label: string,
   field: FormField,
@@ -325,7 +390,13 @@ function contact(
       }
     }
     if (says(/\b(city|ciudad|localidad)\b/, 'address-level2')) {
-      return profile(places[0], 'city');
+      // A search list needs the country too, to tell towns of the same name apart.
+      return profile(
+        field.kind === 'combobox' && field.options.length === 0
+          ? identity.location
+          : places[0],
+        'city',
+      );
     }
     if (says(/\b(country|pais)\b/, 'country', 'country-name')) {
       return profile(places.length > 1 ? places.at(-1) : '', 'country');
@@ -392,6 +463,7 @@ function find(
   cv: MasterProfile,
   answers: FormAnswers,
   letter: string | null,
+  jobPlace: string | null,
 ): Found | 'open' | 'unknown' {
   const label = cleanLabel(field.label);
   // "XX XXX XXX" is an example of the format, not a question.
@@ -423,30 +495,31 @@ function find(
     ) &&
     (field.kind === 'textarea' || field.kind === 'text')
   ) {
-    return letter
+    // Without one that fits, the writing model can write it here.
+    return letter && letter.length <= (field.maxLength ?? Infinity)
       ? { value: letter, source: 'letter', check: true }
-      : left('no cover letter written for this job yet');
+      : 'open';
   }
-  if (/\b(sponsor\w*|visa|patrocinio)\b/.test(words)) {
-    return left('about visas, answer it yourself');
-  }
+  const aboutVisa = /\b(sponsor\w*|visa|patrocinio)\b/.test(words);
   if (
+    aboutVisa ||
     /\b(authori[sz]ed to work|legally|work (permit|authori[sz]ation)|right to work|eligible to work|permiso de trabajo|autorizad[oa] (para|a) trabajar)\b/.test(
       words,
     )
   ) {
-    const home = cv.identity.location.split(',').at(-1)!.trim();
-    const named = answers.workCountries.find(
-      (c) =>
-        containsTerm(label, c) ||
-        (normalizeText(c) === normalizeText(home) &&
-          /\b(country of residence|you( currently)? (reside|live))\b/.test(
-            words,
-          )),
+    const value = permitAnswer(
+      words,
+      field,
+      cv.identity.location.split(',').at(-1)!.trim(),
+      answers.workCountries,
+      jobPlace,
     );
-    return named
-      ? { value: 'Yes', source: 'answer', check: true }
-      : left('about a work permit, answer it yourself');
+    if (value) return { value, source: 'answer', check: true };
+    return left(
+      aboutVisa
+        ? 'about visas, answer it yourself'
+        : 'about a work permit, answer it yourself',
+    );
   }
   if (
     /\b(salar\w+|compensation|remunera\w+|sueldo|renta|pretension\w*|pay (expectation|rate)\w*|expected (pay|rate)|desired pay)\b/.test(
@@ -514,9 +587,6 @@ export function fitValue(
     const option = pickOption(field.options, value);
     return option ? { value: option } : { reason: 'none of the options fits' };
   }
-  if (field.kind === 'combobox') {
-    return { reason: 'a search list, pick it yourself' };
-  }
   if (field.kind === 'number' && !/^-?\d+([.,]\d+)?$/.test(value.trim())) {
     return { reason: 'needs a number' };
   }
@@ -532,11 +602,13 @@ export function matchForm(
   cv: MasterProfile,
   answers: FormAnswers,
   letter: string | null,
+  /** Where the job is, for questions about working "there". */
+  jobPlace: string | null = null,
 ): MatchResult {
   const result: MatchResult = { fills: [], open: [], unknown: [], left: [] };
   for (const field of fields) {
     const { key } = field;
-    const found = find(field, cv, answers, letter);
+    const found = find(field, cv, answers, letter, jobPlace);
     if (found === 'open') {
       result.open.push(key);
     } else if (found === 'unknown' || found === null) {

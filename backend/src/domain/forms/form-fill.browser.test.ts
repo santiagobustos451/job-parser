@@ -169,7 +169,9 @@ test('filler: traps, private fields and stubborn pages', { skip }, async () => {
     gender: '',
     pay: '2000',
     yearly: '24000',
-    city: '',
+    city: 'Testville, Argentina',
+    mode: '',
+    cut: '000 000',
     country: 'Argentina',
     chosen: 'Chile',
     short: '',
@@ -188,9 +190,11 @@ test('filler: traps, private fields and stubborn pages', { skip }, async () => {
       await checked(page, 'visa'),
       await checked(page, 'pill'),
     ],
-    [null, null, '1'],
+    ['0', '0', '1'],
   );
-  await page.getByText('the page changed what was filled in').waitFor();
+  assert.equal(await page.locator('#mode-shown').textContent(), 'Fluent');
+  await page.getByText('Written without the country code').waitFor();
+  await page.getByText('the page did not accept the value').waitFor();
   // The app never hears about traps, passwords or what the user already wrote.
   const described = JSON.stringify(sent);
   for (const secret of ['mine@example.org', 'email2', 'Password']) {
@@ -224,7 +228,7 @@ test(
     });
     await fill();
     assert.equal(await value(page, 'vague'), 'C2');
-    await page.getByText('Not sure about these (1)').waitFor();
+    await page.getByText('Not sure about these (2)').waitFor();
     await page.getByText('It seems to ask for: English level').waitFor();
     await page.getByText('seems to ask for: React experience').waitFor();
     const asked = sent.find((m) => m.type === 'form-recognize')!.fields!;

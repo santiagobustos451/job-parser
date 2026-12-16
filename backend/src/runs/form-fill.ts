@@ -209,6 +209,7 @@ export function fillForm(
     requireCv(),
     getFormAnswers(),
     letterText(job?.id ?? null),
+    job?.location ?? null,
   );
   const asked = new Set([...result.unknown, ...result.open]);
   return {

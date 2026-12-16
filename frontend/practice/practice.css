@@ -52,3 +52,15 @@ button {
   background: #2b4bd6;
   color: #fff;
 }
+/* Like the real box of many styled lists: as wide as what is typed. */
+input.sliver:not([type='radio'], [type='checkbox']) {
+  width: 3px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.styled-control {
+  margin-top: 14px;
+  padding: 6px 8px;
+  border: 1px solid #c4cad3;
+}

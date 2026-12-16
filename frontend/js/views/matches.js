@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { fill, copyText, downloadText, errorNotice, formatDate, h, toast } from '../dom.js';
+import { fill, copyText, downloadPdf, downloadText, errorNotice, formatDate, h, toast } from '../dom.js';
 import { stageSelect } from './applications.js';
 
 const PAGE_SIZE = 50;
@@ -360,6 +360,38 @@ export async function render(root) {
     }
 
     const docs = d.documents.filter((doc) => doc.kind !== 'prompt');
+    async function savePdf(event, doc) {
+      const button = event.currentTarget;
+      const label = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Making the PDF...';
+      try {
+        const file = await api.documentPdf(job.id, doc.id);
+        downloadPdf(file.name, file.base64);
+        toast('PDF downloaded');
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+      button.disabled = false;
+      button.textContent = label;
+    }
+    // Newest first, so the first of each kind is the one to send.
+    const latest = ['resume', 'cover_letter'].map((k) => docs.find((doc) => doc.kind === k)).filter(Boolean);
+    if (latest.length) {
+      docsHost.append(
+        h(
+          'div',
+          { class: 'row' },
+          latest.map((doc) =>
+            h(
+              'button',
+              { class: 'primary', onclick: (event) => savePdf(event, doc) },
+              `Download ${KIND_LABEL[doc.kind].toLowerCase()} PDF`,
+            ),
+          ),
+        ),
+      );
+    }
     docsHost.append(
       ...docs.map((doc) =>
         h(
@@ -375,6 +407,7 @@ export async function render(root) {
             'div',
             { class: 'row' },
             h('button', { onclick: async () => (await copyText(doc.content)) && toast('Copied') }, 'Copy'),
+            h('button', { onclick: (event) => savePdf(event, doc) }, 'Download PDF'),
           ),
         ),
       ),

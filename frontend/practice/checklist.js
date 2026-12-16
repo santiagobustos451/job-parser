@@ -48,6 +48,12 @@ const SECTIONS = [
         link: ['Open Matches', '/#/matches'],
       },
       {
+        id: 'download',
+        do: 'Download both as PDF files and open them.',
+        expect: 'They are in your Downloads folder, named after you and the company, and look ready to send.',
+        link: ['Open Matches', '/#/matches'],
+      },
+      {
         id: 'targets',
         do: 'Check your four active targets: job titles, words to skip, and regions.',
         expect: 'They describe jobs you would take. Europe and Brazil are in the regions.',

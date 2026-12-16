@@ -64,6 +64,7 @@ import { buildApplicationPrompt } from '../domain/prompts/application.ts';
 import { draftDocument } from '../runs/draft-document.ts';
 import {
   applicationFiles,
+  documentFile,
   draftForm,
   fillForm,
   jobsForPage,
@@ -994,6 +995,30 @@ export const routes: Route[] = [
   route('POST', '/api/jobs/:id/files', async ({ params }) => ({
     body: await applicationFiles(requireJob(parseId(params.id)), htmlToPdf),
   })),
+  route(
+    'POST',
+    '/api/jobs/:id/documents/:documentId/pdf',
+    async ({ params }) => {
+      const job = requireJob(parseId(params.id));
+      const documentId = parseId(params.documentId);
+      const document = listDocuments(job.id).find(
+        (d) => d.id === documentId && d.kind !== 'prompt',
+      );
+      if (!document) {
+        throw new ApiError(404, 'not_found', 'This job has no such document');
+      }
+      try {
+        return { body: await documentFile(job, document, htmlToPdf) };
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        throw new ApiError(
+          502,
+          'pdf_failed',
+          error instanceof Error ? error.message : 'The PDF could not be made',
+        );
+      }
+    },
+  ),
 
   // Apply helper
   route('POST', '/api/jobs/:id/prompt', ({ params, body }) => {

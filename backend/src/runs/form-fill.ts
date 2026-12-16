@@ -255,25 +255,32 @@ export async function draftForm(
   return draftAnswers(llm, requireCv(), job, letterText(job.id), questions);
 }
 
-/** The latest CV and cover letter of a job as PDFs. */
-export async function applicationFiles(
+type ToPdf = (html: string) => Promise<Uint8Array>;
+
+/** One saved CV or cover letter as a PDF. */
+export async function documentFile(
   job: StoredJob,
-  toPdf: (html: string) => Promise<Uint8Array>,
+  document: StoredDocument,
+  toPdf: ToPdf,
 ) {
-  const person = requireCv().identity.name;
-  const make = async (kind: 'resume' | 'cover_letter', label: string) => {
+  const label = document.kind === 'resume' ? 'CV' : 'Cover letter';
+  const name = fileName(label, requireCv().identity.name, job);
+  const pdf = await toPdf(documentHtml(document.content, name));
+  return {
+    documentId: document.id,
+    name,
+    base64: Buffer.from(pdf).toString('base64'),
+  };
+}
+
+/** The latest CV and cover letter of a job as PDFs. */
+export async function applicationFiles(job: StoredJob, toPdf: ToPdf) {
+  const make = async (kind: 'resume' | 'cover_letter') => {
     const document = latest(job.id, kind);
-    if (!document) return null;
-    const name = fileName(label, person, job);
-    const pdf = await toPdf(documentHtml(document.content, name));
-    return {
-      documentId: document.id,
-      name,
-      base64: Buffer.from(pdf).toString('base64'),
-    };
+    return document ? documentFile(job, document, toPdf) : null;
   };
   return {
-    resume: await make('resume', 'CV'),
-    coverLetter: await make('cover_letter', 'Cover letter'),
+    resume: await make('resume'),
+    coverLetter: await make('cover_letter'),
   };
 }

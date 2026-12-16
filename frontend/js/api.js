@@ -72,6 +72,7 @@ export const api = {
   patchApplication: (id, patch) => request('PATCH', `/api/jobs/${id}/application`, patch),
   promptFor: (id, kind, asFile) => request('POST', `/api/jobs/${id}/prompt`, { kind, asFile }),
   tailor: (id, kind, modelId) => request('POST', `/api/jobs/${id}/tailor`, { kind, modelId }),
+  documentPdf: (id, documentId) => request('POST', `/api/jobs/${id}/documents/${documentId}/pdf`),
   addModel: (model) => request('POST', '/api/models', model),
   updateModel: (id, model) => request('PUT', `/api/models/${encodeURIComponent(id)}`, model),
   deleteModel: (id) => request('DELETE', `/api/models/${encodeURIComponent(id)}`),

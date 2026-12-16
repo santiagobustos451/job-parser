@@ -53,6 +53,14 @@ export const MANUAL = {
     ],
     tip: 'Copy prompt does the same without using your model: it copies your CV and the job so you can paste them into any AI site.',
   },
+  download: {
+    how: [
+      'In Matches, open a job that already has a CV or a letter written and go down to "Apply".',
+      'Press Download resume PDF or Download cover letter PDF. Each takes a few seconds.',
+      'Open the files from your browser’s downloads and read them before sending.',
+    ],
+    tip: 'Those buttons give you the newest version. To get an older one, open it in the list below them and press its own Download PDF.',
+  },
   targets: {
     how: [
       'Open Target jobs and press Edit on one.',

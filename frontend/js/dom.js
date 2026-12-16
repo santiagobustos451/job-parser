@@ -51,13 +51,21 @@ export async function copyText(text) {
   }
 }
 
-export function downloadText(filename, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+export const downloadText = (filename, text) => download(filename, new Blob([text], { type: 'text/plain' }));
+
+export function downloadPdf(filename, base64) {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  download(filename, new Blob([bytes], { type: 'application/pdf' }));
+}
+
+function download(filename, blob) {
+  const url = URL.createObjectURL(blob);
   const a = h('a', { href: url, download: filename });
   document.body.append(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // Later, so the browser has time to start saving it.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export function listFromText(text) {

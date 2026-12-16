@@ -50,6 +50,7 @@ Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.
 - `POST /api/forms/recognize` `{fields}` → `{fills: [{key, value, source, check, unsure?, about?}], about: [{key, about, hint?}]}`: the everyday model explains fields no rule knows and points to a detail or saved answer, or gives a short answer from the CV. `unsure` fills are guesses. It sees the saved questions and the CV without contact details, never the saved values. Fields may carry `context` (nearby text). Empty without a model.
 - `POST /api/forms/draft` `{jobId, questions: [{key, label, maxLength}]}` → `{answers: {key: text|null}}`: the writing model, without contact details. 409 `llm_not_configured`, 502 `llm_failed`.
 - `POST /api/jobs/:id/files` → `{resume, coverLetter}`, each `{documentId, name, base64}` (PDF of the latest draft) or null.
+- `POST /api/jobs/:id/documents/:documentId/pdf` → `{documentId, name, base64}`: one saved CV or cover letter as a PDF (the Download PDF button). 404 for a document of another job or a prompt; 502 `pdf_failed` when no browser can print it.
 
 ## Telegram buttons (P6.3)
 

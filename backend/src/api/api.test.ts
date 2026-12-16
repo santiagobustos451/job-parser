@@ -600,6 +600,13 @@ test('apply helper: exported prompt, and tailoring needs the strong LLM', async 
 
   const detail = await call('GET', `/api/jobs/${jobId}`);
   assert.equal(detail.body.documents.length, 4);
+
+  // Only a saved CV or letter of this job has a PDF, not an exported prompt.
+  const promptId = prompt.body.document.id;
+  for (const id of [promptId, 99999]) {
+    const pdf = await call('POST', `/api/jobs/${jobId}/documents/${id}/pdf`);
+    assert.equal(pdf.status, 404);
+  }
 });
 
 test('stats: outcomes per board and target, and learning needs enough ratings', async () => {

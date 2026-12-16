@@ -706,6 +706,20 @@ test('forms: saved answers, matching, recognizing and drafting', async () => {
   });
   assert.deepEqual(draft.body.answers, { k2: 'I enjoy it.' });
 
+  assert.deepEqual(match.body.reusable, ['k3']);
+  // Saving from a form adds an answer, or replaces the one to that question.
+  const keep = (question: string, answer: string) =>
+    call('POST', '/api/forms/answers', { question, answer });
+  assert.equal((await keep('Willing to travel?', 'No')).status, 201);
+  assert.equal((await keep('Willing to travel? *', 'Yes')).status, 201);
+  assert.equal((await keep('Passport number', 'X1')).status, 400);
+  assert.equal((await keep('Willing to travel?', '')).status, 400);
+  const custom = (await call('GET', '/api/forms/answers')).body.custom;
+  assert.deepEqual(
+    custom.map((c: { answer: string }) => c.answer),
+    ['Yes', 'Yes'],
+  );
+
   const odd = [{ key: 'k', kind: 'password', label: 'x' }];
   assert.equal(
     (await call('POST', '/api/forms/match', { fields: odd })).status,

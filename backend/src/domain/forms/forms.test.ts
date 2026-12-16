@@ -5,7 +5,7 @@ import type { StoredJob } from '../../jobs/types.ts';
 import type { LLMProvider } from '../../llm/provider.ts';
 import type { MasterProfile } from '../../types/master-profile.ts';
 import { draftAnswers, fitSentences } from './draft.ts';
-import { EMPTY_ANSWERS, matchForm, pickOption } from './match.ts';
+import { EMPTY_ANSWERS, isReusable, matchForm, pickOption } from './match.ts';
 import type { FieldKind, FormField } from './match.ts';
 import { recognizeFields } from './recognize.ts';
 
@@ -154,6 +154,54 @@ test('forms: work permits are answered only for a saved country', () => {
     ask('Are you authorized to work in Argentina without sponsorship?'),
     /^left/,
   );
+});
+
+test('forms: real questions that were answered wrongly before', () => {
+  assert.match(
+    outcome(field('If located in the US, in what city do you reside?')),
+    /only if it applies/,
+  );
+  assert.match(
+    outcome(field('If yes, please describe:', 'textarea')),
+    /only if it applies/,
+  );
+  assert.equal(
+    outcome(field('What country and city do you reside in?')),
+    'Testville, Argentina',
+  );
+  assert.notEqual(
+    outcome(field('What country and time zone are you based in?')),
+    'Argentina',
+  );
+  const ask = (label: string) =>
+    outcome(field(label, 'radio', { options: ['Yes', 'No'] }));
+  const label = 'Are you legally authorized to work in the country you reside?';
+  assert.equal(ask(label), 'Yes');
+  assert.match(
+    ask('Are you legally authorized to work in the country of this job?'),
+    /^left/,
+  );
+});
+
+test('forms: only answers that fit other companies are offered for saving', () => {
+  for (const label of [
+    'How did you hear about this job?',
+    'How did you hear about Acme?',
+    'Are you comfortable working US hours?',
+  ]) {
+    assert.equal(isReusable(label, 'Acme'), true, label);
+  }
+  for (const label of [
+    'Why do you want to work here?',
+    'What excites you most about this opportunity?',
+    'Have you used Acme before?',
+    'If yes, who?',
+    'Gender',
+    'DNI',
+    '',
+  ]) {
+    assert.equal(isReusable(label, 'Acme'), false, label);
+  }
 });
 
 test('forms: options must fit exactly one choice', () => {

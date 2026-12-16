@@ -12,6 +12,38 @@ const FIELDS = [
   ['englishLevel', 'English level', 'For example: C2. Empty: taken from your CV'],
 ];
 
+/**
+ * Questions asked again and again in 130 application forms from 38 companies
+ * (Greenhouse, December 2026), most common first; the last ones are usual in
+ * postings for Latin America. Those with their own field above are left out.
+ */
+const COMMON = [
+  ['How did you hear about this job?', 'For example: LinkedIn'],
+  ['Have you previously worked for this company?', 'Usually: No'],
+  ['What is your current or most recent company?', ''],
+  ['What is your current or most recent job title?', ''],
+  ['How many years of professional experience do you have?', ''],
+  ['How many years of experience do you have in software development?', ''],
+  ['How many years of experience do you have in customer support?', ''],
+  ['Are you willing to relocate?', ''],
+  ['How do you use AI tools in your daily work?', 'A few sentences'],
+  ['What is your time zone?', 'For example: UTC-3'],
+  ['Can you work US business hours?', ''],
+  ['Are you willing to work as an independent contractor?', ''],
+  ['Are you willing to work from an office some days a week?', ''],
+  ['Are you willing to travel for work?', ''],
+  ['Do you have relatives or close friends working at this company?', 'Usually: No'],
+  ['Do you have a non-compete or other agreement that limits where you can work?', ''],
+  ['What is your strongest programming language?', ''],
+  ['Which languages do you speak, and at what level?', ''],
+  ['Do you have your own computer and a stable internet connection?', ''],
+];
+const plain = (text) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
 /** Editor for the answers the extension uses in application forms. */
 export async function formAnswers() {
   const section = h('section', { class: 'block' });
@@ -62,17 +94,28 @@ export async function formAnswers() {
     rows.push(row);
     list.append(box);
   }
+  const known = new Set(saved.custom.map((c) => plain(c.question)));
+  const common = COMMON.filter(([question]) => !known.has(plain(question))).map(([question, placeholder]) => ({
+    question,
+    input: h('textarea', { rows: 1, placeholder }),
+  }));
   for (const { question, answer } of saved.custom) addRow(question, answer);
 
   const feedback = h('div');
   async function save() {
     const body = Object.fromEntries([...inputs].map(([name, input]) => [name, input.value]));
     body.workCountries = countries.value.split(',').map((c) => c.trim());
+    const written = common.map(({ question, input }) => ({ question, answer: input.value.trim() }));
     body.custom = rows
       .map((row) => ({ question: row.question.value.trim(), answer: row.answer.value.trim() }))
-      .filter((row) => row.question || row.answer);
+      .filter((row) => row.question || row.answer)
+      .concat(written.filter((row) => row.answer));
     try {
-      await api.putFormAnswers(body);
+      // Keep answers saved from a form while this page was open.
+      const listed = new Set([...saved.custom, ...body.custom].map((c) => plain(c.question)));
+      const { custom } = await api.getFormAnswers();
+      body.custom.push(...custom.filter((c) => !listed.has(plain(c.question))));
+      saved = await api.putFormAnswers(body);
       fill(feedback);
       toast('Answers saved');
     } catch (error) {
@@ -80,7 +123,8 @@ export async function formAnswers() {
     }
   }
 
-  section.append(
+  fill(
+    section,
     h('h2', null, 'Answers for application forms'),
     h(
       'p',
@@ -101,11 +145,20 @@ export async function formAnswers() {
       countries,
       h('p', { class: 'help' }, 'Separated by commas'),
     ),
-    h('h3', null, 'Other questions'),
+    common.length > 0 ? h('h3', null, 'Common questions') : null,
+    common.length > 0
+      ? h(
+          'p',
+          { class: 'help' },
+          'The ones that came up most in 130 real application forms. Answer what you can; empty ones are ignored. Write them in the language you apply in most.',
+        )
+      : null,
+    ...common.map(({ question, input }) => h('label', { class: 'field' }, h('span', null, question), input)),
+    h('h3', null, 'Your saved questions'),
     h(
       'p',
       { class: 'help' },
-      'Questions that come up often, such as "Are you comfortable working US hours?". The everyday model recognizes other wordings of the same question.',
+      'Includes the ones you save from a form. The everyday model recognizes other wordings of the same question.',
     ),
     list,
     h(

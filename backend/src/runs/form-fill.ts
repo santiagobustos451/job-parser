@@ -8,7 +8,12 @@ import { getProfile } from '../db/repos/profile.ts';
 import { getFormAnswers } from '../db/repos/settings.ts';
 import { documentHtml, fileName, plainText } from '../domain/document-html.ts';
 import { draftAnswers } from '../domain/forms/draft.ts';
-import { FIELD_KINDS, matchForm } from '../domain/forms/match.ts';
+import {
+  FIELD_KINDS,
+  isReusable,
+  matchForm,
+  sameQuestion,
+} from '../domain/forms/match.ts';
 import type {
   Fill,
   FormAnswers,
@@ -194,9 +199,37 @@ export function jobsForPage(url: string) {
 /** What code alone can place. The fields it cannot are in `open` and `unknown`. */
 export function fillForm(
   fields: FormField[],
-  jobId: number | null,
-): MatchResult {
-  return matchForm(fields, requireCv(), getFormAnswers(), letterText(jobId));
+  job: StoredJob | null,
+): MatchResult & { reusable: string[] } {
+  const result = matchForm(
+    fields,
+    requireCv(),
+    getFormAnswers(),
+    letterText(job?.id ?? null),
+  );
+  const asked = new Set([...result.unknown, ...result.open]);
+  return {
+    ...result,
+    // Answers the panel offers to save once the user has written them.
+    reusable: fields
+      .filter(
+        (f) => asked.has(f.key) && isReusable(f.label, job?.company ?? null),
+      )
+      .map((f) => f.key),
+  };
+}
+
+/** Saves one answer given in a form, replacing an earlier one to the same question. */
+export function withAnswer(body: unknown): FormAnswers {
+  const o = (body && typeof body === 'object' ? body : {}) as Obj;
+  const question = text(o.question, MAX_LABEL);
+  if (!isReusable(question, null)) {
+    throw bad('that question is not one to save an answer for');
+  }
+  const others = getFormAnswers().custom.filter(
+    (c) => !sameQuestion(c.question, question),
+  );
+  return parseAnswers({ custom: [...others, { question, answer: o.answer }] });
 }
 
 /** Second step: saved answers that fit fields no rule knows. */

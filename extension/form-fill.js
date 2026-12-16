@@ -7,6 +7,9 @@
   const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'range', 'color', 'search', 'password']);
   const TYPE_KIND = { email: 'email', tel: 'tel', url: 'url', number: 'number', date: 'date', month: 'date' };
   const PLACEHOLDER_OPTION = /^\W*(select|choose|please|pick|seleccion|eleg|elij|ninguna?$|none$|$)/i;
+  /** Forms that limit or forbid AI-written answers say so in a question or a note. */
+  const AI_RULE =
+    /\b(use of|using|usage of) (ai|artificial intelligence|chatgpt)\b|\bai[\w -]{0,20}(usage|use|policy|attestation)\b|\bai[- ]generated\b|\bonly my own words\b|\buso de (la )?(ia|inteligencia artificial)\b/i;
   const COLORS = { filled: '#12805c', check: '#c77700', needs: '#b3261e' };
 
   /** key -> { kind, label, elements, options: Map(text -> element), required } */
@@ -271,6 +274,39 @@
     }
   }
 
+  /** What the user answered, as text, or '' when there is nothing to save. */
+  function answerOf(field) {
+    const [el] = field.elements;
+    if (!el.isConnected || isEmpty(field)) return '';
+    if (field.kind === 'radio') return [...field.options].find(([, radio]) => radio.checked)?.[0] ?? '';
+    if (field.kind === 'select') return el.selectedOptions[0].text.replace(/\s+/g, ' ').trim();
+    return field.kind === 'combobox' ? '' : (el.value ?? '').trim();
+  }
+
+  async function saveAnswer(key) {
+    const field = fields.get(key);
+    state.error = '';
+    try {
+      await ask({ type: 'form-save', question: field.label, answer: answerOf(field) });
+      state.saved.add(key);
+    } catch (error) {
+      state.error = String(error?.message ?? error);
+    }
+    draw();
+  }
+
+  // Offers to save an answer once the user has written it.
+  let redraw = 0;
+  document.addEventListener(
+    'input',
+    (event) => {
+      if (!event.isTrusted) return;
+      clearTimeout(redraw);
+      redraw = setTimeout(() => state && !state.busy && host?.isConnected && draw(), 300);
+    },
+    true,
+  );
+
   // --- Filling ---
 
   async function ask(message) {
@@ -316,6 +352,9 @@
       check: new Map(),
       left: new Map(),
       open: new Map(),
+      reusable: new Set(),
+      saved: new Set(),
+      aiRule: false,
       kept: 0,
     };
     try {
@@ -323,6 +362,7 @@
         throw new Error('This page is not secure (no https), so nothing was filled in');
       }
       readFields();
+      state.aiRule = AI_RULE.test(document.body.innerText) || [...fields.values()].some((f) => AI_RULE.test(f.label));
       draw();
       const empty = [...fields].filter(([, field]) => isEmpty(field)).slice(0, 200);
       state.kept = fields.size - empty.length;
@@ -330,6 +370,7 @@
       if (described.length > 0) {
         const match = await ask({ type: 'form-match', jobId, fields: described });
         for (const { key, reason, hint } of match.left) leave(key, reason, hint);
+        state.reusable = new Set(match.reusable);
         for (const key of match.open) state.open.set(key, { label: fields.get(key)?.label ?? '' });
         for (const key of match.unknown) leave(key, 'not a question the app knows');
         await apply(match.fills);
@@ -443,7 +484,7 @@
     el?.focus({ preventScroll: true });
   }
 
-  function list(title, color, entries) {
+  function list(title, color, entries, savable = false) {
     if (entries.size === 0) return null;
     const rows = [...entries].map(([key, { label, reason, hint }]) => {
       const short = label.length > 90 ? `${label.slice(0, 88)}…` : label || 'Field without a label';
@@ -452,6 +493,11 @@
         {},
         button(short, () => goTo(key), 'link'),
         reason ? make('small', { textContent: hint ? `${reason} (${hint})` : reason }) : null,
+        state.saved.has(key)
+          ? make('small', { textContent: 'Saved for next time' })
+          : savable && state.reusable.has(key) && answerOf(fields.get(key))
+            ? button('Save this answer', () => saveAnswer(key), 'save')
+            : null,
       );
     });
     const heading = make('h2', { textContent: `${title} (${entries.size})` });
@@ -471,6 +517,7 @@
     button { font: inherit; color: inherit; padding: 5px 10px; border: 1px solid #c4cad3; border-radius: 6px; background: #fff; cursor: pointer; }
     button:disabled { opacity: .55; cursor: default; }
     button.main { background: #2b4bd6; border-color: #2b4bd6; color: #fff; }
+    button.save { font-size: 12px; padding: 2px 8px; margin: 2px 0; }
     button.link { border: 0; padding: 0; background: none; text-align: left; text-decoration: underline; }
   `;
 
@@ -507,7 +554,13 @@
         }),
         state.error ? make('p', { className: 'err', textContent: state.error }) : null,
         list('Check these', COLORS.check, state.check),
-        list('Open questions', COLORS.check, state.open),
+        list('Open questions', COLORS.check, state.open, true),
+        state.aiRule && state.open.size > 0
+          ? make('p', {
+              className: 'err',
+              textContent: 'This page has a rule about using AI in applications. Read it before using drafts.',
+            })
+          : null,
         state.open.size > 0
           ? make(
               'div',
@@ -517,7 +570,7 @@
                 : make('small', { textContent: 'Choose the job in the extension to get drafts.' }),
             )
           : null,
-        list('Needs you', COLORS.needs, state.left),
+        list('Needs you', COLORS.needs, state.left, true),
         make(
           'div',
           { className: 'row' },

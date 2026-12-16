@@ -23,6 +23,7 @@ A browser extension for Firefox (140 or newer) and Chrome. It reads the job page
 2. On a page with an application form, press the extension's button, check the job, and press **Fill in this form** (or **Alt+Shift+F**).
 3. Green fields come from your details. Orange ones need a check. Red ones are left for you, and the panel says why.
 4. **Write drafts** asks the writing model to answer the open questions. **Attach CV** and **Attach cover letter** add the PDFs written for that job.
-5. Read everything and send it yourself, then press **I sent it** in the extension to log it.
+5. When you answer a question yourself, **Save this answer** keeps it for other forms. It is offered only for questions other companies may ask too.
+6. Read everything and send it yourself, then press **I sent it** in the extension to log it.
 
 It never submits, never ticks boxes, never changes a field that has something in it, and leaves ID numbers, birth dates, gender, visas and passwords alone. The extension can only read a page when you ask it to fill that page. A form inside a frame from another site has to be opened in its own tab; the extension offers a button for that.

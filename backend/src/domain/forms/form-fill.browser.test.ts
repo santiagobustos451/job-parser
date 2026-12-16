@@ -245,6 +245,47 @@ test(
   },
 );
 
+test(
+  'filler: offers to save an answer once the user wrote it',
+  { skip },
+  async () => {
+    const { page, sent, fill } = await open('english', (message) => {
+      if (message.type === 'form-save') return { ok: true };
+      if (message.type !== 'form-match') return null;
+      const match = matchForm(message.fields!, cv, answers, LETTER);
+      return { ok: true, ...match, reusable: match.unknown };
+    });
+    await fill();
+    const save = page.getByRole('button', { name: 'Save this answer' });
+    assert.equal(await save.count(), 0);
+    await page.locator('#shift').focus();
+    await page.keyboard.press('ArrowDown');
+    await page.locator('#why').fill('Only for this company');
+    await save.waitFor();
+    assert.equal(await save.count(), 1);
+    await save.click();
+    await page.getByText('Saved for next time').waitFor();
+    assert.deepEqual(sent.at(-1), {
+      type: 'form-save',
+      question: 'Are you comfortable working US hours?',
+      answer: 'Yes',
+    });
+    await page.close();
+  },
+);
+
+test('filler: warns when the form has a rule about AI', { skip }, async () => {
+  const { page, fill } = await open('english');
+  const warning = page.getByText('has a rule about using AI');
+  await fill();
+  assert.equal(await warning.count(), 0);
+  await page.evaluate(`document.querySelector('.note').textContent =
+    'I will use only my own words. The use of AI will disqualify my application.'`);
+  await fill();
+  await warning.waitFor();
+  await page.close();
+});
+
 test('filler: attaches the CV to the right box', { skip }, async () => {
   const { page, fill } = await open('english', (message) =>
     message.type === 'form-files'

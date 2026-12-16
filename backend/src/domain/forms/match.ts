@@ -87,6 +87,14 @@ const PRIVATE =
 const SOMEONE_ELSE =
   /\b(referen\w+|referr\w+|referid\w*|emergency|emergencia|manager\w*|supervisor\w*|boss|jefe|recruiter|reclutador\w*|spouse|conyuge|employer|empleador|company|empresa|school|university|universidad|institution|institucion|friend|amig[oa]|colleague|user ?name|nombre de usuario|middle|preferred name|maiden)\b/;
 
+/** Only for some people, or about the answer before it. */
+const CONDITIONAL = /^\(?(if|si) (?!you could\b)/;
+
+/** Questions whose good answer changes with every company. */
+const ONE_COMPANY =
+  /^(why|por que)\b|\b(excites?|interest\w*|motiv\w*|interes\w*|values?|aligns?|cover letter)\b/;
+const HEARD = /\b(hear|heard|learn|find out) about\b|\bte enteraste\b/;
+
 const OPEN_START =
   /^(why|how|what|describe|tell|explain|share|por que|como|que|cual|describi\w*|conta\w*|cuenta\w*|explica\w*)\b/;
 const OPTIONAL_REMARKS =
@@ -245,6 +253,13 @@ function contact(
   const places = identity.location.split(',').map((p) => p.trim());
   const isYesNo = field.options.some((o) => YES.has(normalizeText(o).trim()));
   if (!isYesNo) {
+    const asks = (word: RegExp) => word.test(label);
+    if (asks(/\b(country|pais)\b/)) {
+      if (asks(/\btime ?zone\b|\bzona horaria\b/)) return null;
+      if (asks(/\b(city|ciudad)\b/)) {
+        return profile(identity.location, 'location');
+      }
+    }
     if (says(/\b(city|ciudad|localidad)\b/, 'address-level2')) {
       return profile(places[0], 'city');
     }
@@ -262,30 +277,41 @@ function contact(
   return null;
 }
 
+function cleanLabel(label: string): string {
+  return normalizeText(label)
+    .replace(/[*:_¿?¡!()[\]-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export const sameQuestion = (a: string, b: string): boolean =>
+  cleanLabel(a) === cleanLabel(b);
+
+/** Whether an answer to this question is worth saving for other companies' forms. */
+export function isReusable(label: string, company: string | null): boolean {
+  const words = cleanLabel(label);
+  if (!words || PRIVATE.test(words) || CONDITIONAL.test(words)) return false;
+  if (HEARD.test(words)) return true;
+  return !ONE_COMPANY.test(words) && !(company && containsTerm(label, company));
+}
+
 function find(
   field: FormField,
   cv: MasterProfile,
   answers: FormAnswers,
   letter: string | null,
 ): Found | 'open' | 'unknown' {
-  const label = normalizeText(field.label)
-    .replace(/[*:_¿?¡!()[\]-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const label = cleanLabel(field.label);
   const words = label || normalizeText(field.name).replace(/[^a-z]+/g, ' ');
 
   if (PRIVATE.test(words)) return left('private, fill it in yourself');
   if (field.kind === 'checkbox') return left('read it and tick it yourself');
   if (!words.trim() && !field.autocomplete) return left('has no label');
 
-  const own = answers.custom.find(
-    (c) =>
-      normalizeText(c.question)
-        .replace(/[*:?¿\s]+/g, ' ')
-        .trim() === label,
-  );
+  const own = answers.custom.find((c) => sameQuestion(c.question, field.label));
   if (own) return { value: own.answer, source: 'answer', check: false };
 
+  if (CONDITIONAL.test(words)) return left('only if it applies to you');
   if (
     /\b(cover letter|carta de presentacion|motivation(al)? letter|carta de motivacion)\b/.test(
       words,
@@ -304,7 +330,15 @@ function find(
       words,
     )
   ) {
-    const named = answers.workCountries.find((c) => containsTerm(label, c));
+    const home = cv.identity.location.split(',').at(-1)!.trim();
+    const named = answers.workCountries.find(
+      (c) =>
+        containsTerm(label, c) ||
+        (normalizeText(c) === normalizeText(home) &&
+          /\b(country of residence|you( currently)? (reside|live))\b/.test(
+            words,
+          )),
+    );
     return named
       ? { value: 'Yes', source: 'answer', check: true }
       : left('about a work permit, answer it yourself');

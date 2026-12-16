@@ -110,6 +110,9 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
         };
       case 'form-recognize':
         return { ok: true, ...(await call('POST', '/api/forms/recognize', { fields: message.fields })) };
+      case 'form-save':
+        await call('POST', '/api/forms/answers', { question: message.question, answer: message.answer });
+        return { ok: true };
       case 'form-draft':
         return {
           ok: true,

@@ -71,6 +71,7 @@ import {
   parseFields,
   parseQuestions,
   recognizeForm,
+  withAnswer,
 } from '../runs/form-fill.ts';
 import { withBotPaused } from '../runs/telegram-bot.ts';
 import type { ApplicationKind } from '../domain/prompts/application.ts';
@@ -941,6 +942,10 @@ export const routes: Route[] = [
     setFormAnswers(parseAnswers(body));
     return { body: getFormAnswers() };
   }),
+  route('POST', '/api/forms/answers', ({ body }) => {
+    setFormAnswers(withAnswer(body));
+    return { status: 201, body: { saved: true } };
+  }),
   route('POST', '/api/forms/jobs', ({ body }) => {
     const { url } = asObject(body);
     return { body: jobsForPage(typeof url === 'string' ? url : '') };
@@ -948,7 +953,7 @@ export const routes: Route[] = [
   route('POST', '/api/forms/match', ({ body }) => {
     const { jobId, fields } = asObject(body);
     const job = jobId == null ? null : requireJob(parseId(String(jobId)));
-    return { body: fillForm(parseFields(fields), job?.id ?? null) };
+    return { body: fillForm(parseFields(fields), job) };
   }),
   route('POST', '/api/forms/recognize', async ({ body }) => {
     const fields = parseFields(asObject(body).fields);

@@ -44,8 +44,9 @@ Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.
 ## Application forms (P6.4, used by the extension)
 
 - `GET/PUT /api/forms/answers`: `{firstName, lastName, github, portfolio, salaryUsd, salaryArs, noticePeriod, englishLevel, workCountries: [], custom: [{question, answer}]}`. PUT changes only the keys sent. Salaries are whole monthly amounts.
+- `POST /api/forms/answers` `{question, answer}` → 201: saves one answer given in a form, replacing an earlier one to the same question. 400 for private or one-company questions.
 - `POST /api/forms/jobs` `{url}` → `{jobId, jobs}`: the job whose page that is (or null), and the jobs being worked on (interested, or with drafts). The URL goes in the body, so it stays out of logs.
-- `POST /api/forms/match` `{jobId?, fields: [{key, kind, label, name, autocomplete, options, maxLength}]}` → `{fills: [{key, value, source, check}], open, unknown, left: [{key, reason, hint?}]}`. Code only, no model.
+- `POST /api/forms/match` `{jobId?, fields: [{key, kind, label, name, autocomplete, options, maxLength}]}` → `{fills: [{key, value, source, check}], open, unknown, reusable: [key], left: [{key, reason, hint?}]}`. Code only, no model.
 - `POST /api/forms/recognize` `{fields}` → `{fills}`: the everyday model matches fields to saved questions. It sees questions, never answers. Empty without a model.
 - `POST /api/forms/draft` `{jobId, questions: [{key, label, maxLength}]}` → `{answers: {key: text|null}}`: the writing model, without contact details. 409 `llm_not_configured`, 502 `llm_failed`.
 - `POST /api/jobs/:id/files` → `{resume, coverLetter}`, each `{documentId, name, base64}` (PDF of the latest draft) or null.

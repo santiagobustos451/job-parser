@@ -42,6 +42,7 @@ export async function render(root) {
     h('option', { value: 'active' }, 'Hide skipped'),
     h('option', { value: 'all' }, 'All'),
     STATUSES.map(([v, l]) => h('option', { value: v }, l)),
+    h('option', { value: 'archived' }, 'Archived'),
   );
   const sortSelect = h(
     'select',
@@ -228,6 +229,16 @@ export async function render(root) {
       }
     }
 
+    async function restore() {
+      try {
+        await api.patchJob(job.id, { archived: false });
+        toast('Back in your matches');
+        await load(false);
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+    }
+
     async function copyPrompt() {
       try {
         const { prompt } = await api.promptFor(job.id, kind.value, asFile.checked);
@@ -342,6 +353,7 @@ export async function render(root) {
           { class: 'row' },
           h('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, segButtons),
           h('div', { class: 'seg', role: 'group', 'aria-label': 'Rating' }, thumbs),
+          d.archived ? h('button', { class: 'quiet', onclick: restore }, 'Restore from archive') : null,
         ),
         notes,
       ),

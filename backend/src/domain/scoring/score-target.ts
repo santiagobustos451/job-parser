@@ -47,7 +47,8 @@ export async function scoreTarget(
   const hash = fitHash(profile.hash, target);
   const weights = getLearnedWeights()?.weights ?? DET_WEIGHTS;
 
-  const rows = listTargetJobs(target.id).map((row) => {
+  const active = listTargetJobs(target.id).filter((row) => !row.archived);
+  const rows = active.map((row) => {
     const det = scoreJob(row.job, target, skills, Date.now(), weights).score;
     const freshLlm = row.scoredWithHash === hash ? row.llmScore : null;
     return { ...row, det, freshLlm };

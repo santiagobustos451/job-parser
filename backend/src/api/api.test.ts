@@ -414,7 +414,9 @@ test('jobs: linked jobs get scored and ranked by a no-scrape search', async () =
       sourceId: 'poor',
       title: 'Warehouse Operator',
       description: 'Lift boxes',
-      datePosted: '2020-01-01',
+      datePosted: new Date(Date.now() - 20 * 86_400_000)
+        .toISOString()
+        .slice(0, 10),
     }),
   );
   linkJobTarget(good.jobId, 'frontend-developer');

@@ -3,6 +3,8 @@ import {
   getJobScores,
   getJobStatus,
   listCopies,
+  isArchived,
+  restoreJob,
   listJobs,
   setJobStatus,
 } from '../db/repos/jobs.ts';
@@ -737,7 +739,8 @@ export const routes: Route[] = [
 
   // Jobs
   route('GET', '/api/jobs', ({ query }) => {
-    const status = query.get('status');
+    const archived = query.get('status') === 'archived';
+    const status = archived ? null : query.get('status');
     if (
       status !== null &&
       !['new', 'interested', 'skipped', 'applied'].includes(status)
@@ -745,7 +748,7 @@ export const routes: Route[] = [
       throw new ApiError(
         400,
         'invalid_query',
-        '"status" must be new, interested, skipped, or applied',
+        '"status" must be new, interested, skipped, applied, or archived',
       );
     }
     const sort = query.get('sort') ?? 'score';
@@ -770,6 +773,7 @@ export const routes: Route[] = [
           targetId: query.get('target') ?? undefined,
           status: (status as JobStatusValue | null) ?? undefined,
           minScore,
+          archived,
           sort: sort as JobSort,
           limit: intParam(query, 'limit', 50, 1, 200),
           offset: intParam(query, 'offset', 0, 0, 1_000_000),
@@ -796,6 +800,7 @@ export const routes: Route[] = [
         scores: getJobScores(job.id),
         documents: listDocuments(job.id),
         copies: listCopies(job.id),
+        archived: isArchived(job.id),
       },
     };
   }),
@@ -820,6 +825,10 @@ export const routes: Route[] = [
     if (o.notes !== undefined && typeof o.notes !== 'string') {
       throw new ApiError(400, 'invalid_body', '"notes" must be a string');
     }
+    if (o.archived !== undefined && o.archived !== false) {
+      throw new ApiError(400, 'invalid_body', '"archived" can only be false');
+    }
+    if (o.archived === false) restoreJob(job.id);
 
     const next = {
       status: (o.status as JobStatusValue | undefined) ?? current.status,

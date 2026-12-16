@@ -11,10 +11,12 @@ import type { SearchProgress, TargetProgress } from '../db/repos/searches.ts';
 import { getSettings } from '../db/repos/settings.ts';
 import { getTarget, listTargets } from '../db/repos/targets.ts';
 import {
+  archiveOldJobs,
   backfillDuplicates,
   getJobBySource,
   insertJob,
   linkJobTarget,
+  markFound,
 } from '../db/repos/jobs.ts';
 import { filterJobs } from '../domain/filters/index.ts';
 import { wantsTitle } from '../domain/filters/title.ts';
@@ -206,6 +208,8 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
       save();
     }
 
+    archiveOldJobs();
+
     for (const target of targets) {
       const tp = progress.targets[target.id] as TargetProgress;
       tp.state = 'running';
@@ -225,6 +229,7 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
             // A repeat of a saved job counts as that job.
             const jobId = stored.duplicateOf ?? stored.jobId;
             linkJobTarget(jobId, target.id);
+            markFound(jobId, job.datePosted);
             const word = wordOf(job);
             if (!word.keptIds.has(jobId)) {
               word.keptIds.add(jobId);

@@ -7,6 +7,7 @@ import {
   getJobStatus,
   insertJob,
   linkJobTarget,
+  markFound,
 } from '../db/repos/jobs.ts';
 import type { JobStatusValue } from '../db/repos/jobs.ts';
 import { getProfile } from '../db/repos/profile.ts';
@@ -202,6 +203,9 @@ export async function captureJobs(
     if (known) {
       if (fillJobDetails(known.id, job)) {
         for (const s of getJobScores(known.id)) touched.add(s.targetId);
+      }
+      if (targets.some((t) => filterJobs([job], t).kept.length > 0)) {
+        markFound(known.id, job.datePosted ?? known.datePosted);
       }
       states.push({ sourceId: card.sourceId, state: 'known', jobId: known.id });
       continue;

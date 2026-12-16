@@ -250,6 +250,66 @@ export function fillJobDetails(
   return Number(result.changes) > 0;
 }
 
+/** A posting older than this is archived unless it was found again since. */
+export const ARCHIVE_AFTER_DAYS = 30;
+
+/** Jobs the user acted on are never archived automatically. */
+const UNTOUCHED = `NOT EXISTS (
+  SELECT 1 FROM job_status s WHERE s.job_id = jobs.id
+    AND (s.status IN ('interested', 'applied') OR s.rating != 0 OR s.notes != ''))`;
+
+/** Archives old postings the user has not acted on. Returns how many. */
+export function archiveOldJobs(): number {
+  const result = getDb()
+    .prepare(
+      `UPDATE jobs SET archived_at = datetime('now')
+       WHERE archived_at IS NULL
+         AND MAX(COALESCE(date(date_posted), date(created_at)),
+                 COALESCE(date(last_found_at), '')) < date('now', ?)
+         AND ${UNTOUCHED}`,
+    )
+    .run(`-${ARCHIVE_AFTER_DAYS} days`);
+  return Number(result.changes);
+}
+
+/** Archives the given jobs, except those the user acted on. Returns how many. */
+export function archiveJobs(ids: number[]): number {
+  const statement = getDb().prepare(
+    `UPDATE jobs SET archived_at = datetime('now')
+     WHERE id = ? AND archived_at IS NULL AND ${UNTOUCHED}`,
+  );
+  return ids.reduce((n, id) => n + Number(statement.run(id).changes), 0);
+}
+
+/** Brings an archived job back at the user's request. */
+export function restoreJob(jobId: number): void {
+  getDb()
+    .prepare(
+      "UPDATE jobs SET archived_at = NULL, last_found_at = datetime('now') WHERE id = ?",
+    )
+    .run(jobId);
+}
+
+export function isArchived(jobId: number): boolean {
+  const row = getDb()
+    .prepare('SELECT archived_at FROM jobs WHERE id = ?')
+    .get(jobId) as { archived_at: string | null } | undefined;
+  return row?.archived_at != null;
+}
+
+/**
+ * Notes that a wanted posting was found again, which brings an archived job
+ * back. An old posting does not count as current.
+ */
+export function markFound(jobId: number, datePosted: string | null): void {
+  getDb()
+    .prepare(
+      `UPDATE jobs SET archived_at = NULL, last_found_at = datetime('now')
+       WHERE id = ? AND (? IS NULL OR date(?) >= date('now', ?))`,
+    )
+    .run(jobId, datePosted, datePosted, `-${ARCHIVE_AFTER_DAYS} days`);
+}
+
 export function linkJobTarget(jobId: number, targetId: string): void {
   getDb()
     .prepare(
@@ -265,6 +325,7 @@ export type JobTargetRow = {
   llmScore: number | null;
   llmReason: string | null;
   scoredWithHash: string | null;
+  archived: boolean;
 };
 
 export type JobStatusValue = 'new' | 'interested' | 'skipped' | 'applied';
@@ -293,6 +354,7 @@ export function listTargetJobs(targetId: string): JobTargetRow[] {
     llm_score: number | null;
     llm_reason: string | null;
     scored_with_hash: string | null;
+    archived_at: string | null;
     st_status: JobStatusValue | null;
     st_rating: -1 | 0 | 1 | null;
     st_notes: string | null;
@@ -311,6 +373,7 @@ export function listTargetJobs(targetId: string): JobTargetRow[] {
     llmScore: row.llm_score,
     llmReason: row.llm_reason,
     scoredWithHash: row.scored_with_hash,
+    archived: row.archived_at !== null,
   }));
 }
 
@@ -368,6 +431,8 @@ export type JobListFilters = {
   targetId?: string;
   status?: JobStatusValue;
   minScore?: number;
+  /** True lists only archived jobs; otherwise they are left out. */
+  archived?: boolean;
   sort: JobSort;
   limit: number;
   offset: number;
@@ -409,6 +474,7 @@ export function listJobs(
        JOIN job_targets jt ON jt.job_id = j.id
        LEFT JOIN job_status s ON s.job_id = j.id
        WHERE j.duplicate_of IS NULL
+         AND (j.archived_at IS NOT NULL) = ?
          AND (? IS NULL OR jt.target_id = ?)
          AND (? IS NULL OR COALESCE(s.status, 'new') = ?)
          AND (? IS NULL OR COALESCE(jt.rank, -1) >= ?)
@@ -417,6 +483,7 @@ export function listJobs(
        LIMIT ? OFFSET ?`,
     )
     .all(
+      filters.archived ? 1 : 0,
       filters.targetId ?? null,
       filters.targetId ?? null,
       filters.status ?? null,
@@ -541,6 +608,7 @@ export function listUndigested(): UndigestedRow[] {
        LEFT JOIN job_status s ON s.job_id = j.id
        WHERE j.digested_at IS NULL
          AND j.duplicate_of IS NULL
+         AND j.archived_at IS NULL
          AND COALESCE(s.status, 'new') != 'skipped'
        GROUP BY j.id
        ORDER BY rank DESC, j.id DESC`,

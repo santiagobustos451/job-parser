@@ -10,4 +10,4 @@ export const DET_WEIGHTS = {
 /** Final rank = DET_SHARE * deterministic + LLM_SHARE * llm (when an LLM score exists). */
 export const RANK_SHARES = { det: 0.4, llm: 0.6 } as const;
 
-export const DESCRIPTION_CHARS_FOR_LLM = 2000;
+export const DESCRIPTION_CHARS_FOR_LLM = 6000;

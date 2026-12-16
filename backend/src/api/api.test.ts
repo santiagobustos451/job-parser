@@ -439,6 +439,32 @@ test('jobs: linked jobs get scored and ranked by a no-scrape search', async () =
   assert.equal('description' in list.body[0].job, false);
 });
 
+test('jobs: each run rates the next best unrated jobs, not the same top ones', async () => {
+  const { scoreTarget } = await import('../domain/scoring/score-target.ts');
+  const { getProfile } = await import('../db/repos/profile.ts');
+  const { getTarget } = await import('../db/repos/targets.ts');
+  const { listTargetJobs } = await import('../db/repos/jobs.ts');
+  const target = {
+    ...getTarget('frontend-developer')!,
+    description: 'changed, so every rating is stale',
+  };
+  const llm = {
+    label: 'fake',
+    complete: async () => ({ content: '{"score": 50, "reason": "ok"}' }),
+  } as never;
+  for (const expected of [1, 1, 0]) {
+    const result = await scoreTarget(target, getProfile()!, {
+      llm,
+      llmTopN: 1,
+    });
+    assert.equal(result.llmScored, expected);
+  }
+  assert.ok(listTargetJobs(target.id).every((row) => row.llmScore === 50));
+  // Put back the ratings the following tests expect.
+  const again = await call('POST', '/api/searches', { scrape: false });
+  await waitForRun(again.body.id);
+});
+
 test('jobs: the rating model is saved, and only an explicit rerate rates again', async () => {
   const detail = await call('GET', `/api/jobs/${jobId}`);
   assert.equal(detail.body.scores[0].llmModel, `127.0.0.1:${LLM_PORT} / m`);

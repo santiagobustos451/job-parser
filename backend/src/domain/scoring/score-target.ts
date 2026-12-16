@@ -29,7 +29,8 @@ export type ScoreTargetOptions = {
 
 /**
  * Scores every job linked to the target deterministically, then asks the
- * cheap LLM about the top N that do not already have a fresh score.
+ * cheap LLM about the best N that do not already have a fresh score, so a
+ * backlog of unrated jobs clears over a few runs.
  */
 export async function scoreTarget(
   target: Target,
@@ -69,9 +70,9 @@ export async function scoreTarget(
   const cvText = cvSummary(profile.masterCv);
   const candidates = rows
     .filter((row) => row.status.status !== 'skipped')
+    .filter((row) => options.force || row.freshLlm === null)
     .sort((a, b) => b.det - a.det)
-    .slice(0, options.llmTopN)
-    .filter((row) => options.force || row.freshLlm === null);
+    .slice(0, options.llmTopN);
 
   for (const row of candidates) {
     try {

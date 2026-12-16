@@ -37,7 +37,7 @@ Errors: `{ "error": { "code", "message", "details"? } }`. Common codes: `invalid
 
 Target body: `{name, description?, searchTerms[], preferredKeywords?[], excludedTitleKeywords?[], queries?[], queriesEs?[], remotePolicy?: remote_ok\|remote_only\|onsite_only, remoteRegions?[], onsiteCities?[], allowUnspecifiedRemote?, enabled?}`. `queries` defaults to `searchTerms`. Job boards are queried with `queries` x (`onsiteCities` and/or "Remote"); `remoteRegions` is only used to filter results.
 
-Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.6 x LLM fit when the cheap LLM has scored the job. Only the top `llmTopN` jobs per target by deterministic score get an LLM score.
+Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.6 x LLM fit when the cheap LLM has scored the job. Each run rates the best `llmTopN` jobs per target (by deterministic score) that have no fresh LLM score yet.
 
 ## Stats and learning (P5)
 

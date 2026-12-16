@@ -82,9 +82,32 @@ export type MatchResult = {
   left: Left[];
 };
 
-/** Never filled, whatever is saved: secrets, official ids, and protected traits. */
-const PRIVATE =
-  /\b(password|contrasena|clave|captcha|ssn|social security|passport|pasaporte|dni|cuil|cuit|rut|cpf|curp|national id|tax id|documento|credit card|card number|tarjeta|cvv|iban|cbu|bank account|cuenta bancaria|gender|genero|sexo?|pronouns?|pronombres?|race|racial|ethnic\w*|etnia|hispanic|veteran|disabilit\w*|discapacidad|deficiencia|raca|orientation|orientacion sexual|religion|marital|estado civil|birth|nacimiento|age|edad)\b/;
+/** Never filled or saved: passwords and payment details. */
+const SECRET =
+  /\b(password|contrasena|clave|captcha|credit card|card number|tarjeta|cvv|iban|cbu|bank account|cuenta bancaria)\b/;
+
+/** Official ids and personal traits: filled only from an answer the user saved, never guessed. */
+export const PERSONAL =
+  /\b(ssn|social security|passport|pasaporte|dni|cuil|cuit|rut|cpf|curp|national id|tax id|documento|gender|genero|sexo?|pronouns?|pronombres?|race|racial|ethnic\w*|etnia|hispanic|veteran|disabilit\w*|discapacidad|deficiencia|raca|orientation|orientacion sexual|religion|marital|estado civil|birth|nacimiento|age|edad)\b/;
+
+/** Other wordings of one personal question, so "DNI" also answers "N° de documento". */
+const SAME_PERSONAL: RegExp[] = [
+  /^(tu |your |el |numero de |nro |no |n[°º]? ?|de )*(dni|documento( nacional)?( de)?( identidad)?|national id( number)?)( number| numero)?( \(?sin puntos\)?)?$/,
+  /^(tu |your |numero de |nro |no |n[°º]? ?|de )*(cuil|cuit|cuil cuit|cuit cuil|cuil o cuit|cuil \/ cuit|cuit \/ cuil)( number)?$/,
+  /^(tu |your |numero de |nro |no |n[°º]? ?|de )*(passport|pasaporte)( number)?$/,
+  /^(tu |your |what is your |cual es tu )*(gender|genero|sexo?)( identity)?$/,
+  /^(tu |your |what are your |cuales son tus )*(pronouns?|pronombres?)$/,
+  /^(tu |your |what is your |cual es tu )*(date of birth|birth ?date|birthday|fecha de nacimiento)$/,
+  /^(tu |your |what is your |cual es tu )*(marital status|estado civil)$/,
+  /^(tu |your |what is your |how old are you|cual es tu )*(age|edad)$/,
+];
+
+/** How forms write each gender; the first is for English text boxes, the second for Spanish ones. */
+const GENDERS = [
+  ['Male', 'Masculino', 'Man', 'Hombre', 'Varón', 'M'],
+  ['Female', 'Femenino', 'Woman', 'Mujer', 'F'],
+  ['Non-binary', 'No binario', 'Nonbinary', 'No binarie', 'X'],
+];
 
 /** The field is about someone or something else, so the user's details do not go there. */
 const SOMEONE_ELSE =
@@ -320,13 +343,40 @@ function cleanLabel(label: string): string {
     .replace(/^\d+ ?[.°]+ ?/, '');
 }
 
+/** A saved answer to the same personal question, worded for this field. */
+function personalAnswer(
+  words: string,
+  field: FormField,
+  answers: FormAnswers,
+): string | null {
+  const asks = SAME_PERSONAL.find((pattern) => pattern.test(words));
+  const saved = answers.custom.find(
+    (c) =>
+      sameQuestion(c.question, field.label) ||
+      asks?.test(cleanLabel(c.question)),
+  )?.answer;
+  if (saved === undefined) return null;
+  const same = GENDERS.find((g) =>
+    g.some((w) => normalizeText(w) === normalizeText(saved).trim()),
+  );
+  if (!same || !/\b(gender|genero|sexo?)\b/.test(words)) return saved;
+  if (field.options.length === 0) {
+    return /\b(genero|sexo)\b/.test(words) ? same[1]! : same[0]!;
+  }
+  return (
+    [saved, ...same]
+      .map((word) => pickOption(field.options, word))
+      .find((option) => option !== null) ?? saved
+  );
+}
+
 export const sameQuestion = (a: string, b: string): boolean =>
   cleanLabel(a) === cleanLabel(b);
 
 /** Whether an answer to this question is worth saving for other companies' forms. */
 export function isReusable(label: string, company: string | null): boolean {
   const words = cleanLabel(label);
-  if (!words || PRIVATE.test(words) || CONDITIONAL.test(words)) return false;
+  if (!words || SECRET.test(words) || CONDITIONAL.test(words)) return false;
   if (HEARD.test(words)) return true;
   return !ONE_COMPANY.test(words) && !(company && containsTerm(label, company));
 }
@@ -343,12 +393,20 @@ function find(
   const words =
     (!isSample && label) || normalizeText(field.name).replace(/[^a-z]+/g, ' ');
 
-  if (PRIVATE.test(words)) return left('private, fill it in yourself');
+  if (SECRET.test(words)) return left('private, fill it in yourself');
   if (field.kind === 'checkbox') return left('read it and tick it yourself');
   if (!words.trim() && !field.autocomplete) return left('has no label');
 
   const own = answers.custom.find((c) => sameQuestion(c.question, field.label));
-  if (own) return { value: own.answer, source: 'answer', check: false };
+  if (own && !PERSONAL.test(words)) {
+    return { value: own.answer, source: 'answer', check: false };
+  }
+  if (PERSONAL.test(words)) {
+    const value = personalAnswer(words, field, answers);
+    return value !== null
+      ? { value, source: 'answer', check: true }
+      : left('personal, and you have no saved answer for it');
+  }
 
   if (CONDITIONAL.test(words)) return left('only if it applies to you');
   if (

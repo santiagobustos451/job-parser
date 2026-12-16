@@ -97,12 +97,12 @@ test("forms: other people's details and private questions stay empty", () => {
     'Date of birth',
     'Género',
     'Do you have a disability?',
-    'Password',
     'Edad',
     'Passport number',
   ]) {
-    assert.match(outcome(field(label)), /^left: private/, label);
+    assert.match(outcome(field(label)), /^left: personal/, label);
   }
+  assert.match(outcome(field('Password')), /^left: private/);
   assert.match(
     outcome(field('I agree to the terms', 'checkbox')),
     /tick it yourself/,
@@ -171,7 +171,7 @@ test('forms: fields found in Argentine forms', () => {
   assert.equal(named('Nombre', 'firstname'), 'Ana');
   assert.equal(named('Confirmar email', 'emailConfirm'), 'ana@example.com');
   assert.equal(named('País de residencia', 'location.country'), 'Argentina');
-  assert.match(named('N° de documento', 'dni'), /private/);
+  assert.match(named('N° de documento', 'dni'), /personal/);
   // The number box shows only a sample; the country code is picked apart.
   assert.match(named('XX XXX XXX', 'phone', 'number'), /needs a number/);
   for (const [label, name] of [
@@ -235,6 +235,7 @@ test('forms: only answers that fit other companies are offered for saving', () =
     'How did you hear about this job?',
     'How did you hear about Acme?',
     'Are you comfortable working US hours?',
+    'DNI',
   ]) {
     assert.equal(isReusable(label, 'Acme'), true, label);
   }
@@ -243,8 +244,7 @@ test('forms: only answers that fit other companies are offered for saving', () =
     'What excites you most about this opportunity?',
     'Have you used Acme before?',
     'If yes, who?',
-    'Gender',
-    'DNI',
+    'Password',
     '',
   ]) {
     assert.equal(isReusable(label, 'Acme'), false, label);
@@ -338,4 +338,67 @@ test('forms: drafts go without contact details and respect the limit', async () 
     ]),
     /usable answers/,
   );
+});
+
+test('forms: saved personal answers are used, in other wordings too', () => {
+  const saved = {
+    ...answers,
+    custom: [
+      { id: 'p1', question: 'DNI', answer: '11222333' },
+      { id: 'p2', question: 'Gender', answer: 'Male' },
+      { id: 'p3', question: 'Bank account', answer: '999' },
+    ],
+  };
+  const ask = (label: string, options: string[] = [], name = '') =>
+    outcome(
+      field(label, options.length ? 'select' : 'text', { options, name }),
+      cv,
+      saved,
+    );
+  for (const label of [
+    'DNI *',
+    'N° de documento',
+    'Número de documento',
+    'Número de DNI',
+    'Documento de identidad',
+    'DNI (sin puntos)',
+  ]) {
+    assert.equal(ask(label), '11222333', label);
+  }
+  assert.equal(ask('Gender', ['Female', 'Male', 'Other']), 'Male');
+  assert.equal(ask('Gender identity', ['Woman', 'Man']), 'Man');
+  assert.equal(ask('Género', ['Femenino', 'Masculino']), 'Masculino');
+  assert.equal(ask('Sexo', ['Mujer', 'Hombre']), 'Hombre');
+  assert.equal(ask('Sexo'), 'Masculino');
+  // Another id, someone else's, or the kind of id is not the saved one.
+  for (const label of [
+    'CUIL',
+    'Passport number',
+    'Tipo de documento',
+    'DNI del cónyuge',
+    'Sexual orientation',
+  ]) {
+    assert.match(ask(label), /^left: personal/, label);
+  }
+  assert.match(ask('Bank account'), /^left: private/);
+});
+
+test('forms: personal answers are never offered to the model', async () => {
+  let sent = '';
+  const llm = {
+    label: 'fake',
+    complete: async (messages: { content: string }[]) => {
+      sent = messages.map((m) => m.content).join();
+      return { content: '{"matches":{"f1":"p1"}}' };
+    },
+  } as unknown as LLMProvider;
+  const fills = await recognizeFields(llm, [field('Código')], {
+    ...answers,
+    custom: [
+      ...answers.custom,
+      { id: 'p1', question: 'DNI', answer: '11222333' },
+    ],
+  });
+  assert.deepEqual(fills, []);
+  assert.ok(!sent.includes('DNI') && !sent.includes('11222333'));
 });

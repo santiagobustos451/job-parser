@@ -712,7 +712,7 @@ test('forms: saved answers, matching, recognizing and drafting', async () => {
     call('POST', '/api/forms/answers', { question, answer });
   assert.equal((await keep('Willing to travel?', 'No')).status, 201);
   assert.equal((await keep('Willing to travel? *', 'Yes')).status, 201);
-  assert.equal((await keep('Passport number', 'X1')).status, 400);
+  assert.equal((await keep('Password', 'X1')).status, 400);
   assert.equal((await keep('Willing to travel?', '')).status, 400);
   const custom = (await call('GET', '/api/forms/answers')).body.custom;
   assert.deepEqual(

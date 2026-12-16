@@ -391,7 +391,17 @@ test(
         return {
           ok: true,
           reusable: [],
-          ...matchForm(fields, workCv, answers, null, null, filled),
+          ...matchForm(
+            fields,
+            workCv,
+            {
+              ...answers,
+              custom: [{ id: 'g', question: 'Gender', answer: 'Female' }],
+            },
+            null,
+            null,
+            filled,
+          ),
         };
       }
       if (message.type === 'form-recognize') {
@@ -421,6 +431,9 @@ test(
         `document.getElementById('${id}').closest('.ls-container').querySelector('.ls__single-value')?.textContent ?? ''`,
       );
     await fill();
+    // The saved place is "Testville, Argentina"; the list only has towns.
+    assert.equal(await shown('location.city'), 'Testville');
+    assert.equal(await shown('gender'), 'Femenino');
     assert.equal(await value(page, 'posts\\.1\\.company'), 'First Example');
     assert.equal(await shown('posts.0.from_year'), '2021');
     assert.equal(await shown('posts.1.from_month'), 'Marzo');

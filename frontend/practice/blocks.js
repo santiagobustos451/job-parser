@@ -2,6 +2,7 @@
 const form = document.getElementById('form');
 const MONTHS = 'Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'.split(' ');
 const YEARS = Array.from({ length: 12 }, (_, i) => String(2015 + i));
+const TOWNS = [...Array.from({ length: 300 }, (_, i) => `Town ${i + 1}`), 'Alta Testville', 'Testville'];
 const AREAS = { Sistemas: ['Desarrollo', 'Soporte'], Ventas: ['Comercio'] };
 
 function el(tag, props = {}, ...children) {
@@ -100,6 +101,12 @@ function job(i, { company = '', title = '', month = '', text = '' } = {}) {
 form.append(
   el('input', { type: 'file', id: 'photo', accept: '.jpg, .png' }),
   el('input', { type: 'file', id: 'cv', accept: '.pdf' }),
+  field('Localidad', 'location.city', list('location.city', () => TOWNS).container),
+  field(
+    'Género',
+    'gender',
+    list('gender', () => ['Femenino', 'Masculino', 'No especificado'], { value: 'No especificado' }).container,
+  ),
   job(0, { company: 'Second Example', title: 'Tester', month: 'Agosto', text: 'Summary: a short text.' }),
   job(1),
 );

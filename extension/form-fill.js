@@ -7,6 +7,8 @@
   const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'range', 'color', 'search', 'password']);
   const TYPE_KIND = { email: 'email', tel: 'tel', url: 'url', number: 'number', date: 'date', month: 'date' };
   const PLACEHOLDER_OPTION = /^\W*(select|choose|please|pick|seleccion|eleg|elij|ninguna?$|none$|$)/i;
+  /** What a list says when the page chose for a user who has not. */
+  const NOT_SAID = /^\W*(no especificad[oa]|sin especificar|not specified|unspecified)\W*$/i;
   /** Forms that limit or forbid AI-written answers say so in a question or a note. */
   const AI_RULE =
     /\b(use of|using|usage of) (ai|artificial intelligence|chatgpt)\b|\bai[\w -]{0,20}(usage|use|policy|attestation)\b|\bai[- ]generated\b|\bonly my own words\b|\buso de (la )?(ia|inteligencia artificial)\b/i;
@@ -182,7 +184,8 @@
     if (field.kind === 'combobox') {
       if (pickedLists.has(el)) return false;
       // A choice shown beside the box, as many styled lists do.
-      if (choiceOf(el)) return false;
+      const choice = choiceOf(el);
+      if (choice) return NOT_SAID.test(choice);
       if (!(el instanceof HTMLInputElement)) return !textOf(el) || PLACEHOLDER_OPTION.test(textOf(el));
     }
     return !(el.value ?? el.textContent ?? '').trim();
@@ -402,6 +405,13 @@
       .sort((a, b) => textOf(a).length - textOf(b).length)[0];
   }
 
+  /** The only option that is just the city of "Córdoba, Argentina", for lists that name no country. */
+  function firstPartOption(options, value) {
+    const part = plain(value.split(',')[0]);
+    const same = options.filter((o) => plain(textOf(o)) === part);
+    return same.length === 1 ? same[0] : undefined;
+  }
+
   /** Opens the list, searches for the value and presses its option. False, and left empty, when it is not there. */
   async function choose(el, value) {
     let option = bestOption(await openList(el, 250), value);
@@ -409,7 +419,8 @@
     if (!option && canType) {
       typeInto(el, value.split(',')[0].trim());
       // Searches answer after a moment; old results may show until then.
-      option = bestOption(await waitForOptions(el, 3000, (options) => !!bestOption(options, value)), value);
+      const find = (options) => bestOption(options, value) ?? firstPartOption(options, value);
+      option = find(await waitForOptions(el, 3000, (options) => !!find(options)));
     }
     if (option) {
       // Lists that take new values offer them as 'Create "…"'.
@@ -655,6 +666,10 @@
           fields: empty.map(([key, field]) => describe(key, field)),
           filled,
         });
+        if (!match.notes) {
+          state.error =
+            'The app is an older version than this extension. Press Stop, then Start in its window, and fill again';
+        }
         for (const { key, short, note } of match.notes ?? []) {
           const field = fields.get(key);
           if (!field) continue;

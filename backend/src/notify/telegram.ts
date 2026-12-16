@@ -163,6 +163,72 @@ export async function editButtons(
   }
 }
 
+/** Sends one silent message and pins it. Returns its id, to edit or delete it later. */
+export async function sendPinned(
+  target: TelegramTarget,
+  text: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<number | null> {
+  const sent = (await callApi(
+    target.token,
+    'sendMessage',
+    {
+      chat_id: target.chatId,
+      text: text.slice(0, MAX_MESSAGE),
+      parse_mode: 'HTML',
+      disable_notification: true,
+    },
+    fetchImpl,
+  )) as { message_id?: number };
+  const messageId = sent.message_id ?? null;
+  if (messageId !== null) {
+    // Pinning only keeps it in view; the message is there either way.
+    await callApi(
+      target.token,
+      'pinChatMessage',
+      {
+        chat_id: target.chatId,
+        message_id: messageId,
+        disable_notification: true,
+      },
+      fetchImpl,
+    ).catch(() => undefined);
+  }
+  return messageId;
+}
+
+export async function editText(
+  target: TelegramTarget,
+  messageId: number,
+  text: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  await callApi(
+    target.token,
+    'editMessageText',
+    {
+      chat_id: target.chatId,
+      message_id: messageId,
+      text: text.slice(0, MAX_MESSAGE),
+      parse_mode: 'HTML',
+    },
+    fetchImpl,
+  );
+}
+
+export async function deleteMessage(
+  target: TelegramTarget,
+  messageId: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  await callApi(
+    target.token,
+    'deleteMessage',
+    { chat_id: target.chatId, message_id: messageId },
+    fetchImpl,
+  );
+}
+
 /** Closes the button's spinner and shows a short notice. */
 export async function answerButton(
   token: string,

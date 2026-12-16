@@ -19,13 +19,13 @@ const { insertJob, linkJobTarget, getJobStatus } =
   await import('../db/repos/jobs.ts');
 const { createTarget } = await import('../db/repos/targets.ts');
 const { saveProfile } = await import('../db/repos/profile.ts');
-const { getSettings, setNotifySettings } =
+const { getDraftQueue, getSettings, setDraftQueue, setNotifySettings } =
   await import('../db/repos/settings.ts');
 const { listApplications, getApplication } =
   await import('../db/repos/applications.ts');
 const { listDocuments } = await import('../db/repos/documents.ts');
 const { documentHtml } = await import('../domain/document-html.ts');
-const { handlePress, startBot, stopBot, whenPrepared } =
+const { handlePress, resumeQueue, startBot, stopBot, whenPrepared } =
   await import('./telegram-bot.ts');
 
 const chat = { token: 'TOKEN', chatId: '42' };
@@ -33,6 +33,9 @@ type Call = { method: string; body: any };
 let calls: Call[] = [];
 let prompts: string[] = [];
 let jobId = 0;
+let nextMessage = 100;
+/** Methods Telegram refuses, with its reason. */
+const refuse = new Map<string, string>();
 
 const fetchImpl = (async (url: string, init: { body: string | FormData }) => {
   const body =
@@ -40,7 +43,16 @@ const fetchImpl = (async (url: string, init: { body: string | FormData }) => {
       ? Object.fromEntries(init.body.entries())
       : JSON.parse(init.body);
   calls.push({ method: url.split('/').at(-1)!, body });
-  return new Response(JSON.stringify({ ok: true, result: true }));
+  const method = calls.at(-1)!.method;
+  if (refuse.has(method)) {
+    return new Response(
+      JSON.stringify({ ok: false, description: refuse.get(method) }),
+      { status: 400 },
+    );
+  }
+  const result =
+    method === 'sendMessage' ? { message_id: nextMessage++ } : true;
+  return new Response(JSON.stringify({ ok: true, result }));
 }) as unknown as typeof fetch;
 
 const llm = {
@@ -69,6 +81,9 @@ const press = (
   ...overrides,
 });
 const of = (method: string) => calls.filter((c) => c.method === method);
+/** Messages other than the pinned queue. */
+const replies = () =>
+  of('sendMessage').filter((c) => !c.body.text.startsWith('✍️'));
 const notice = () => of('answerCallbackQuery').at(-1)?.body.text as string;
 
 before(async () => {
@@ -95,6 +110,7 @@ before(async () => {
 beforeEach(() => {
   calls = [];
   prompts = [];
+  refuse.clear();
 });
 
 test('bot: ignores everyone but the saved chat', async () => {
@@ -119,7 +135,7 @@ test('bot: prepare writes both files once, then approve and sent log them', asyn
       'Cover letter - Ana Example - Globex X.pdf',
     ],
   );
-  const markup = of('sendMessage')[0]!.body.reply_markup.inline_keyboard;
+  const markup = replies()[0]!.body.reply_markup.inline_keyboard;
   const approve = markup[0][0].callback_data as string;
   const documents = listDocuments(jobId);
   assert.equal(documents.length, 2);
@@ -156,7 +172,7 @@ test('bot: redo uses the chosen language and focus', async () => {
     assert.ok(prompt.includes(fakeTarget().name));
   }
   // "Change" opens the choices with the current ones ticked; "Back" returns.
-  const markup = of('sendMessage')[0]!.body.reply_markup.inline_keyboard;
+  const markup = replies()[0]!.body.reply_markup.inline_keyboard;
   await handlePress(press(markup[1][1].callback_data), chat, deps);
   const shown = () =>
     of('editMessageReplyMarkup').at(-1)!.body.reply_markup.inline_keyboard;
@@ -172,10 +188,81 @@ test('bot: a missing model is reported and the job can be tried again', async ()
   const none = { ...deps, llm: () => null };
   await handlePress(press(`p:${jobId}`), chat, none);
   await whenPrepared();
-  assert.match(of('sendMessage')[0]!.body.text, /no writing model is set/);
+  assert.match(replies()[0]!.body.text, /no writing model is set/);
   await handlePress(press(`p:${jobId}`), chat, none);
   assert.match(notice(), /^Writing/);
   await whenPrepared();
+});
+
+test('bot: one pinned message shows the queue and goes away when it is done', async () => {
+  const second = insertJob(
+    fakeJob({ sourceId: 'q2', title: 'Second <job>', company: 'Umbrella' }),
+  ).jobId;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const slow = {
+    ...deps,
+    llm: () =>
+      ({
+        label: 'slow',
+        complete: async () => {
+          await gate;
+          return { content: 'Text' };
+        },
+      }) as unknown as LLMProvider,
+  };
+  await handlePress(press(`p:${jobId}`), chat, slow);
+  await handlePress(press(`p:${second}`), chat, slow);
+  assert.equal(notice(), 'Added to the queue, 1 before it');
+  await handlePress(press(`p:${second}`), chat, slow);
+  assert.equal(notice(), 'Already waiting, 1 before it');
+  assert.equal(getDraftQueue().items.length, 2);
+  release();
+  await whenPrepared();
+
+  const pinned = of('pinChatMessage');
+  assert.equal(pinned.length, 1);
+  const id = pinned[0]!.body.message_id;
+  const shown = calls
+    .filter((c) => c.body.text?.startsWith('✍️'))
+    .map((c) => c.body.text as string);
+  assert.ok(shown.some((t) => t.includes('Waiting (1)')));
+  assert.ok(shown.some((t) => t.includes('Second &lt;job&gt; — Umbrella')));
+  assert.ok(!shown.at(-1)!.includes('Waiting'));
+  assert.deepEqual(
+    of('deleteMessage').map((c) => c.body.message_id),
+    [id],
+  );
+  assert.deepEqual(getDraftQueue(), { messageId: null, items: [] });
+});
+
+test('bot: the queue continues after a restart, even if its message was deleted', async () => {
+  setDraftQueue({
+    messageId: 5,
+    items: [
+      { jobId, language: 'es', focus: 'auto' },
+      { jobId: 99999, language: 'auto', focus: 'auto' },
+    ],
+  });
+  refuse.set('editMessageText', 'Bad Request: message to edit not found');
+  resumeQueue(chat, deps);
+  await whenPrepared();
+  assert.equal(of('sendDocument').length, 2);
+  assert.match(prompts[0]!, /Write in Spanish/);
+  assert.ok(of('pinChatMessage').length >= 1);
+  assert.deepEqual(getDraftQueue(), { messageId: null, items: [] });
+});
+
+test('bot: a queue message that cannot be updated does not stop the writing', async () => {
+  refuse.set('pinChatMessage', 'not enough rights');
+  refuse.set('deleteMessage', "message can't be deleted");
+  await handlePress(press(`p:${jobId}`), chat, deps);
+  await whenPrepared();
+  assert.equal(of('sendDocument').length, 2);
+  assert.equal(
+    of('editMessageText').at(-1)!.body.text,
+    'Nothing is being written.',
+  );
 });
 
 test('bot: skip can be undone', async () => {

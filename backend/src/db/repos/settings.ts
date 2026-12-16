@@ -196,6 +196,21 @@ export function setFormAnswers(answers: FormAnswers): void {
   writeKey('form.answers', answers);
 }
 
+/** Drafts asked for from Telegram and not finished, oldest first. Survives a restart. */
+export type DraftQueue = {
+  /** The pinned message that shows the queue. */
+  messageId: number | null;
+  items: { jobId: number; language: string; focus: string }[];
+};
+
+export function getDraftQueue(): DraftQueue {
+  return readKey<DraftQueue>('bot.queue') ?? { messageId: null, items: [] };
+}
+
+export function setDraftQueue(queue: DraftQueue): void {
+  writeKey('bot.queue', queue);
+}
+
 /** Keyword-score weights learned from the user's ratings, or null for the defaults. */
 export type LearnedWeights = {
   weights: Record<

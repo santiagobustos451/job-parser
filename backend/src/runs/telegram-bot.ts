@@ -4,7 +4,12 @@ import { getApplication, updateApplication } from '../db/repos/applications.ts';
 import { listDocuments } from '../db/repos/documents.ts';
 import { getJob, getJobStatus, setJobStatus } from '../db/repos/jobs.ts';
 import { getProfile } from '../db/repos/profile.ts';
-import { getSettings } from '../db/repos/settings.ts';
+import {
+  getDraftQueue,
+  getSettings,
+  setDraftQueue,
+} from '../db/repos/settings.ts';
+import type { DraftQueue } from '../db/repos/settings.ts';
 import { listTargets } from '../db/repos/targets.ts';
 import { applyLabel } from '../domain/apply.ts';
 import { jobButtons } from '../domain/digest.ts';
@@ -15,11 +20,14 @@ import type { LLMProvider } from '../llm/provider.ts';
 import { tryGetLLM } from '../llm/slots.ts';
 import {
   answerButton,
+  deleteMessage,
   editButtons,
+  editText,
   escapeHtml,
   getUpdates,
   isWebUrl,
   sendFile,
+  sendPinned,
   sendTelegram,
 } from '../notify/telegram.ts';
 import type {
@@ -44,13 +52,18 @@ const LANGUAGES: Record<string, DraftLanguage | undefined> = {
 /** Telegram's limit for the data behind a button, in bytes. */
 const MAX_DATA = 64;
 
-/** Jobs being prepared now, so a second tap does not write them twice. */
-const preparing = new Set<number>();
+/** Waiting jobs named in the queue message; the rest are counted. */
+const MAX_LISTED = 15;
+
 /** One at a time: the writing model may be a small local one. */
 let queue: Promise<void> = Promise.resolve();
+/** Changes to the queue message, in order. */
+let status: Promise<void> = Promise.resolve();
+/** True once this process picked up what an earlier one left. */
+let resumed = false;
 
 /** Resolves when everything asked for so far is prepared. For tests. */
-export const whenPrepared = (): Promise<void> => queue;
+export const whenPrepared = (): Promise<void> => queue.then(() => status);
 
 /** What the buttons under the drafts are about. Their data carries it, so they work after a restart. */
 type Review = {
@@ -170,6 +183,105 @@ async function prepare(
   );
 }
 
+/** The pinned message: what is being written and what waits its turn. */
+export function queueText(items: DraftQueue['items']): string {
+  const name = ({ jobId }: DraftQueue['items'][number]) => {
+    const job = getJob(jobId);
+    if (!job) return 'a job that is no longer saved';
+    return `${escapeHtml(job.title)}${job.company ? ` — ${escapeHtml(job.company)}` : ''}`;
+  };
+  const [now, ...waiting] = items;
+  const shown = waiting.slice(0, MAX_LISTED);
+  return [
+    '✍️ <b>Writing CV and cover letter</b>',
+    now ? name(now) : '',
+    ...(waiting.length > 0
+      ? [
+          '',
+          `<b>Waiting (${waiting.length})</b>`,
+          ...shown.map((item, i) => `${i + 1}. ${name(item)}`),
+        ]
+      : []),
+    ...(waiting.length > shown.length
+      ? [`…and ${waiting.length - shown.length} more`]
+      : []),
+  ].join('\n');
+}
+
+/** Brings the pinned message up to date. A failure here never stops the writing. */
+function showQueue(target: TelegramTarget, deps: BotDeps): void {
+  status = status
+    .then(async () => {
+      const { items, messageId } = getDraftQueue();
+      if (items.length === 0) {
+        if (messageId === null) return;
+        setDraftQueue({ ...getDraftQueue(), messageId: null });
+        await deleteMessage(target, messageId, deps.fetchImpl).catch(() =>
+          // Telegram keeps messages older than two days.
+          editText(
+            target,
+            messageId,
+            'Nothing is being written.',
+            deps.fetchImpl,
+          ),
+        );
+        return;
+      }
+      const text = queueText(items);
+      if (messageId !== null) {
+        try {
+          await editText(target, messageId, text, deps.fetchImpl);
+          return;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : '';
+          if (/not modified/.test(message)) return;
+          // Deleted by the user, most likely: send a new one.
+          if (!/not found|can't be edited/.test(message)) throw error;
+        }
+      }
+      const sent = await sendPinned(target, text, deps.fetchImpl);
+      setDraftQueue({ ...getDraftQueue(), messageId: sent });
+    })
+    .catch((error) =>
+      console.error(
+        'Telegram queue message:',
+        error instanceof Error ? error.message : error,
+      ),
+    );
+}
+
+/** Writes one saved item when its turn comes, then takes it off the list. */
+function runItem(
+  target: TelegramTarget,
+  item: DraftQueue['items'][number],
+  deps: BotDeps,
+): void {
+  const job = getJob(item.jobId);
+  queue = queue
+    .then(async () => {
+      if (!job) return;
+      await prepare(target, job, item.language, item.focus, deps);
+    })
+    .catch((error) =>
+      sendTelegram(
+        target,
+        [
+          `Could not prepare <b>${escapeHtml(job?.title ?? '')}</b>: ${escapeHtml(error instanceof Error ? error.message : String(error))}`,
+        ],
+        deps.fetchImpl,
+      ),
+    )
+    .catch((error) => console.error('Telegram bot:', error))
+    .then(() => {
+      const saved = getDraftQueue();
+      setDraftQueue({
+        ...saved,
+        items: saved.items.filter((i) => i.jobId !== item.jobId),
+      });
+      showQueue(target, deps);
+    });
+}
+
 function queuePreparation(
   target: TelegramTarget,
   job: StoredJob,
@@ -177,22 +289,25 @@ function queuePreparation(
   focus: string,
   deps: BotDeps,
 ): string {
-  if (preparing.has(job.id)) return 'Already writing that one';
-  preparing.add(job.id);
-  queue = queue
-    .then(() => prepare(target, job, language, focus, deps))
-    .catch((error) =>
-      sendTelegram(
-        target,
-        [
-          `Could not prepare <b>${escapeHtml(job.title)}</b>: ${escapeHtml(error instanceof Error ? error.message : String(error))}`,
-        ],
-        deps.fetchImpl,
-      ),
-    )
-    .catch((error) => console.error('Telegram bot:', error))
-    .finally(() => preparing.delete(job.id));
-  return 'Writing your CV and cover letter. This takes a few minutes';
+  const saved = getDraftQueue();
+  const place = saved.items.findIndex((i) => i.jobId === job.id);
+  if (place === 0) return 'Already writing that one';
+  if (place > 0) return `Already waiting, ${place} before it`;
+  const item = { jobId: job.id, language, focus };
+  setDraftQueue({ ...saved, items: [...saved.items, item] });
+  runItem(target, item, deps);
+  showQueue(target, deps);
+  return saved.items.length === 0
+    ? 'Writing your CV and cover letter. This takes a few minutes'
+    : `Added to the queue, ${saved.items.length} before it`;
+}
+
+/** Continues what was still waiting when the app closed. */
+export function resumeQueue(target: TelegramTarget, deps: BotDeps): void {
+  const { items, messageId } = getDraftQueue();
+  if (items.length === 0 && messageId === null) return;
+  for (const item of items) runItem(target, item, deps);
+  showQueue(target, deps);
 }
 
 /** True when both documents are saved drafts of this job. */
@@ -332,6 +447,10 @@ async function poll(signal: AbortSignal, deps: BotDeps): Promise<void> {
     if (!token || !chatId) {
       await pause(IDLE_MS, signal);
       continue;
+    }
+    if (!resumed) {
+      resumed = true;
+      resumeQueue({ token, chatId }, deps);
     }
     try {
       const updates = await getUpdates(token, offset, signal, deps.fetchImpl);

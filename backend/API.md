@@ -54,6 +54,8 @@ Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.
 
 While the API runs it listens to the bot's buttons (no endpoint). A digest is at most `digestSize` (default 5) messages, one per job, each with Prepare / Skip / Open, between a title with the date and one with how many other matches wait in the app. Prepare drafts the CV and cover letter with the writing model, saves them as documents and sends both as PDFs, with Approve / Redo / Change (language or focus) buttons. Approve only shows where to apply; "I sent it" marks the job applied and records those two documents. Only one running copy of the app can listen to a bot at a time.
 
+Drafts are written one at a time. While any are pending, one pinned message lists what is being written and what waits; it is edited as the queue moves and deleted when it is empty. The queue is saved (`settings` key `bot.queue`) and continues after a restart.
+
 ## Stats and learning (P5)
 
 - `GET /api/stats` → `{sources: {<source>: counts}, targets: {<targetId>: counts}, words: [{source, query, runs, fetched, kept, new, saved, interested, applied, skipped, goodMatch, poorMatch, avgScore}], boardRuns: {runs, boards: {<boardId>: {runs, ok, empty, blocked, failed, jobs}}}, labels: {<boardId>: label}, scoring: {defaults, learned: {weights, positives, negatives, learnedAt}|null, positives, negatives, minEach}}`. counts = `{saved, digested, interested, applied, skipped, goodMatch, poorMatch}`. `words`: one row per board and search word (places summed), most kept first; `query` is "" for feeds that take no word; counted from migration 008 on.

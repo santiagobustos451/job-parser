@@ -30,6 +30,8 @@ export type FormField = {
   autocomplete: string;
   options: string[];
   maxLength: number | null;
+  /** Text around the field: its help text, placeholder and section title. */
+  context?: string;
 };
 
 export type FormAnswers = {
@@ -69,6 +71,10 @@ export type Fill = {
   source: 'profile' | 'answer' | 'letter' | 'recognized';
   /** Worth a second look before sending. */
   check: boolean;
+  /** A guess: shown with a warning. */
+  unsure?: boolean;
+  /** What the everyday model thinks the field asks for. */
+  about?: string;
 };
 
 export type Left = { key: string; reason: string; hint?: string };
@@ -83,7 +89,7 @@ export type MatchResult = {
 };
 
 /** Never filled or saved: passwords and payment details. */
-const SECRET =
+export const SECRET =
   /\b(password|contrasena|clave|captcha|credit card|card number|tarjeta|cvv|iban|cbu|bank account|cuenta bancaria)\b/;
 
 /** Official ids and personal traits: filled only from an answer the user saved, never guessed. */
@@ -110,7 +116,7 @@ const GENDERS = [
 ];
 
 /** The field is about someone or something else, so the user's details do not go there. */
-const SOMEONE_ELSE =
+export const SOMEONE_ELSE =
   /\b(referen\w+|referr\w+|referid\w*|emergency|emergencia|manager\w*|supervisor\w*|boss|jefe|recruiter|reclutador\w*|spouse|conyuge|employer|empleador|company|empresa|school|university|universidad|institution|institucion|friend|amig[oa]|conocid[oa]|persona|puesto|position|colleague|user ?name|nombre de usuario|middle|preferred name|maiden)\b/;
 
 /** Only for some people, or about the answer before it. */
@@ -265,7 +271,7 @@ function contact(
     return profile(answers.portfolio, 'portfolio link');
   }
   if (
-    /\b(country|area|dialing) code\b|\b(codigo|prefijo)\b|\bphone (type|extension)\b|\btipo de telefono\b/.test(
+    /\b(country|area|dialing) code\b|\b(codigo(?! postal)|prefijo)\b|\bphone (type|extension)\b|\btipo de telefono\b/.test(
       label,
     ) ||
     auto === 'tel-country-code'
@@ -395,7 +401,9 @@ function find(
 
   if (SECRET.test(words)) return left('private, fill it in yourself');
   if (field.kind === 'checkbox') return left('read it and tick it yourself');
-  if (!words.trim() && !field.autocomplete) return left('has no label');
+  if (!words.trim() && !field.autocomplete) {
+    return field.context ? 'unknown' : left('has no label');
+  }
 
   const own = answers.custom.find((c) => sameQuestion(c.question, field.label));
   if (own && !PERSONAL.test(words)) {

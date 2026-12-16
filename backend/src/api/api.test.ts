@@ -58,8 +58,8 @@ before(async () => {
           queries: ['frontend developer'],
           queriesEs: ['desarrollador frontend', 'programador react'],
         });
-      } else if (system.includes('match questions on')) {
-        content = '{"matches":{"f1":"a1"}}';
+      } else if (system.includes('fill in a job application')) {
+        content = '{"fields":{"f1":{"about":"x","use":"a1","sure":true}}}';
       } else if (system.includes('open questions of a job application')) {
         content = '{"answers":{"q1":"I enjoy it."}}';
       } else if (system.includes('rate how well')) {

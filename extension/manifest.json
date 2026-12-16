@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Job matches: assisted capture",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Sends the job pages you browse to your local Job matches app, marks jobs you have seen, and fills in application forms when you ask.",
   "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": [

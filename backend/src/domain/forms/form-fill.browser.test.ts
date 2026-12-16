@@ -200,6 +200,43 @@ test('filler: traps, private fields and stubborn pages', { skip }, async () => {
 });
 
 test(
+  'filler: guesses are filled with a warning, the rest say what they ask for',
+  { skip },
+  async () => {
+    const { page, sent, fill } = await open('tricky', (message) => {
+      if (message.type !== 'form-recognize') return null;
+      const keyOf = (label: string) =>
+        message.fields!.find((f) => f.label === label)!.key;
+      return {
+        ok: true,
+        fills: [
+          {
+            key: keyOf('Level'),
+            value: 'C2',
+            source: 'recognized',
+            check: true,
+            unsure: true,
+            about: 'English level',
+          },
+        ],
+        about: [{ key: keyOf('Years using React'), about: 'React experience' }],
+      };
+    });
+    await fill();
+    assert.equal(await value(page, 'vague'), 'C2');
+    await page.getByText('Not sure about these (1)').waitFor();
+    await page.getByText('It seems to ask for: English level').waitFor();
+    await page.getByText('seems to ask for: React experience').waitFor();
+    const asked = sent.find((m) => m.type === 'form-recognize')!.fields!;
+    assert.match(
+      asked.find((f) => f.label === 'Level')!.context!,
+      /How well do you speak English/,
+    );
+    await page.close();
+  },
+);
+
+test(
   'filler: filling again keeps what the user changed',
   { skip },
   async () => {

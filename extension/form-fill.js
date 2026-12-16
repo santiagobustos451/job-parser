@@ -189,6 +189,14 @@
     return fields;
   }
 
+  /** Help text, placeholder and section title: what a person would read to understand the field. */
+  function contextOf(el) {
+    const section = el.closest('fieldset, section, [role="group"]');
+    const title = section && [...section.querySelectorAll('legend, h1, h2, h3, h4')].find((t) => isShown(t));
+    const parts = [byIds(el, 'aria-describedby'), el.placeholder, el.title, textOf(title)];
+    return [...new Set(parts.filter(Boolean))].join(' | ').slice(0, 300);
+  }
+
   function describe(key, field) {
     const [el] = field.elements;
     return {
@@ -199,6 +207,7 @@
       autocomplete: el.getAttribute('autocomplete') ?? '',
       options: [...field.options.keys()].slice(0, 400),
       maxLength: el.maxLength > 0 ? el.maxLength : null,
+      context: contextOf(el),
     };
   }
 
@@ -259,11 +268,11 @@
     return comparable(el.value) === comparable(value);
   }
 
-  function outline(field, color) {
+  function outline(field, color, style = 'solid') {
     const targets =
       field.kind === 'radio' ? [field.elements[0].closest('fieldset') ?? field.elements[0]] : field.elements;
     for (const el of targets) {
-      el.style.outline = `2px solid ${color}`;
+      el.style.outline = `2px ${style} ${color}`;
       el.style.outlineOffset = '2px';
       const clear = (event) => {
         if (!event.isTrusted) return;
@@ -324,15 +333,16 @@
 
   async function apply(fills) {
     const written = [];
-    for (const { key, value, check, source } of fills) {
+    for (const { key, value, check, source, unsure, about } of fills) {
       const field = fields.get(key);
       if (!field) continue;
       if (await write(field, value)) {
         written.push({ key, field, value });
         state.left.delete(key);
         state.open.delete(key);
-        (check ? state.check : state.filled).set(key, { label: field.label, source });
-        outline(field, check ? COLORS.check : COLORS.filled);
+        const reason = unsure && (about ? `It seems to ask for: ${about}` : 'The meaning is not clear');
+        (unsure ? state.unsure : check ? state.check : state.filled).set(key, { label: field.label, source, reason });
+        outline(field, check ? COLORS.check : COLORS.filled, unsure ? 'dashed' : 'solid');
       } else if (isEmpty(field)) {
         leave(key, 'the page did not accept the value', value.length <= 120 ? value : undefined);
       } else if (source !== 'draft') {
@@ -351,6 +361,7 @@
       if (field.kind === 'radio' || field.kind === 'select' || comparable(el.value) === comparable(value)) continue;
       state.filled.delete(key);
       state.check.delete(key);
+      state.unsure.delete(key);
       leave(key, 'the page changed what was filled in', value.length <= 120 ? value : undefined);
     }
   }
@@ -365,6 +376,7 @@
       error: '',
       filled: new Map(),
       check: new Map(),
+      unsure: new Map(),
       left: new Map(),
       open: new Map(),
       reusable: new Set(),
@@ -392,9 +404,16 @@
 
         const asked = described.filter((f) => match.open.includes(f.key) || match.unknown.includes(f.key));
         if (asked.length > 0) {
-          state.busy = 'Looking through your saved answers…';
+          state.busy = 'Working out the other fields…';
           draw();
-          await apply((await ask({ type: 'form-recognize', fields: asked })).fills);
+          const { fills, about } = await ask({ type: 'form-recognize', fields: asked });
+          await apply(fills);
+          for (const item of about ?? []) {
+            const field = fields.get(item.key);
+            if (state.left.has(item.key) && field && isEmpty(field)) {
+              leave(item.key, `seems to ask for: ${item.about}`, item.hint);
+            }
+          }
         }
       }
     } catch (error) {
@@ -548,7 +567,7 @@
         : fileInput(which)
           ? button(label, () => attach(which))
           : null;
-    const done = state.filled.size + state.check.size;
+    const done = state.filled.size + state.check.size + state.unsure.size;
     panel.replaceChildren(
       make('style', { textContent: STYLE }),
       make(
@@ -568,6 +587,7 @@
             `${done} filled in${state.kept ? `, ${state.kept} already had something` : ''}. Read it all, then send it yourself.`,
         }),
         state.error ? make('p', { className: 'err', textContent: state.error }) : null,
+        list('⚠ Not sure about these', COLORS.check, state.unsure, true),
         list('Check these', COLORS.check, state.check),
         list('Open questions', COLORS.check, state.open, true),
         state.aiRule && state.open.size > 0

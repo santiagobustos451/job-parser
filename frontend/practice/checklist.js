@@ -131,7 +131,8 @@ const SECTIONS = [
       {
         id: 'tricky',
         do: 'Fill in the tricky form.',
-        expect: 'Nothing you typed is replaced, no box is ticked, and nothing is submitted.',
+        expect:
+          'Nothing you typed is replaced, no box is ticked, and nothing is submitted. Guesses have a dashed outline and a ⚠ in the panel.',
         link: ['Open the tricky form', '/practice/tricky.html'],
       },
     ],

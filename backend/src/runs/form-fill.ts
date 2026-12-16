@@ -21,6 +21,7 @@ import type {
   MatchResult,
 } from '../domain/forms/match.ts';
 import { recognizeFields } from '../domain/forms/recognize.ts';
+import type { Recognized } from '../domain/forms/recognize.ts';
 import type { OpenQuestion } from '../domain/forms/draft.ts';
 import type { StoredJob } from '../jobs/types.ts';
 import type { LLMProvider } from '../llm/provider.ts';
@@ -66,6 +67,7 @@ export function parseFields(value: unknown): FormField[] {
             .filter(Boolean)
         : [],
       maxLength: length(o.maxLength),
+      context: text(o.context, 300),
     };
   });
 }
@@ -233,12 +235,14 @@ export function withAnswer(body: unknown): FormAnswers {
   return parseAnswers({ custom: [...others, { question, answer: o.answer }] });
 }
 
-/** Second step: saved answers that fit fields no rule knows. */
+/** Second step: the everyday model reads the fields no rule knows. */
 export async function recognizeForm(
   fields: FormField[],
   llm: LLMProvider | null,
-): Promise<Fill[]> {
-  return llm ? recognizeFields(llm, fields, getFormAnswers()) : [];
+): Promise<Recognized> {
+  return llm
+    ? recognizeFields(llm, fields, getFormAnswers(), requireCv())
+    : { fills: [], about: [] };
 }
 
 export async function draftForm(

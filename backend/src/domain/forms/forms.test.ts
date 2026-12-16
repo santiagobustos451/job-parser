@@ -305,17 +305,80 @@ test('forms: the everyday model sees questions only and cannot invent answers', 
   });
   const other = field('Favourite colour', 'text', { key: 'y' });
   const { llm, asked } = model(
-    '{"matches":{"f1":"a1","f2":"made-up","f9":"a1"}}',
+    '{"fields":{"f1":{"about":"working US hours","use":"a1","answer":null,"sure":true},"f2":{"about":"a colour","use":"made-up","answer":null,"sure":false},"f9":{"use":"a1"}}}',
   );
-  assert.deepEqual(await recognizeFields(llm, [shift, other], answers), [
-    { key: 'x', value: 'Yes', source: 'recognized', check: true },
-  ]);
-  assert.ok(!asked[0]!.includes('"answer"'));
-  assert.ok(!asked[0]!.includes(cv.identity.email));
+  assert.deepEqual(await recognizeFields(llm, [shift, other], answers, cv), {
+    fills: [
+      {
+        key: 'x',
+        value: 'Yes',
+        source: 'recognized',
+        check: true,
+        about: 'working US hours',
+      },
+    ],
+    about: [{ key: 'y', about: 'a colour' }],
+  });
+  for (const secret of [cv.identity.email, cv.identity.phone, 'Ana Example']) {
+    assert.ok(!asked[0]!.includes(secret), secret);
+  }
+  assert.ok(!asked[0]!.includes('2 weeks'));
   assert.deepEqual(
-    await recognizeFields(model('not json').llm, [shift], answers),
-    [],
+    await recognizeFields(model('not json').llm, [shift], answers, cv),
+    { fills: [], about: [] },
   );
+});
+
+test('forms: unclear fields get a detail or a CV answer, with a warning when unsure', async () => {
+  const read = async (f: FormField, reply: Record<string, unknown>) => {
+    const { llm } = model(JSON.stringify({ fields: { f1: reply } }));
+    const r = await recognizeFields(llm, [f], answers, cv);
+    const fill = r.fills[0];
+    return fill
+      ? `${fill.unsure ? '? ' : ''}${fill.value}`
+      : `left: ${r.about[0]?.about}`;
+  };
+  const reach = field('What is the best number to reach you on?');
+  const phone = { about: 'phone number', use: 'phone', sure: true };
+  assert.equal(await read(reach, phone), '+54 000 000');
+  assert.equal(await read(reach, { ...phone, sure: false }), '? +54 000 000');
+  // Anything but a plain true counts as unsure.
+  assert.equal(await read(reach, { ...phone, sure: 'yes' }), '? +54 000 000');
+  assert.equal(
+    await read(field('Level', 'select', { options: ['Basic', 'Fluent'] }), {
+      about: 'English level',
+      use: 'english_level',
+      sure: true,
+    }),
+    'Fluent',
+  );
+  assert.equal(
+    await read(field('Main tool'), {
+      about: 'main tool',
+      use: null,
+      answer: 'SQL',
+      sure: false,
+    }),
+    '? SQL',
+  );
+  // Not the user's details, not in the options, too long, or only for the user.
+  for (const [f, reply] of [
+    [field('Email of your referrer'), { about: 'referrer', use: 'email' }],
+    [
+      field('Tool', 'select', { options: ['Excel', 'R'] }),
+      { about: 'a tool', answer: 'SQL' },
+    ],
+    [field('Story', 'textarea'), { about: 'a story', answer: 'I did.' }],
+    [field('Amount'), { about: 'expected salary', answer: '5000' }],
+    [field('Number'), { about: 'DNI number', use: 'phone', sure: true }],
+    [field('Status'), { about: 'visa status', answer: 'Citizen' }],
+  ] as [FormField, Record<string, unknown>][]) {
+    assert.match(await read(f, reply), /^left: /, f.label);
+  }
+  assert.equal(outcome(field('Código postal')), 'unknown');
+  // A field without a label can still be read from the text around it.
+  assert.match(outcome(field('')), /no label/);
+  assert.equal(outcome(field('', 'text', { context: 'Your town' })), 'unknown');
 });
 
 test('forms: drafts go without contact details and respect the limit', async () => {
@@ -389,16 +452,19 @@ test('forms: personal answers are never offered to the model', async () => {
     label: 'fake',
     complete: async (messages: { content: string }[]) => {
       sent = messages.map((m) => m.content).join();
-      return { content: '{"matches":{"f1":"p1"}}' };
+      return {
+        content: '{"fields":{"f1":{"about":"a code","use":"p1","sure":true}}}',
+      };
     },
   } as unknown as LLMProvider;
-  const fills = await recognizeFields(llm, [field('Código')], {
+  const saved = {
     ...answers,
     custom: [
       ...answers.custom,
       { id: 'p1', question: 'DNI', answer: '11222333' },
     ],
-  });
+  };
+  const { fills } = await recognizeFields(llm, [field('Código')], saved, cv);
   assert.deepEqual(fills, []);
   assert.ok(!sent.includes('DNI') && !sent.includes('11222333'));
 });

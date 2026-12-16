@@ -959,7 +959,7 @@ export const routes: Route[] = [
     const fields = parseFields(asObject(body).fields);
     try {
       return {
-        body: { fills: await recognizeForm(fields, tryGetLLM('cheap')) },
+        body: await recognizeForm(fields, tryGetLLM('cheap')),
       };
     } catch (error) {
       throw new ApiError(

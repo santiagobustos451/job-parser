@@ -22,3 +22,6 @@ node_modules/
 tmp/
 
 extension/dist/
+
+# CV drafts are personal data
+backend/data/cv-*.json

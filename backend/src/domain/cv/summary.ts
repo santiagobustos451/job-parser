@@ -1,5 +1,10 @@
 import type { MasterProfile } from '../../types/master-profile.ts';
 
+/** Jobs show most of what was done; side projects, teaching and the rest stay short. */
+const WORK_TYPES = new Set(['employment', 'freelance']);
+const WORK_LINES = 7;
+const OTHER_LINES = 2;
+
 /**
  * Compact CV text for fit scoring. Leaves out name, email, and phone: the
  * scorer does not need them.
@@ -18,7 +23,8 @@ export function cvSummary(cv: MasterProfile): string {
     lines.push(
       `- ${exp.role} at ${exp.organization} (${exp.startDate} - ${end})`,
     );
-    for (const line of exp.description.slice(0, 2)) {
+    const shown = WORK_TYPES.has(exp.type) ? WORK_LINES : OTHER_LINES;
+    for (const line of exp.description.slice(0, shown)) {
       lines.push(`  * ${line}`);
     }
   }

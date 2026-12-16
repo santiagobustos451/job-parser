@@ -3,6 +3,7 @@ import { listUndigested, markDigested } from '../db/repos/jobs.ts';
 import type { SearchRun } from '../db/repos/searches.ts';
 import { getSettings } from '../db/repos/settings.ts';
 import { listTargets } from '../db/repos/targets.ts';
+import { applyLabel } from '../domain/apply.ts';
 import { buildDigest } from '../domain/digest.ts';
 import type { DigestJob } from '../domain/digest.ts';
 import { remoteEligibility } from '../domain/filters/eligibility.ts';
@@ -48,6 +49,7 @@ export async function sendDigest(options: {
       targetName: target?.name ?? row.targetId,
       rank: row.rank ?? 0,
       reason: row.llmReason,
+      applyHow: applyLabel(row.job.apply),
       unclear:
         remoteEligibility(row.job, target?.remoteRegions ?? []) === 'unclear',
     };

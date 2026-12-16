@@ -16,6 +16,8 @@ export type DigestJob = {
   workMode: 'remote' | 'hybrid' | 'onsite' | null;
   /** Remote, but the posting does not say who can apply. */
   unclear: boolean;
+  /** "by email", "on the company's site (Lever)"; null when unknown. */
+  applyHow: string | null;
 };
 
 const BOARD_PROBLEM: Partial<Record<SourceReport['status'], string>> = {
@@ -39,6 +41,7 @@ function jobBlock(job: DigestJob): string {
     job.datePosted,
     job.salary,
     job.unclear ? 'check who can apply' : null,
+    job.applyHow ? `apply ${job.applyHow}` : null,
   ].filter(Boolean);
   lines.push(`<i>${escapeHtml(facts.join(' · '))}</i>`);
   if (job.reason) lines.push(escapeHtml(job.reason));

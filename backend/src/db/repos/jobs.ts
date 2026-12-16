@@ -1,7 +1,10 @@
 import { getDb } from '../client.ts';
 import { normalizeText } from '../../domain/text.ts';
 import { monthlyPay, payFacts } from '../../domain/job-facts.ts';
+import { applyInfo } from '../../domain/apply.ts';
+import type { ApplyMethod } from '../../domain/apply.ts';
 import type { Job, StoredJob } from '../../jobs/types.ts';
+import { syncApplication } from './applications.ts';
 
 export type JobInsertResult = {
   jobId: number;
@@ -117,7 +120,34 @@ type JobRow = {
   salary_currency: string | null;
   salary_interval: string | null;
   created_at: string;
+  apply_method: ApplyMethod | null;
+  apply_url: string | null;
+  apply_email: string | null;
+  apply_system: string | null;
 };
+
+/** Works out and saves how to apply for one job. */
+function saveApplyInfo(
+  jobId: number,
+  job: Parameters<typeof applyInfo>[0],
+): void {
+  const info = applyInfo(job);
+  getDb()
+    .prepare(
+      `UPDATE jobs SET apply_method = ?, apply_url = ?, apply_email = ?, apply_system = ?
+       WHERE id = ?`,
+    )
+    .run(info.method, info.url, info.email, info.system, jobId);
+}
+
+/** Fills how to apply for jobs saved before it was recorded. */
+export function backfillApplyInfo(): number {
+  const rows = getDb()
+    .prepare('SELECT * FROM jobs WHERE apply_method IS NULL')
+    .all() as JobRow[];
+  for (const row of rows) saveApplyInfo(row.id, toStoredJob(row));
+  return rows.length;
+}
 
 export function toStoredJob(row: JobRow): StoredJob {
   return {
@@ -139,6 +169,12 @@ export function toStoredJob(row: JobRow): StoredJob {
       interval: row.salary_interval,
     },
     createdAt: row.created_at,
+    apply: {
+      method: row.apply_method ?? 'unknown',
+      url: row.apply_url ?? row.url,
+      email: row.apply_email,
+      system: row.apply_system,
+    },
   };
 }
 
@@ -196,6 +232,7 @@ export function insertJob(job: Job): JobInsertResult {
       key ?? '',
       original,
     ) as { id: number };
+  saveApplyInfo(result.id, job);
 
   return original === null
     ? { jobId: result.id, isNew: true }
@@ -247,7 +284,19 @@ export function fillJobDetails(
       job.datePosted,
       job.isRemote === null ? null : Number(job.isRemote),
     );
-  return Number(result.changes) > 0;
+  if (Number(result.changes) === 0) return false;
+  const saved = getJob(jobId);
+  // A fuller description can name an address; a method already known stays.
+  if (
+    saved &&
+    (saved.apply.method === 'unknown' || saved.apply.method === 'board')
+  ) {
+    saveApplyInfo(jobId, {
+      ...saved,
+      ...(saved.apply.method === 'board' ? { applyOnBoard: true } : {}),
+    });
+  }
+  return true;
 }
 
 /** A posting older than this is archived unless it was found again since. */
@@ -589,6 +638,7 @@ export function setJobStatus(jobId: number, status: JobStatus): void {
          rating = excluded.rating, notes = excluded.notes, updated_at = datetime('now')`,
     )
     .run(jobId, status.status, status.rating, status.notes);
+  syncApplication(jobId, status.status === 'applied');
 }
 
 export type UndigestedRow = {

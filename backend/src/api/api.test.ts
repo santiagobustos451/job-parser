@@ -506,6 +506,44 @@ test('jobs: status/rating patch and filtering', async () => {
   assert.equal((await call('GET', '/api/jobs/99999')).status, 404);
 });
 
+test('applications: marking applied logs it; stage and date can be recorded', async () => {
+  const path = `/api/jobs/${jobId}`;
+  assert.equal(
+    (await call('PATCH', `${path}/application`, { stage: 'replied' })).status,
+    409,
+  );
+  await call('PATCH', path, { status: 'applied' });
+  const job = (await call('GET', path)).body;
+  assert.equal(job.application.stage, 'applied');
+  assert.equal(job.job.apply.method, 'board');
+
+  // Taken back with nothing recorded: the entry goes away.
+  await call('PATCH', path, { status: 'interested' });
+  assert.equal((await call('GET', path)).body.application, null);
+
+  await call('PATCH', path, { status: 'applied' });
+  const updated = await call('PATCH', `${path}/application`, {
+    stage: 'interview',
+    appliedOn: '2026-01-31',
+  });
+  assert.equal(updated.body.stage, 'interview');
+  for (const bad of [
+    { stage: 'maybe' },
+    { appliedOn: '2026-02-31' },
+    { resumeDocumentId: 999 },
+  ]) {
+    assert.equal((await call('PATCH', `${path}/application`, bad)).status, 400);
+  }
+  const list = (await call('GET', '/api/applications')).body;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].appliedOn, '2026-01-31');
+
+  // A recorded stage survives the mark being taken back.
+  await call('PATCH', path, { status: 'interested' });
+  assert.equal((await call('GET', '/api/applications')).body.length, 0);
+  assert.equal((await call('GET', path)).body.application.stage, 'interview');
+});
+
 test('apply helper: exported prompt, and tailoring needs the strong LLM', async () => {
   const prompt = await call('POST', `/api/jobs/${jobId}/prompt`, {});
   assert.equal(prompt.status, 200);

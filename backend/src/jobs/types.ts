@@ -1,3 +1,5 @@
+import type { ApplyInfo } from '../domain/apply.ts';
+
 export type Job = {
   source: string;
   sourceId: string | null;
@@ -24,6 +26,9 @@ export type Job = {
 
   /** The search word and place that found it, for per-word stats. Absent for feeds. */
   foundBy?: FoundBy;
+
+  /** LinkedIn only: true = apply on the board, false = on the employer's site. Absent when not stated. */
+  applyOnBoard?: boolean;
 };
 
 export type FoundBy = { query: string; location: string };
@@ -43,4 +48,5 @@ export function tagFound(
 export type StoredJob = Job & {
   id: number;
   createdAt: string;
+  apply: ApplyInfo;
 };

@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { fill, copyText, downloadText, errorNotice, formatDate, h, toast } from '../dom.js';
+import { stageSelect } from './applications.js';
 
 const PAGE_SIZE = 50;
 const MODE_LABEL = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' };
@@ -12,12 +13,22 @@ const STATUSES = [
 ];
 const KIND_LABEL = { resume: 'Resume', cover_letter: 'Cover letter' };
 
+/** How to apply, in words; null when the board does not say. */
+function applyText({ method, email, system }) {
+  if (method === 'email') return `By email to ${email}`;
+  if (method === 'company_form') return `On the company's site${system ? ` (${system})` : ''}`;
+  if (method === 'board') return 'On the job board';
+  return null;
+}
+
 const band = (rank) => (rank === null ? '' : rank >= 70 ? 'high' : rank >= 50 ? 'mid' : '');
 
 export async function render(root) {
   let targets = [];
   let items = [];
-  let selectedId = null;
+  // "#/matches?job=12" opens that job, even when the list below does not show it.
+  const linkedId = Number(new URLSearchParams(location.hash.split('?')[1]).get('job')) || null;
+  let selectedId = linkedId;
   let exhausted = false;
   let health = null;
   let llm = { models: [], slots: { cheap: null, strong: null } };
@@ -117,6 +128,11 @@ export async function render(root) {
             { class: 'meta', style: 'display:block' },
             [
               MODE_LABEL[item.notes?.workMode] ?? null,
+              item.job.apply.method === 'email'
+                ? 'Apply by email'
+                : item.job.apply.method === 'company_form'
+                  ? 'Company form'
+                  : null,
               item.notes?.pay || null,
               item.job.datePosted ? formatDate(item.job.datePosted) : 'Date not listed',
             ]
@@ -141,7 +157,11 @@ export async function render(root) {
       items = append ? items.concat(batch) : batch;
       exhausted = batch.length < PAGE_SIZE;
       drawList();
-      if (!append && !visible().some((i) => i.job.id === selectedId)) {
+      if (
+        !append &&
+        (linkedId === null || selectedId !== linkedId) &&
+        !visible().some((i) => i.job.id === selectedId)
+      ) {
         const first = visible()[0];
         if (first) select(first.job.id);
         else fill(detail);
@@ -172,6 +192,8 @@ export async function render(root) {
   function drawDetail(d) {
     const { job } = d;
     let status = d.status;
+    let application = d.application;
+    const applicationHost = h('div');
     const best = d.scores[0];
     const kind = h(
       'select',
@@ -224,9 +246,60 @@ export async function render(root) {
         segButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(status.status === STATUSES[i][0])));
         thumbs.forEach((b, i) => b.setAttribute('aria-pressed', String(status.rating === [1, -1][i])));
         updateItem(job.id, status);
+        if (change.status) {
+          application = (await api.job(job.id)).application;
+          drawApplication();
+        }
       } catch (error) {
         toast(error.message, 'error');
       }
+    }
+
+    async function patchApplication(change) {
+      try {
+        application = await api.patchApplication(job.id, change);
+        toast('Saved');
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+      drawApplication();
+    }
+
+    function sentSelect(field, docKind) {
+      const choices = d.documents.filter((doc) => doc.kind === docKind);
+      if (choices.length === 0) return null;
+      const select = h(
+        'select',
+        { value: String(application[field] ?? '') },
+        h('option', { value: '' }, 'Not recorded'),
+        choices.map((doc) =>
+          h('option', { value: String(doc.id) }, `Draft of ${formatDate(doc.createdAt.replace(' ', 'T') + 'Z')}`),
+        ),
+      );
+      select.addEventListener('change', () =>
+        patchApplication({ [field]: select.value ? Number(select.value) : null }),
+      );
+      return h('label', { class: 'row' }, `${KIND_LABEL[docKind]} sent`, select);
+    }
+
+    function drawApplication() {
+      if (status.status !== 'applied' || !application) {
+        fill(applicationHost);
+        return;
+      }
+      const date = h('input', { type: 'date', value: application.appliedOn });
+      date.addEventListener('change', () => date.value && patchApplication({ appliedOn: date.value }));
+      fill(
+        applicationHost,
+        h(
+          'div',
+          { class: 'row' },
+          h('label', { class: 'row' }, 'Applied on', date),
+          stageSelect(application.stage, (stage) => patchApplication({ stage })),
+          sentSelect('resumeDocumentId', 'resume'),
+          sentSelect('coverLetterDocumentId', 'cover_letter'),
+        ),
+      );
     }
 
     async function restore() {
@@ -355,12 +428,26 @@ export async function render(root) {
           h('div', { class: 'seg', role: 'group', 'aria-label': 'Rating' }, thumbs),
           d.archived ? h('button', { class: 'quiet', onclick: restore }, 'Restore from archive') : null,
         ),
+        applicationHost,
         notes,
       ),
       h(
         'section',
         { class: 'stack' },
         h('h3', null, 'Apply'),
+        h(
+          'p',
+          null,
+          applyText(job.apply) ?? 'The board does not say how to apply. ',
+          ' ',
+          /^https?:/.test(job.apply.url)
+            ? h(
+                'a',
+                { href: job.apply.url, target: '_blank', rel: 'noopener noreferrer' },
+                job.apply.method === 'company_form' && job.apply.url !== job.url ? 'Open the form' : 'Open the posting',
+              )
+            : null,
+        ),
         h('p', { class: 'help' }, 'Copy a prompt with your full CV and this job, or have your writing model draft it.'),
         h(
           'div',
@@ -415,5 +502,6 @@ export async function render(root) {
       ),
     ),
   );
+  if (linkedId) select(linkedId);
   await load(false);
 }

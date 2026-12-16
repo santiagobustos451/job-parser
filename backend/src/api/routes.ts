@@ -9,6 +9,13 @@ import {
   setJobStatus,
 } from '../db/repos/jobs.ts';
 import type { JobSort, JobStatusValue } from '../db/repos/jobs.ts';
+import {
+  getApplication,
+  listApplications,
+  STAGES,
+  updateApplication,
+} from '../db/repos/applications.ts';
+import type { Stage } from '../db/repos/applications.ts';
 import { payFacts, workMode } from '../domain/job-facts.ts';
 import { captureJobs, parseCapture } from '../runs/capture.ts';
 import { launchLinks } from '../domain/launchpad.ts';
@@ -96,6 +103,17 @@ function parseId(value: string | undefined): number {
     throw new ApiError(400, 'invalid_id', 'Id must be a positive integer');
   }
   return id;
+}
+
+/** A real calendar day written YYYY-MM-DD. */
+function isDay(value: unknown): boolean {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
 }
 
 function intParam(
@@ -801,6 +819,7 @@ export const routes: Route[] = [
         documents: listDocuments(job.id),
         copies: listCopies(job.id),
         archived: isArchived(job.id),
+        application: getApplication(job.id),
       },
     };
   }),
@@ -837,6 +856,63 @@ export const routes: Route[] = [
     };
     setJobStatus(job.id, next);
     return { body: next };
+  }),
+
+  // Application log
+  route('GET', '/api/applications', () => ({ body: listApplications() })),
+  route('PATCH', '/api/jobs/:id/application', ({ params, body }) => {
+    const job = requireJob(parseId(params.id));
+    const current = getApplication(job.id);
+    if (!current || getJobStatus(job.id).status !== 'applied') {
+      throw new ApiError(
+        409,
+        'not_applied',
+        'Mark the job as applied before recording its application',
+      );
+    }
+    const o = asObject(body);
+    if (o.stage !== undefined && !STAGES.includes(o.stage as Stage)) {
+      throw new ApiError(
+        400,
+        'invalid_body',
+        `"stage" must be one of ${STAGES.join(', ')}`,
+      );
+    }
+    if (o.appliedOn !== undefined && !isDay(o.appliedOn)) {
+      throw new ApiError(
+        400,
+        'invalid_body',
+        '"appliedOn" must be a date, YYYY-MM-DD',
+      );
+    }
+    const documents = listDocuments(job.id);
+    const documentId = (
+      field: 'resumeDocumentId' | 'coverLetterDocumentId',
+      kind: 'resume' | 'cover_letter',
+    ): number | null => {
+      const value = o[field];
+      if (value === undefined) return current[field];
+      if (value === null) return null;
+      const found = documents.find((d) => d.id === value && d.kind === kind);
+      if (!found) {
+        throw new ApiError(
+          400,
+          'invalid_body',
+          `"${field}" must be null or a saved ${kind} of this job`,
+        );
+      }
+      return found.id;
+    };
+    updateApplication(job.id, {
+      appliedOn: (o.appliedOn as string | undefined) ?? current.appliedOn,
+      stage: (o.stage as Stage | undefined) ?? current.stage,
+      resumeDocumentId: documentId('resumeDocumentId', 'resume'),
+      coverLetterDocumentId: documentId(
+        'coverLetterDocumentId',
+        'cover_letter',
+      ),
+    });
+    return { body: getApplication(job.id) };
   }),
 
   // Apply helper

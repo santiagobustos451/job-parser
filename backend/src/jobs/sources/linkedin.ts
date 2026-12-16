@@ -256,6 +256,9 @@ export function createLinkedinSource(options: LinkedinOptions = {}): JobSource {
             ...base,
             description: detail.description,
             directUrl: detail.directUrl,
+            ...(detail.applyOnBoard === undefined
+              ? {}
+              : { applyOnBoard: detail.applyOnBoard }),
             isRemote: remote
               ? true
               : remoteFromText(card.title, detail.description),

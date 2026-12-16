@@ -141,6 +141,8 @@ export type Detail = {
   description: string;
   /** The employer's own application page, when the posting links to one. */
   directUrl: string | null;
+  /** Whether LinkedIn takes the application itself; absent when the page does not say. */
+  applyOnBoard?: boolean;
 };
 
 /** Reads one job posting fragment. Null when it has no description block (blocked or changed layout). */
@@ -150,10 +152,10 @@ export function parseDetail(html: string): Detail | null {
   if (!open) return null;
   const from = open.index + open[0].length;
   // The block ends where its "show more" button starts; nested divs are rare but possible.
-  const button = html.indexOf('show-more-less-html__button', from);
+  const moreButton = html.indexOf('show-more-less-html__button', from);
   const end =
-    button >= 0
-      ? html.lastIndexOf('</div>', button)
+    moreButton >= 0
+      ? html.lastIndexOf('</div>', moreButton)
       : html.indexOf('</div>', from);
   if (end < from) return null;
   const description = htmlToText(html.slice(from, end));
@@ -169,7 +171,11 @@ export function parseDetail(html: string): Detail | null {
       directUrl = null;
     }
   }
-  return { description, directUrl };
+  // The apply button's tracking name says where it leads.
+  const button = /apply-link-(?:[a-z]+_)?(onsite|offsite)/.exec(html)?.[1];
+  return button
+    ? { description, directUrl, applyOnBoard: button === 'onsite' }
+    : { description, directUrl };
 }
 
 /** True when a response body is LinkedIn's sign-in wall instead of job data. */

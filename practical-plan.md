@@ -233,7 +233,7 @@ Skipped: Wellfound (DataDome), Torre (no stable endpoint found), Workana, Arc/Tu
 - Per-source and per-query stats: found, kept, shown in a digest, marked interested / applied. Drop queries and sources that never produce an "interested".
 - Use the stored ratings to adjust the score weights (the long-planned "learning from ratings").
 
-## Phase P6: apply from Telegram (idea agreed 2026-12-16, not started)
+## Phase P6: apply from Telegram (started 2026-12-16; steps 1 and 2 built)
 
 Measured on 138 saved jobs: one gives an email address to apply to. The rest use the board's own application or a company form, so forms matter most and email comes last. The user approves every application; nothing is submitted unattended.
 

@@ -2,7 +2,7 @@ import { createApiServer, listen } from './api/server.ts';
 import { getArg } from './cli/lib/helpers.ts';
 import { DB_PATH } from './db/client.ts';
 import { runMigrations } from './db/migrate.ts';
-import { backfillDuplicates } from './db/repos/jobs.ts';
+import { backfillApplyInfo, backfillDuplicates } from './db/repos/jobs.ts';
 import { failStaleSearches } from './db/repos/searches.ts';
 
 const DEFAULT_PORT = 3001;
@@ -21,6 +21,7 @@ async function main() {
   await runMigrations(DB_PATH);
   failStaleSearches();
   backfillDuplicates();
+  backfillApplyInfo();
 
   const server = createApiServer({ port, allowedOrigins });
   await listen(server, port);

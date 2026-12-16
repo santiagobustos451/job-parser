@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { before, beforeEach, test } from 'node:test';
 import { fakeJob, fakeTarget } from '../fixtures.ts';
 import type { LLMProvider } from '../llm/provider.ts';
-import type { ButtonPress, Keyboard } from '../notify/telegram.ts';
+import type { ButtonPress } from '../notify/telegram.ts';
 
 process.env.JOB_PARSER_DB = join(
   mkdtempSync(join(tmpdir(), 'jp-bot-')),
@@ -24,9 +24,7 @@ const { getSettings, setNotifySettings } =
 const { listApplications, getApplication } =
   await import('../db/repos/applications.ts');
 const { listDocuments } = await import('../db/repos/documents.ts');
-const { jobButtons } = await import('../domain/digest.ts');
 const { documentHtml } = await import('../domain/document-html.ts');
-const { packWithButtons } = await import('../notify/telegram.ts');
 const { handlePress, startBot, stopBot, whenPrepared } =
   await import('./telegram-bot.ts');
 
@@ -68,7 +66,6 @@ const press = (
   chatId: '42',
   messageId: 7,
   data,
-  keyboard: [],
   ...overrides,
 });
 const of = (method: string) => calls.filter((c) => c.method === method);
@@ -151,16 +148,24 @@ test('bot: prepare writes both files once, then approve and sent log them', asyn
 });
 
 test('bot: redo uses the chosen language and focus', async () => {
-  await handlePress(press(`r:${jobId}:es:t1`), chat, deps);
+  await handlePress(press(`r:${jobId}:1:2:es:t1`), chat, deps);
   await whenPrepared();
   assert.equal(prompts.length, 2);
   for (const prompt of prompts) {
     assert.match(prompt, /Write in Spanish/);
     assert.ok(prompt.includes(fakeTarget().name));
   }
+  // "Change" opens the choices with the current ones ticked; "Back" returns.
   const markup = of('sendMessage')[0]!.body.reply_markup.inline_keyboard;
-  assert.equal(markup[0][1].callback_data, `r:${jobId}:es:t1`);
-  assert.equal(markup[1][0].text, '• Redo in Spanish');
+  await handlePress(press(markup[1][1].callback_data), chat, deps);
+  const shown = () =>
+    of('editMessageReplyMarkup').at(-1)!.body.reply_markup.inline_keyboard;
+  assert.deepEqual(
+    shown()[0].map((b: { text: string }) => b.text),
+    ['✓ In Spanish', 'In English'],
+  );
+  await handlePress(press(shown().at(-1)[0].callback_data), chat, deps);
+  assert.deepEqual(shown(), markup);
 });
 
 test('bot: a missing model is reported and the job can be tried again', async () => {
@@ -173,21 +178,15 @@ test('bot: a missing model is reported and the job can be tried again', async ()
   await whenPrepared();
 });
 
-test('bot: skip changes only that job in the digest, and can be undone', async () => {
+test('bot: skip can be undone', async () => {
   const other = insertJob(
     fakeJob({ sourceId: 'other', title: 'Other', company: 'Initech' }),
   ).jobId;
-  const keyboard: Keyboard = [
-    jobButtons(1, { id: jobId, url: 'https://example.com/1' }),
-    jobButtons(2, { id: other, url: 'https://example.com/1' }),
-  ];
-  await handlePress(press(`s:${other}`, { keyboard }), chat, deps);
+  await handlePress(press(`s:${other}`), chat, deps);
   assert.equal(getJobStatus(other).status, 'skipped');
   const rows = of('editMessageReplyMarkup')[0]!.body.reply_markup
     .inline_keyboard;
-  assert.equal(rows[0][1].text, '1 · Skip');
-  assert.equal(rows[1][1].text, '2 · Undo skip');
-  await handlePress(press(rows[1][1].callback_data, { keyboard }), chat, deps);
+  await handlePress(press(rows[0][0].callback_data), chat, deps);
   assert.equal(getJobStatus(other).status, 'new');
 });
 
@@ -230,21 +229,6 @@ test('bot: the listener confirms updates and stops on request', async () => {
   await stopBot();
   assert.deepEqual(offsets, [0, 6]);
   assert.equal(notice(), 'That job is no longer saved');
-});
-
-test('digest messages hold at most five rows of buttons', () => {
-  const buttons = [{ text: 'x', data: 'x' }];
-  const packed = packWithButtons([
-    { text: 'head' },
-    ...Array.from({ length: 6 }, (_, i) => ({ text: `job ${i}`, buttons })),
-    { text: 'end' },
-  ]);
-  assert.deepEqual(
-    packed.map((m) => m.keyboard?.length),
-    [5, 1],
-  );
-  assert.match(packed[0]!.text, /^head/);
-  assert.match(packed[1]!.text, /end$/);
 });
 
 test('document page: marks become layout and text is escaped', () => {

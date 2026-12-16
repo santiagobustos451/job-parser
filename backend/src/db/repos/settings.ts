@@ -30,7 +30,7 @@ export const defaultBrowserSettings: BrowserSettings = {
 export const defaultNotifySettings: NotifySettings = {
   telegramToken: '',
   telegramChatId: '',
-  digestSize: 25,
+  digestSize: 5,
   minScore: 50,
 };
 

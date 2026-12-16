@@ -507,7 +507,13 @@ export async function render(root) {
           h('button', { type: 'button', onclick: findChat }, 'Find my chat'),
           h('button', { type: 'button', onclick: testTelegram }, 'Send test message'),
         ),
-        h('label', { class: 'field' }, h('span', null, 'Most jobs per digest'), digestSize),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, 'Most jobs per digest'),
+          digestSize,
+          h('span', { class: 'help' }, 'Each job is its own message with buttons. The rest wait in Matches.'),
+        ),
         h(
           'label',
           { class: 'field' },

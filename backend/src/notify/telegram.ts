@@ -3,15 +3,17 @@
 /** Telegram's limit for one message. */
 const MAX_MESSAGE = 4096;
 
-/** Most rows of job buttons under one message, so they stay near their jobs. */
-const MAX_ROWS = 5;
-
 export type TelegramTarget = { token: string; chatId: string };
 
 /** A button that opens a page or sends `data` back to the app. */
 export type Button = { text: string } & ({ url: string } | { data: string });
 export type Keyboard = Button[][];
-export type TelegramMessage = { text: string; keyboard?: Keyboard };
+export type TelegramMessage = {
+  text: string;
+  keyboard?: Keyboard;
+  /** Arrives without a sound. */
+  silent?: boolean;
+};
 
 export const isWebUrl = (url: string): boolean => /^https?:\/\//i.test(url);
 
@@ -20,46 +22,6 @@ export function escapeHtml(text: string): string {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
-}
-
-/** Joins blocks into as few messages as fit Telegram's size limit. A block is never split. */
-export function packMessages(blocks: string[], max = MAX_MESSAGE): string[] {
-  const messages: string[] = [];
-  let current = '';
-  for (const block of blocks) {
-    const piece = block.length > max ? block.slice(0, max) : block;
-    if (current !== '' && current.length + 2 + piece.length > max) {
-      messages.push(current);
-      current = '';
-    }
-    current = current === '' ? piece : `${current}\n\n${piece}`;
-  }
-  if (current !== '') messages.push(current);
-  return messages;
-}
-
-/** Like packMessages, for blocks that bring a row of buttons. */
-export function packWithButtons(
-  blocks: { text: string; buttons?: Button[] }[],
-  max = MAX_MESSAGE,
-): TelegramMessage[] {
-  const messages: TelegramMessage[] = [];
-  let texts: string[] = [];
-  let keyboard: Keyboard = [];
-  const flush = () => {
-    const [text] = packMessages(texts, max);
-    if (text) messages.push(keyboard.length ? { text, keyboard } : { text });
-    texts = [];
-    keyboard = [];
-  };
-  for (const { text, buttons } of blocks) {
-    const full = packMessages([...texts, text], max).length > 1;
-    if (full || (buttons && keyboard.length === MAX_ROWS)) flush();
-    texts.push(text);
-    if (buttons) keyboard.push(buttons);
-  }
-  flush();
-  return messages;
 }
 
 /** Our keyboard in Telegram's format. */
@@ -118,16 +80,17 @@ export async function sendTelegram(
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   for (const message of messages) {
-    const { text, keyboard }: TelegramMessage =
+    const { text, keyboard, silent }: TelegramMessage =
       typeof message === 'string' ? { text: message } : message;
     await callApi(
       target.token,
       'sendMessage',
       {
         chat_id: target.chatId,
-        text,
+        text: text.slice(0, MAX_MESSAGE),
         parse_mode: 'HTML',
         link_preview_options: { is_disabled: true },
+        ...(silent ? { disable_notification: true } : {}),
         ...(keyboard ? { reply_markup: toMarkup(keyboard) } : {}),
       },
       fetchImpl,
@@ -221,7 +184,6 @@ export type ButtonPress = {
   chatId: string;
   messageId: number;
   data: string;
-  keyboard: Keyboard;
 };
 
 export type Update = {
@@ -241,13 +203,6 @@ type RawUpdate = {
     message?: {
       message_id: number;
       chat: { id: number };
-      reply_markup?: {
-        inline_keyboard: {
-          text: string;
-          url?: string;
-          callback_data?: string;
-        }[][];
-      };
     };
   };
 };
@@ -263,20 +218,12 @@ function toUpdate(raw: RawUpdate): Update {
   }
   const query = raw.callback_query;
   if (query?.data && query.message) {
-    const rows = query.message.reply_markup?.inline_keyboard ?? [];
     update.press = {
       id: query.id,
       fromId: String(query.from.id),
       chatId: String(query.message.chat.id),
       messageId: query.message.message_id,
       data: query.data,
-      keyboard: rows.map((row) =>
-        row.map((b) =>
-          b.url
-            ? { text: b.text, url: b.url }
-            : { text: b.text, data: b.callback_data ?? '' },
-        ),
-      ),
     };
   }
   return update;

@@ -52,38 +52,50 @@ let queue: Promise<void> = Promise.resolve();
 /** Resolves when everything asked for so far is prepared. For tests. */
 export const whenPrepared = (): Promise<void> => queue;
 
-/** Buttons under the drafts. Their data carries the choices, so they work after a restart. */
-function reviewKeyboard(
-  jobId: number,
-  language: string,
-  focus: string,
-  resumeId: number,
-  letterId: number,
-): Keyboard {
-  const mark = (on: boolean, label: string) => (on ? `• ${label}` : label);
-  const focuses = listTargets()
-    .filter((t) => t.enabled)
-    .map((t) => ({
-      text: mark(focus === t.id, `Focus: ${t.name}`),
-      data: `r:${jobId}:${language}:${t.id}`,
-    }))
-    .filter((b) => Buffer.byteLength(b.data) <= MAX_DATA);
+/** What the buttons under the drafts are about. Their data carries it, so they work after a restart. */
+type Review = {
+  jobId: number;
+  resumeId: number;
+  letterId: number;
+  language: string;
+  focus: string;
+};
+
+/** The button data for a review; without the focus when it would not fit. */
+function reviewData(action: string, r: Review): string {
+  const data = (focus: string) =>
+    [action, r.jobId, r.resumeId, r.letterId, r.language, focus].join(':');
+  return Buffer.byteLength(data(r.focus)) <= MAX_DATA
+    ? data(r.focus)
+    : data('auto');
+}
+
+function reviewKeyboard(r: Review): Keyboard {
+  return [
+    [{ text: 'Approve', data: reviewData('a', r) }],
+    [
+      { text: 'Redo', data: reviewData('r', r) },
+      { text: 'Change…', data: reviewData('c', r) },
+    ],
+  ];
+}
+
+/** Language and focus choices; picking one writes the drafts again. */
+function changeKeyboard(r: Review): Keyboard {
+  const choice = (label: string, change: Partial<Review>): Button => {
+    const next = { ...r, ...change };
+    const on = next.language === r.language && next.focus === r.focus;
+    return { text: on ? `✓ ${label}` : label, data: reviewData('r', next) };
+  };
   return [
     [
-      { text: 'Approve', data: `a:${jobId}:${resumeId}:${letterId}` },
-      { text: 'Redo', data: `r:${jobId}:${language}:${focus}` },
+      choice('In Spanish', { language: 'es' }),
+      choice('In English', { language: 'en' }),
     ],
-    [
-      {
-        text: mark(language === 'es', 'Redo in Spanish'),
-        data: `r:${jobId}:es:${focus}`,
-      },
-      {
-        text: mark(language === 'en', 'Redo in English'),
-        data: `r:${jobId}:en:${focus}`,
-      },
-    ],
-    ...focuses.map((b): Button[] => [b]),
+    ...listTargets()
+      .filter((t) => t.enabled)
+      .map((t) => [choice(`Focus: ${t.name}`, { focus: t.id })]),
+    [{ text: '‹ Back', data: reviewData('v', r) }],
   ];
 }
 
@@ -153,7 +165,13 @@ async function prepare(
     [
       {
         text,
-        keyboard: reviewKeyboard(job.id, language, focus, resume.id, letter.id),
+        keyboard: reviewKeyboard({
+          jobId: job.id,
+          resumeId: resume.id,
+          letterId: letter.id,
+          language,
+          focus,
+        }),
       },
     ],
     deps.fetchImpl,
@@ -186,25 +204,12 @@ function queuePreparation(
 }
 
 /** True when both documents are saved drafts of this job. */
-function ownDrafts(jobId: number, resumeId: number, letterId: number) {
+function ownDrafts({ jobId, resumeId, letterId }: Review): boolean {
   const documents = listDocuments(jobId);
   return (
     documents.some((d) => d.id === resumeId && d.kind === 'resume') &&
     documents.some((d) => d.id === letterId && d.kind === 'cover_letter')
   );
-}
-
-/** Redraws one job's row in a digest message, keeping the others. */
-function withRow(
-  keyboard: Keyboard,
-  job: StoredJob,
-  skipped: boolean,
-): Keyboard {
-  return keyboard.map((row) => {
-    const own = row.find((b) => 'data' in b && b.data === `p:${job.id}`);
-    const number = Number.parseInt(own?.text ?? '', 10);
-    return Number.isInteger(number) ? jobButtons(number, job, skipped) : row;
-  });
 }
 
 /** Acts on one button press. Returns the short notice shown to the user. */
@@ -213,46 +218,57 @@ async function act(
   target: TelegramTarget,
   deps: BotDeps,
 ): Promise<string> {
-  const [action, id, first = '', second = ''] = press.data.split(':');
+  const [action, id, resumeId, letterId, language = 'auto', focus = 'auto'] =
+    press.data.split(':');
   const job = getJob(Number(id));
   if (!job) return 'That job is no longer saved';
   const status = getJobStatus(job.id);
+  const review: Review = {
+    jobId: job.id,
+    resumeId: Number(resumeId),
+    letterId: Number(letterId),
+    language,
+    focus,
+  };
+  const showButtons = (keyboard: Keyboard) =>
+    editButtons(target, press.messageId, keyboard, deps.fetchImpl);
 
   switch (action) {
     case 'p':
       return queuePreparation(target, job, 'auto', 'auto', deps);
     case 'r':
-      return queuePreparation(target, job, first, second, deps);
+      return queuePreparation(target, job, language, focus, deps);
+    case 'c':
+      await showButtons(changeKeyboard(review));
+      return '';
+    case 'v':
+      await showButtons(reviewKeyboard(review));
+      return '';
     case 's':
     case 'u': {
       const skip = action === 's';
       if (status.status === 'applied') return 'You already applied to this one';
       setJobStatus(job.id, { ...status, status: skip ? 'skipped' : 'new' });
-      await editButtons(
-        target,
-        press.messageId,
-        withRow(press.keyboard, job, skip),
-        deps.fetchImpl,
-      );
+      await showButtons(jobButtons(job, skip));
       return skip ? 'Skipped' : 'Back in your matches';
     }
     case 'a': {
-      if (!ownDrafts(job.id, Number(first), Number(second))) {
+      if (!ownDrafts(review)) {
         return 'Those drafts are no longer saved';
       }
       const rows: Keyboard = [
-        [{ text: 'I sent it', data: `d:${job.id}:${first}:${second}` }],
+        [{ text: 'I sent it', data: reviewData('d', review) }],
       ];
       if (isWebUrl(job.apply.url)) {
         rows.unshift([{ text: 'Open where to apply', url: job.apply.url }]);
       }
-      await editButtons(target, press.messageId, rows, deps.fetchImpl);
+      await showButtons(rows);
       return job.apply.method === 'email'
         ? `Approved. Email both files to ${job.apply.email}, then tap "I sent it"`
         : 'Approved. Apply with both files, then tap "I sent it"';
     }
     case 'd': {
-      if (!ownDrafts(job.id, Number(first), Number(second))) {
+      if (!ownDrafts(review)) {
         return 'Those drafts are no longer saved';
       }
       setJobStatus(job.id, { ...status, status: 'applied' });
@@ -260,14 +276,11 @@ async function act(
       if (!entry) throw new Error('The application could not be logged');
       updateApplication(job.id, {
         ...entry,
-        resumeDocumentId: Number(first),
-        coverLetterDocumentId: Number(second),
+        resumeDocumentId: review.resumeId,
+        coverLetterDocumentId: review.letterId,
       });
-      await editButtons(
-        target,
-        press.messageId,
+      await showButtons(
         isWebUrl(job.url) ? [[{ text: 'Applied ✓', url: job.url }]] : [],
-        deps.fetchImpl,
       );
       return 'Logged in Applications';
     }

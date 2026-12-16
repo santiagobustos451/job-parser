@@ -1,9 +1,7 @@
 // Builds the notification digest: plain data in, Telegram-HTML blocks out.
 import { escapeHtml, isWebUrl } from '../notify/telegram.ts';
-import type { Button } from '../notify/telegram.ts';
+import type { Keyboard, TelegramMessage } from '../notify/telegram.ts';
 import type { SourceReport } from '../jobs/source.ts';
-
-export type DigestBlock = { text: string; buttons?: Button[] };
 
 export type DigestJob = {
   id: number;
@@ -31,28 +29,28 @@ const BOARD_PROBLEM: Partial<Record<SourceReport['status'], string>> = {
   empty: 'returned no jobs',
 };
 
-/** The buttons of job `number` in a digest, read by runs/telegram-bot.ts. */
+/** The buttons under a digest job, read by runs/telegram-bot.ts. */
 export function jobButtons(
-  number: number,
   job: { id: number; url: string },
   skipped = false,
-): Button[] {
+): Keyboard {
+  if (skipped) return [[{ text: 'Skipped. Undo', data: `u:${job.id}` }]];
   return [
-    { text: `${number} · Prepare`, data: `p:${job.id}` },
-    skipped
-      ? { text: `${number} · Undo skip`, data: `u:${job.id}` }
-      : { text: `${number} · Skip`, data: `s:${job.id}` },
-    ...(isWebUrl(job.url) ? [{ text: `${number} · Open`, url: job.url }] : []),
+    [{ text: 'Prepare application', data: `p:${job.id}` }],
+    [
+      { text: 'Skip', data: `s:${job.id}` },
+      ...(isWebUrl(job.url) ? [{ text: 'Open posting', url: job.url }] : []),
+    ],
   ];
 }
 
-function jobBlock(job: DigestJob, number: number): string {
+function jobText(job: DigestJob): string {
   const mode = job.workMode
     ? { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' }[job.workMode]
     : null;
   const place = [job.location, mode].filter(Boolean).join(' · ');
   const lines = [
-    `${number}. <b>${Math.round(job.rank)}</b> · <a href="${escapeHtml(job.url)}">${escapeHtml(job.title)}</a>`,
+    `<b>${Math.round(job.rank)}</b> · <a href="${escapeHtml(job.url)}">${escapeHtml(job.title)}</a>`,
     escapeHtml([job.company, place].filter(Boolean).join(' — ')),
   ];
   const facts = [
@@ -68,35 +66,28 @@ function jobBlock(job: DigestJob, number: number): string {
 }
 
 /**
- * Blocks for one digest: a heading, one block per job (best first, already
- * cut to size by the caller), and a closing block for board problems.
+ * One digest: a silent message per job with its buttons (best first, already
+ * cut to size by the caller), then a closing message with what else waits in
+ * the app and any board problems.
  */
 export function buildDigest(input: {
   jobs: DigestJob[];
-  /** New jobs that were left out (below the score floor or beyond the size). */
-  leftOut: number;
+  /** Other unread jobs in the app that reach the score floor. */
+  waiting: number;
   /** Null when no search ran before this digest. */
   sources: SourceReport[] | null;
   searchError: string | null;
-}): DigestBlock[] {
-  const { jobs, leftOut } = input;
-  const blocks: DigestBlock[] = [];
-  const add = (text: string) => blocks.push({ text });
-  if (jobs.length === 0) {
-    add(
-      leftOut > 0
-        ? `No new jobs worth a look today (${leftOut} below your score floor).`
-        : 'No new jobs today.',
-    );
-  } else {
-    add(
-      `<b>${jobs.length} new ${jobs.length === 1 ? 'job' : 'jobs'}</b>${leftOut > 0 ? ` (${leftOut} more in the app)` : ''}`,
-    );
-    jobs.forEach((job, i) =>
-      blocks.push({
-        text: jobBlock(job, i + 1),
-        buttons: jobButtons(i + 1, job),
-      }),
+}): TelegramMessage[] {
+  const { jobs, waiting } = input;
+  const closing: string[] = [];
+  closing.push(
+    jobs.length === 0
+      ? 'No new jobs worth a look today.'
+      : `<b>${jobs.length} new ${jobs.length === 1 ? 'job' : 'jobs'} above.</b>`,
+  );
+  if (waiting > 0) {
+    closing.push(
+      `${waiting} other ${waiting === 1 ? 'match is' : 'matches are'} waiting in the app.`,
     );
   }
 
@@ -109,7 +100,14 @@ export function buildDigest(input: {
     if (problem) problems.push(`${escapeHtml(source.label)}: ${problem}`);
   }
   if (problems.length > 0) {
-    add(`<i>Job boards</i>\n${problems.join('\n')}`);
+    closing.push(`\n<i>Job boards</i>\n${problems.join('\n')}`);
   }
-  return blocks;
+  return [
+    ...jobs.map((job) => ({
+      text: jobText(job),
+      keyboard: jobButtons(job),
+      silent: true,
+    })),
+    { text: closing.join('\n') },
+  ];
 }

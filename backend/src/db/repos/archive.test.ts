@@ -13,6 +13,7 @@ process.env.JOB_PARSER_DB = join(
 // Imported after the DB path is set.
 const { runMigrations } = await import('../migrate.ts');
 const { DB_PATH } = await import('../client.ts');
+const { computeRank } = await import('../../domain/scoring/deterministic.ts');
 const jobs = await import('./jobs.ts');
 const { createTarget } = await import('./targets.ts');
 const { archiveWeakMoves } =
@@ -102,7 +103,7 @@ test('jobs that need a move stay only when they are good enough', () => {
     jobs.linkJobTarget(jobId, target.id);
     jobs.setDetScore(jobId, target.id, det, det);
     if (llm !== null) {
-      const rank = 0.4 * det + 0.6 * llm;
+      const rank = computeRank(det, llm);
       jobs.setLlmScore(jobId, target.id, llm, '', 'h', rank, 'fake');
     }
     return jobId;
@@ -118,7 +119,7 @@ test('jobs that need a move stay only when they are good enough', () => {
     [strong, weak, unrated, hopeless, home, liked].filter(jobs.isArchived);
 
   archiveWeakMoves([target], 'keep');
-  assert.deepEqual(gone(), [weak, hopeless]);
+  assert.deepEqual(gone(), [weak]);
   archiveWeakMoves([target], 'keywords');
   assert.deepEqual(gone(), [weak, hopeless]);
   archiveWeakMoves([target], 'drop');

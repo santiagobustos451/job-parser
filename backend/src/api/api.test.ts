@@ -549,7 +549,7 @@ test('jobs: each run rates the next best unrated jobs, not the same top ones', a
   const { scoreTarget } = await import('../domain/scoring/score-target.ts');
   const { getProfile } = await import('../db/repos/profile.ts');
   const { getTarget } = await import('../db/repos/targets.ts');
-  const { listTargetJobs } = await import('../db/repos/jobs.ts');
+  const { getJobScores, listTargetJobs } = await import('../db/repos/jobs.ts');
   const target = {
     ...getTarget('frontend-developer')!,
     description: 'changed, so every rating is stale',
@@ -566,6 +566,19 @@ test('jobs: each run rates the next best unrated jobs, not the same top ones', a
     assert.equal(result.llmScored, expected);
   }
   assert.ok(listTargetJobs(target.id).every((row) => row.llmScore === 50));
+  // A rating that is out of date still counts when nothing rates the job again.
+  const rankOf = () => getJobScores(jobId)[0]!;
+  const before = rankOf().rank;
+  await scoreTarget(
+    { ...target, description: 'changed again' },
+    getProfile()!,
+    {
+      llm: null,
+      llmTopN: 0,
+    },
+  );
+  assert.equal(rankOf().rank, before);
+  assert.notEqual(rankOf().rank, rankOf().detScore);
   // Put back the ratings the following tests expect.
   const again = await call('POST', '/api/searches', { scrape: false });
   await waitForRun(again.body.id);

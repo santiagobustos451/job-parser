@@ -11,9 +11,14 @@ import type { Target } from '../../types/target.ts';
 import { cvSkills, cvSummary } from '../cv/summary.ts';
 import { computeRank, scoreJob } from './deterministic.ts';
 import { fitHash, scoreFit } from './llm-fit.ts';
-import { getLearnedWeights } from '../../db/repos/settings.ts';
+import { getLearnedWeights, getLlmSlots } from '../../db/repos/settings.ts';
 import { needsMove } from '../filters/eligibility.ts';
-import { DET_WEIGHTS, MOVE_MIN_RANK, MOVE_TOP_N } from './weights.ts';
+import {
+  DET_WEIGHTS,
+  MOVE_MIN_RANK,
+  MOVE_TOP_N,
+  UNRATED_FIT,
+} from './weights.ts';
 
 export type ScoreTargetResult = {
   scored: number;
@@ -23,7 +28,7 @@ export type ScoreTargetResult = {
 };
 
 export type ScoreTargetOptions = {
-  /** Null skips LLM scoring; ranks fall back to the deterministic score. */
+  /** Null skips LLM scoring; the ratings jobs already have still count. */
   llm: LLMProvider | null;
   llmTopN: number;
   /** Score only this job. */
@@ -64,16 +69,20 @@ export async function scoreTarget(
   );
   const rows = active.map((row) => {
     const det = scoreJob(row.job, target, skills, Date.now(), weights).score;
-    const freshLlm = row.scoredWithHash === hash ? row.llmScore : null;
-    return { ...row, det, freshLlm };
+    const fresh = row.llmScore !== null && row.scoredWithHash === hash;
+    return { ...row, det, fresh };
   });
+  // Without a model every job is ranked by keywords; with one, a job it has not read waits in the middle.
+  const unratedFit =
+    options.llm || getLlmSlots().cheap !== null ? UNRATED_FIT : null;
 
   for (const row of rows) {
     setDetScore(
       row.job.id,
       target.id,
       row.det,
-      computeRank(row.det, row.freshLlm),
+      // A rating from before the CV or target changed still says more than keywords do.
+      computeRank(row.det, row.llmScore ?? unratedFit),
     );
     result.scored++;
   }
@@ -85,8 +94,13 @@ export async function scoreTarget(
   const cvText = cvSummary(profile.masterCv);
   const unrated = rows
     .filter((row) => row.status.status !== 'skipped')
-    .filter((row) => options.force || row.freshLlm === null)
-    .sort((a, b) => b.det - a.det);
+    .filter((row) => options.force || !row.fresh)
+    // Jobs never rated go before those whose rating is only out of date.
+    .sort(
+      (a, b) =>
+        Number(a.llmScore !== null) - Number(b.llmScore !== null) ||
+        b.det - a.det,
+    );
   // Jobs abroad get places of their own, so they never take one from a job at home.
   const abroad = new Set(
     unrated.filter((row) => needsMove(row.job, target.remoteRegions)),

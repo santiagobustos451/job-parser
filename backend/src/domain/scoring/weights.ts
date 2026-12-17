@@ -7,8 +7,14 @@ export const DET_WEIGHTS = {
   location: 10,
 } as const;
 
-/** Final rank = DET_SHARE * deterministic + LLM_SHARE * llm (when an LLM score exists). */
-export const RANK_SHARES = { det: 0.4, llm: 0.6 } as const;
+/**
+ * Final rank = det * deterministic + llm * the model's rating. The model reads the
+ * whole posting (years asked for, seniority), which keywords cannot judge, so it
+ * decides. Migration 011 repeats these numbers; a change needs a new migration.
+ */
+export const RANK_SHARES = { det: 0.2, llm: 0.8 } as const;
+/** Stands in for the rating of a job the model has not read yet, when there is a model. */
+export const UNRATED_FIT = 50;
 
 /** A job that needs a move abroad is kept only from this rank up. */
 export const MOVE_MIN_RANK = 75;

@@ -115,7 +115,9 @@ test('scoring: relevant jobs outrank irrelevant ones, and weights sum to 100', (
 
 test('rank blends scores only when an LLM score exists', () => {
   assert.equal(computeRank(50, null), 50);
-  assert.equal(computeRank(50, 100), 80);
+  assert.equal(computeRank(50, 100), 90);
+  // Strong keywords do not save a job the model rates poorly.
+  assert.ok(computeRank(81, 22) < computeRank(50, 50));
 });
 
 test('master CV validation reports field paths', () => {

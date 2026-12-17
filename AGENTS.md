@@ -127,11 +127,11 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 
 ## Database
 
-- Schema = `backend/src/db/migrations/*.sql`, applied in filename order inside transactions. Next file: `011_<what>.sql`.
+- Schema = `backend/src/db/migrations/*.sql`, applied in filename order inside transactions. Next file: `012_<what>.sql`.
 - Never edit an existing migration. Not reversible. Back up first: `cp data/jobs.db data/jobs.db.bak` (gitignored).
 - Tables: `jobs` (unique `(source, source_id)`; `target_profile_ids` is a legacy unused column), `job_targets` (per-target det_score, llm_score, llm_reason, scored_with_hash, rank), `job_status`, `targets`, `profile` (single row), `settings` (key/value JSON incl. LLM keys), `searches`, `documents`, `applications` (log of sent applications: date, stage, ids of the documents sent).
 - Old jobs are archived, never deleted: `jobs.archived_at` hides them from lists, scoring and the digest. Each search archives postings over `ARCHIVE_AFTER_DAYS` old that were not found again (`archiveOldJobs`); jobs the user marked, rated or noted stay; a wanted posting found again comes back (`markFound`).
-- LLM scores are stale when `scored_with_hash` != `fitHash(cvHash, target)`; stale scores are ignored for ranking until re-scored.
+- LLM scores are stale when `scored_with_hash` != `fitHash(cvHash, target)`; a stale score still counts in the rank until the job is rated again (never-rated jobs go first). The rank is 80% the model's rating and 20% the keyword score (`RANK_SHARES`); with a model set, a job it has not read counts as `UNRATED_FIT`, and without a model the rank is the keyword score.
 - No `sqlite3` CLI installed. Inspect with a throwaway script, read-only.
 
 ## Known problems

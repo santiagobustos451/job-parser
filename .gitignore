@@ -28,3 +28,4 @@ backend/data/cv-*.json
 
 # The Windows launcher is built on each computer (launcher/build.ps1)
 /Job matches.exe
+/Job matches.old.exe

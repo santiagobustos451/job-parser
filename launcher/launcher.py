@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""The Linux launcher: starts the app without a terminal, shows its log, and stops
-everything when its window closes. The app itself stays in the browser.
+"""The Linux launcher: starts the app without a terminal and shows its log. Where the
+desktop has a place for icons beside the clock, closing or minimizing its window hides it
+there while the app stays on, and Quit (in the window and in the icon's menu) stops
+everything; without such a place, closing the window stops everything. The app itself
+stays in the browser.
 
 Uses the Python and GTK 3 that come with Linux Mint. setup.sh adds it to the menu.
 It behaves like the Windows one (Launcher.cs); change both together.
@@ -95,17 +98,20 @@ class Launcher(Gtk.Application):
         self.parts = [self.api, self.pages, self.bridge]
         self.on = self.searching = self.polling = self.bridge_decided = False
         self.file = None
+        self.tray = self.menu = None
+        self.told = False
 
     def do_activate(self):
         # A second copy only brings the open window to the front.
         if self.window:
-            self.window.present()
+            self.show_window()
             return
         try:
             self.file = open(os.path.join(ROOT, "launcher.log"), "w", encoding="utf-8", buffering=1)
         except OSError:
             pass
         self.build()
+        self.build_tray()
         self.window.show_all()
         self.start()
         GLib.timeout_add(1500, self.poll)
@@ -114,8 +120,62 @@ class Launcher(Gtk.Application):
 
     def quit_now(self):
         self.stop()
+        if self.tray:
+            self.tray.set_visible(False)
         self.quit()
         return False
+
+    # ---- the icon beside the clock ----
+
+    def build_tray(self):
+        self.tray = Gtk.StatusIcon.new_from_file(os.path.join(ROOT, "launcher", "icon.svg"))
+        self.tray.set_title("Job matches")
+        self.tray.set_tooltip_text("Job matches")
+        self.tray.connect("activate", lambda _icon: self.show_window())
+        self.tray.connect("popup-menu", self.tray_menu)
+
+    def tray_ready(self):
+        """False on desktops that show no such icons: there the window must not hide."""
+        return bool(self.tray and self.tray.is_embedded())
+
+    def tray_menu(self, icon, button, when):
+        self.menu = Gtk.Menu()
+        ready = self.open_button.get_sensitive()
+        for label, action, enabled in (("Show", self.show_window, True), ("Open the app", self.open_page, ready),
+                                       ("Restart", self.restarted, self.on), (None, None, True),
+                                       ("Quit", self.leave, True)):
+            item = Gtk.MenuItem(label=label) if label else Gtk.SeparatorMenuItem()
+            if action:
+                item.connect("activate", lambda _item, act=action: act())
+            item.set_sensitive(enabled)
+            self.menu.append(item)
+        self.menu.show_all()
+        self.menu.popup(None, None, Gtk.StatusIcon.position_menu, icon, button, when)
+
+    def show_window(self):
+        self.window.deiconify()
+        self.window.present()
+
+    def hide_to_tray(self):
+        self.window.hide()
+        if not self.told:
+            self.told = True
+            note = Gio.Notification.new("Job matches is still open")
+            note.set_body("Click its icon beside the clock to see the window again. "
+                          "To stop the app, right-click the icon and choose Quit.")
+            self.send_notification("in-tray", note)
+        return False
+
+    def minimized(self, _window, event):
+        gone = Gdk.WindowState.ICONIFIED
+        if event.changed_mask & gone and event.new_window_state & gone and self.tray_ready():
+            GLib.idle_add(self.hide_to_tray)
+        return False
+
+    def leave(self, *_args):
+        """Stops the app and closes the launcher."""
+        if not self.on or self.may_stop("Quit"):
+            self.quit_now()
 
     # ---- start and stop ----
 
@@ -195,6 +255,7 @@ class Launcher(Gtk.Application):
     def may_stop(self, verb):
         if not self.searching or not self.api.process:
             return True
+        self.show_window()
         dialog = Gtk.MessageDialog(transient_for=self.window, modal=True, message_type=Gtk.MessageType.WARNING,
                                    text=f"{verb} the app?")
         dialog.format_secondary_text("A search is running, and what it has not saved yet will be lost.")
@@ -252,6 +313,7 @@ class Launcher(Gtk.Application):
         self.window.set_position(Gtk.WindowPosition.CENTER)
         self.window.set_icon_from_file(os.path.join(ROOT, "launcher", "icon.svg"))
         self.window.connect("delete-event", self.closing)
+        self.window.connect("window-state-event", self.minimized)
 
         page = self.styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL), "page")
         inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin=28)
@@ -284,7 +346,14 @@ class Launcher(Gtk.Application):
             row.pack_start(item, False, False, 0)
         self.copy_button = self.styled(Gtk.Button(label="Copy log"), "link")
         self.copy_button.connect("clicked", self.copied)
+        quit_button = self.styled(Gtk.Button(label="Quit"), "link")
+        quit_button.connect("clicked", self.leave)
+        row.pack_end(quit_button, False, False, 0)
         row.pack_end(self.copy_button, False, False, 0)
+        clear_button = self.styled(Gtk.Button(label="Clear log"), "link")
+        # Empties the window only: launcher.log keeps every line.
+        clear_button.connect("clicked", lambda *_args: self.buffer.set_text(""))
+        row.pack_end(clear_button, False, False, 0)
         inner.pack_start(row, False, False, 0)
 
         self.view = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
@@ -328,6 +397,10 @@ class Launcher(Gtk.Application):
         return tabs
 
     def closing(self, *_args):
+        # While the app is on, closing only hides the window; Quit really ends it.
+        if self.on and self.tray_ready():
+            self.hide_to_tray()
+            return True
         if self.on and not self.may_stop("Close"):
             return True
         self.stop()
@@ -339,7 +412,7 @@ class Launcher(Gtk.Application):
         elif self.may_stop("Stop"):
             self.stop()
 
-    def restarted(self, _button):
+    def restarted(self, *_args):
         # stop() waits until the parts have ended, so their ports are free again.
         if self.may_stop("Restart"):
             self.stop()
@@ -367,13 +440,21 @@ class Launcher(Gtk.Application):
         self.open_button.set_sensitive(ready)
         self.toggle.set_label("Stop" if self.on else "Start")
         self.restart_button.set_sensitive(self.on)
+        tray = self.tray_ready()
         self.status.set_text(
             "The app is off." if not self.on
             else "Something did not start. The log says why." if "failed" in main
             else "Starting…" if not ready
+            else "Searching for jobs. Stop or Quit would end the search." if self.searching and tray
             else "Searching for jobs. Keep this window open." if self.searching
             else "Running, but the AI models are not answering." if self.bridge.state == "failed"
+            else "Running. Closing this window leaves the app on, as an icon beside the clock. Quit stops it." if tray
             else "Running. Keep this window open, minimized if you like.")
+        if self.tray:
+            self.tray.set_tooltip_text(
+                "Job matches: " + ("off" if not self.on else "something did not start" if "failed" in main
+                                   else "starting" if not ready else "searching for jobs" if self.searching
+                                   else "running"))
 
     def scrolled(self, bar):
         # Follows new lines, unless the person scrolled up to read.

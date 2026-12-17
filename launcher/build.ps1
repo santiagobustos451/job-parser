@@ -51,9 +51,18 @@ $out.Close()
 
 # --- Program ---
 $exe = Join-Path $root 'Job matches.exe'
-& (Join-Path $net 'csc.exe') /nologo /codepage:65001 /target:winexe /optimize /platform:x64 "/out:$exe" "/win32icon:$icon" `
-  "/win32manifest:$(Join-Path $PSScriptRoot 'app.manifest')" "/lib:$(Join-Path $net 'WPF')" `
-  /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll (Join-Path $PSScriptRoot 'Launcher.cs')
-if ($LASTEXITCODE -ne 0) { throw 'The launcher did not build. If it is open, close it and try again.' }
+$built = Join-Path $work 'Job matches.exe'
+& (Join-Path $net 'csc.exe') /nologo /codepage:65001 /target:winexe /optimize /platform:x64 "/out:$built" "/win32icon:$icon" `
+  "/resource:$icon,app.ico" "/win32manifest:$(Join-Path $PSScriptRoot 'app.manifest')" "/lib:$(Join-Path $net 'WPF')" `
+  /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll `
+  /r:System.Windows.Forms.dll /r:System.Drawing.dll (Join-Path $PSScriptRoot 'Launcher.cs')
+if ($LASTEXITCODE -ne 0) { throw 'The launcher did not build.' }
+
+# An open launcher keeps its file in use: Windows lets that file be renamed, not replaced.
+$old = Join-Path $root 'Job matches.old.exe'
+Remove-Item $old -Force -ErrorAction SilentlyContinue
+$open = $false
+try { Copy-Item $built $exe -Force } catch { Move-Item $exe $old -Force; Copy-Item $built $exe; $open = $true }
 Remove-Item -Recurse -Force $work
 Write-Output "Built $exe"
+if ($open) { Write-Output 'The launcher that is open is still the old one. Quit it and open "Job matches.exe" again.' }

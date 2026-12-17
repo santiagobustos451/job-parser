@@ -1,5 +1,6 @@
-// The Windows launcher: starts the app without a terminal, shows its log, and
-// stops everything when its window closes. The app itself stays in the browser.
+// The Windows launcher: starts the app without a terminal and shows its log. Closing or
+// minimizing its window hides it as an icon beside the clock while the app stays on; Quit
+// (in the window and in the icon's menu) stops everything. The app itself stays in the browser.
 // Built by build.ps1 with the C# compiler that comes with Windows (C# 5 syntax only).
 using System;
 using System.Collections.Generic;
@@ -19,6 +20,7 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Forms = System.Windows.Forms;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: System.Reflection.AssemblyTitle("Job matches")]
@@ -69,11 +71,12 @@ class Launcher {
   readonly Part[] parts;
   readonly Dictionary<string, Brush> colors = new Dictionary<string, Brush>();
   readonly TextBlock status;
-  readonly Button open, toggle, restart, copy;
+  readonly Button open, toggle, restart, copy, clear, quit;
   readonly RichTextBox log;
   StreamWriter file;
   IntPtr job = IntPtr.Zero;
-  bool on, searching, polling, bridgeDecided, restarting;
+  bool on, searching, polling, bridgeDecided, restarting, quitting, told;
+  Forms.NotifyIcon tray;
 
   public Launcher() {
     parts = new[] { api, pages, bridge };
@@ -86,6 +89,8 @@ class Launcher {
     toggle = (Button)Window.FindName("Toggle");
     restart = (Button)Window.FindName("Restart");
     copy = (Button)Window.FindName("Copy");
+    clear = (Button)Window.FindName("Clear");
+    quit = (Button)Window.FindName("Quit");
     log = (RichTextBox)Window.FindName("Log");
     var row = (Panel)Window.FindName("Parts");
     foreach (var part in parts) AddPart(row, part);
@@ -103,11 +108,19 @@ class Launcher {
       back.Tick += delegate { back.Stop(); copy.Content = "Copy log"; };
       back.Start();
     };
+    // Empties the window only: launcher.log keeps every line.
+    clear.Click += delegate { log.Document.Blocks.Clear(); };
     Window.SourceInitialized += delegate { MatchTitleBar(dark); };
     Window.Loaded += delegate { Start(); };
+    quit.Click += delegate { Quit(); };
+    Window.StateChanged += delegate { if (Window.WindowState == WindowState.Minimized) HideToTray(); };
     Window.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e) {
-      if (on && !MayStop("Close")) e.Cancel = true; else Stop();
+      // While the app is on, closing only hides the window; Quit really ends it.
+      if (on && !quitting) { e.Cancel = true; HideToTray(); return; }
+      Stop();
+      tray.Dispose();
     };
+    AddTray();
 
     try { file = new StreamWriter(System.IO.Path.Combine(root, "launcher.log"), false, new UTF8Encoding(false)) { AutoFlush = true }; }
     catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -117,8 +130,44 @@ class Launcher {
   }
 
   public void BringToFront() {
+    Window.Show();
     if (Window.WindowState == WindowState.Minimized) Window.WindowState = WindowState.Normal;
     Window.Activate();
+  }
+
+  // ---- the icon beside the clock ----
+
+  void AddTray() {
+    tray = new Forms.NotifyIcon { Text = "Job matches", Visible = true };
+    // The same icon as the program's, which build.ps1 also puts inside it under this name.
+    using (var stream = typeof(Launcher).Assembly.GetManifestResourceStream("app.ico"))
+      tray.Icon = new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);
+    var show = new Forms.MenuItem("Show", delegate { BringToFront(); }) { DefaultItem = true };
+    var openItem = new Forms.MenuItem("Open the app", delegate { OpenPage(AppUrl); });
+    var restartItem = new Forms.MenuItem("Restart", delegate { if (MayStop("Restart")) Restart(); });
+    var quitItem = new Forms.MenuItem("Quit", delegate { Quit(); });
+    var menu = new Forms.ContextMenu(new[] { show, openItem, restartItem, new Forms.MenuItem("-"), quitItem });
+    menu.Popup += delegate { openItem.Enabled = open.IsEnabled; restartItem.Enabled = restart.IsEnabled; };
+    tray.ContextMenu = menu;
+    tray.MouseClick += delegate(object sender, Forms.MouseEventArgs e) {
+      if (e.Button == Forms.MouseButtons.Left) BringToFront();
+    };
+    tray.BalloonTipClicked += delegate { BringToFront(); };
+  }
+
+  void HideToTray() {
+    Window.Hide();
+    if (told) return;
+    told = true;
+    tray.ShowBalloonTip(8000, "Job matches is still open",
+      "Click this icon to see the window again. To stop the app, right-click the icon and choose Quit.", Forms.ToolTipIcon.None);
+  }
+
+  /** Stops the app and closes the launcher. */
+  void Quit() {
+    if (on && !MayStop("Quit")) return;
+    quitting = true;
+    Window.Close();
   }
 
   // ---- start and stop ----
@@ -219,6 +268,7 @@ class Launcher {
 
   bool MayStop(string verb) {
     if (!searching || api.Process == null) return true;
+    BringToFront();
     return MessageBox.Show(Window, "A search is running, and what it has not saved yet will be lost.", verb + " the app?",
       MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
   }
@@ -292,9 +342,11 @@ class Launcher {
     toggle.IsEnabled = !restarting;
     restart.IsEnabled = on && !restarting;
     status.Text = restarting ? "Restarting…" : !on ? "The app is off." : failed ? "Something did not start. The log says why."
-      : !ready ? "Starting…" : searching ? "Searching for jobs. Keep this window open."
+      : !ready ? "Starting…" : searching ? "Searching for jobs. Stop or Quit would end the search."
       : noModels ? "Running, but the AI models are not answering."
-      : "Running. Keep this window open, minimized if you like.";
+      : "Running. Closing this window leaves the app on, as an icon beside the clock. Quit stops it.";
+    tray.Text = "Job matches: " + (restarting ? "restarting" : !on ? "off" : failed ? "something did not start"
+      : !ready ? "starting" : searching ? "searching for jobs" : "running");
   }
 
   static bool Up(Part part) { return part.State == State.Running || part.State == State.Elsewhere; }
@@ -402,7 +454,9 @@ class Launcher {
       </StackPanel>
     </DockPanel>
     <DockPanel Grid.Row='1' Margin='0,20,0,12'>
+      <Button x:Name='Quit' DockPanel.Dock='Right' Content='Quit' Padding='10,4' FontSize='13' Background='Transparent' BorderBrush='Transparent' Foreground='{DynamicResource Cobalt}'/>
       <Button x:Name='Copy' DockPanel.Dock='Right' Content='Copy log' Padding='10,4' FontSize='13' Background='Transparent' BorderBrush='Transparent' Foreground='{DynamicResource Cobalt}'/>
+      <Button x:Name='Clear' DockPanel.Dock='Right' Content='Clear log' Padding='10,4' FontSize='13' Background='Transparent' BorderBrush='Transparent' Foreground='{DynamicResource Cobalt}'/>
       <WrapPanel x:Name='Parts' VerticalAlignment='Center'/>
     </DockPanel>
     <Border Grid.Row='2' Background='{DynamicResource Panel}' BorderBrush='{DynamicResource Rule}' BorderThickness='1' CornerRadius='8'>

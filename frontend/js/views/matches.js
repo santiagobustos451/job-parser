@@ -2,38 +2,56 @@ import { api } from '../api.js';
 import { fill, copyText, downloadPdf, downloadText, errorNotice, formatDate, h, toast } from '../dom.js';
 import { addJobPanel } from './add-job.js';
 import { STAGES, stageSelect } from './applications.js';
+import { t, tn, mark } from '../i18n.js';
 
 const PAGE_SIZE = 50;
-const MODE_LABEL = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' };
+// The words in these lists are English: they go through t() where they are shown.
+const MODE_LABEL = { remote: mark('Remote'), hybrid: mark('Hybrid'), onsite: mark('On-site') };
+const modeLabel = (mode) => (MODE_LABEL[mode] ? t(MODE_LABEL[mode]) : null);
 
 const STATUSES = [
-  ['new', 'New'],
-  ['interested', 'Interested'],
-  ['applied', 'Applied'],
-  ['skipped', 'Skipped'],
+  ['new', mark('New##job')],
+  ['interested', mark('Interested')],
+  ['applied', mark('Applied')],
+  ['skipped', mark('Skipped')],
 ];
-const KIND_LABEL = { resume: 'Resume', cover_letter: 'Cover letter' };
+const KIND_LABEL = { resume: mark('Resume'), cover_letter: mark('Cover letter') };
+const SENT_LABEL = { resume: mark('Resume sent'), cover_letter: mark('Cover letter sent') };
+const DOWNLOAD_LABEL = { resume: mark('Download resume PDF'), cover_letter: mark('Download cover letter PDF') };
 /** The lists of the page, one per decision; the last two sit under "More". */
 const TABS = ['new', 'interested', 'applied'];
 const MORE = [
-  ['skipped', 'Skipped'],
-  ['archived', 'Archived'],
+  ['skipped', mark('Skipped')],
+  ['archived', mark('Archived')],
 ];
-const TAB_LABEL = { new: 'To review', interested: 'Shortlist', applied: 'Applied' };
+const TAB_LABEL = { new: mark('To review'), interested: mark('Shortlist'), applied: mark('Applied') };
+/** What is said when a decision moves the open job to another list. */
+const MOVED = {
+  new: mark('Moved to To review'),
+  interested: mark('Moved to Shortlist'),
+  applied: mark('Moved to Applied'),
+  skipped: mark('Moved to Skipped'),
+};
 const ELIGIBILITY = {
-  unclear: ['Check who can apply', 'Remote, but the posting does not say whether people in your region can apply'],
-  away: ['May require living there', 'Remote, but limited to a region you do not live in'],
-  move: ['Requires moving', 'An office job abroad, kept because it scores high'],
+  unclear: [
+    mark('Check who can apply'),
+    mark('Remote, but the posting does not say whether people in your region can apply'),
+  ],
+  away: [mark('May require living there'), mark('Remote, but limited to a region you do not live in')],
+  move: [mark('Requires moving'), mark('An office job abroad, kept because it scores high')],
 };
 const EMPTY = {
-  new: ['Nothing new to review', 'Run a search to find and rank more jobs.'],
+  new: [mark('Nothing new to review'), mark('Run a search to find and rank more jobs.')],
   interested: [
-    'Your shortlist is empty',
-    'Mark a job as Interested to keep it here while you prepare the application.',
+    mark('Your shortlist is empty'),
+    mark('Mark a job as Interested to keep it here while you prepare the application.'),
   ],
-  applied: ['No applications yet', 'Mark a job as Applied and it shows here, with how long you have been waiting.'],
-  skipped: ['Nothing skipped', 'Jobs you skip are kept here.'],
-  archived: ['Nothing archived', 'Old postings move here by themselves.'],
+  applied: [
+    mark('No applications yet'),
+    mark('Mark a job as Applied and it shows here, with how long you have been waiting.'),
+  ],
+  skipped: [mark('Nothing skipped'), mark('Jobs you skip are kept here.')],
+  archived: [mark('Nothing archived'), mark('Old postings move here by themselves.')],
 };
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -43,10 +61,11 @@ const daysSince = (day) => Math.max(0, Math.floor((Date.now() - new Date(`${day}
 /** "Waiting 9 days", "Interview" and so on, for an applied job. */
 function stageText(application) {
   if (application.stage !== 'applied') {
-    return STAGES.find(([value]) => value === application.stage)?.[1] ?? application.stage;
+    const label = STAGES.find(([value]) => value === application.stage)?.[1];
+    return label ? t(label) : application.stage;
   }
   const days = daysSince(application.appliedOn);
-  return days === 0 ? 'Applied today' : `Waiting ${days} ${days === 1 ? 'day' : 'days'}`;
+  return days === 0 ? t('Applied today') : tn(days, 'Waiting {n} day', 'Waiting {n} days');
 }
 
 /**
@@ -69,9 +88,11 @@ function previousVisit() {
 
 /** How to apply, in words; null when the board does not say. */
 function applyText({ method, email, system }) {
-  if (method === 'email') return `By email to ${email}`;
-  if (method === 'company_form') return `On the company's site${system ? ` (${system})` : ''}`;
-  if (method === 'board') return 'On the job board';
+  if (method === 'email') return t('By email to {email}', { email });
+  if (method === 'company_form') {
+    return system ? t("On the company's site ({system})", { system }) : t("On the company's site");
+  }
+  if (method === 'board') return t('On the job board');
   return null;
 }
 
@@ -106,35 +127,35 @@ export async function render(root) {
 
   const targetSelect = h(
     'select',
-    { 'aria-label': 'Target' },
-    h('option', { value: '' }, 'All targets'),
-    targets.map((t) => h('option', { value: t.id }, t.name)),
+    { 'aria-label': t('Target') },
+    h('option', { value: '' }, t('All targets')),
+    targets.map((target) => h('option', { value: target.id }, target.name)),
   );
   const tabButtons = TABS.map((value) => h('button', { role: 'tab', onclick: () => setTab(value) }));
-  const moreSelect = h('select', { 'aria-label': 'More lists' });
+  const moreSelect = h('select', { 'aria-label': t('More lists') });
   moreSelect.addEventListener('change', () => setTab(moreSelect.value || 'new'));
-  const tabBar = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Lists' }, tabButtons, moreSelect);
-  const appliedOrder = h('option', { value: 'applied' }, 'Latest applied first');
+  const tabBar = h('div', { class: 'tabs', role: 'tablist', 'aria-label': t('Lists') }, tabButtons, moreSelect);
+  const appliedOrder = h('option', { value: 'applied' }, t('Latest applied first'));
   const sortSelect = h(
     'select',
-    { 'aria-label': 'Order' },
+    { 'aria-label': t('Order') },
     appliedOrder,
-    h('option', { value: 'score' }, 'Best match first'),
-    h('option', { value: 'date' }, 'Newest first'),
-    h('option', { value: 'pay' }, 'Pay in USD/EUR first'),
-    h('option', { value: 'remote' }, 'Remote first'),
+    h('option', { value: 'score' }, t('Best match first')),
+    h('option', { value: 'date' }, t('Newest first')),
+    h('option', { value: 'pay' }, t('Pay in USD/EUR first')),
+    h('option', { value: 'remote' }, t('Remote first')),
   );
   const searchBox = h('input', {
     type: 'search',
-    placeholder: 'Search title, company, place or text',
-    'aria-label': 'Search your matches',
+    placeholder: t('Search title, company, place or text'),
+    'aria-label': t('Search your matches'),
   });
   const list = h('ul', { class: 'jobs', onkeydown: onListKey });
   /** Job id -> its button in the list. */
   const rows = new Map();
-  const more = h('button', { onclick: () => load(true) }, 'Show more');
-  const listHost = h('div');
-  const detail = h('div', { class: 'detailpane', tabindex: '-1', 'aria-label': 'Job details' });
+  const more = h('button', { onclick: () => load(true) }, t('Show more'));
+  const listHost = h('div', { class: 'joblist' });
+  const detail = h('div', { class: 'detailpane', tabindex: '-1', 'aria-label': t('Job details') });
   const listPane = h(
     'div',
     { class: 'listpane' },
@@ -145,7 +166,7 @@ export async function render(root) {
       searchBox,
       targetSelect,
       sortSelect,
-      h('p', { class: 'help keys' }, 'Keys: J next, K previous, I interested, S skip, / search'),
+      h('p', { class: 'help keys' }, t('Keys: ↓ or J next, ↑ or K previous, I interested, S skip, / search')),
     ),
     listHost,
   );
@@ -169,9 +190,9 @@ export async function render(root) {
 
   /** Where the open job is in the list, and how to move to its neighbours. */
   const position = h('span', { class: 'help', role: 'status' });
-  const previous = h('button', { onclick: () => step(-1), title: 'Previous job in the list (K)' }, 'Previous');
-  const next = h('button', { onclick: () => step(1), title: 'Next job in the list (J)' }, 'Next');
-  const backToList = h('button', { class: 'back', onclick: showList }, 'Back to list');
+  const previous = h('button', { onclick: () => step(-1), title: t('Previous job in the list (K)') }, t('Previous'));
+  const next = h('button', { onclick: () => step(1), title: t('Next job in the list (J)') }, t('Next'));
+  const backToList = h('button', { class: 'back', onclick: showList }, t('Back to list'));
 
   const indexOfSelected = () => visible().findIndex((i) => i.job.id === selectedId);
 
@@ -185,7 +206,8 @@ export async function render(root) {
       next.disabled = gapAt === null || (gapAt >= shown.length && exhausted);
       return;
     }
-    position.textContent = `${at + 1} of ${shown.length}${exhausted ? '' : '+'}`;
+    const place = { at: at + 1, total: shown.length };
+    position.textContent = exhausted ? t('{at} of {total}', place) : t('{at} of {total}+', place);
     previous.disabled = at <= 0;
     next.disabled = at === shown.length - 1 && exhausted;
   }
@@ -219,13 +241,13 @@ export async function render(root) {
   function drawTabs() {
     const count = (value) => (counts ? String(counts[value]) : '');
     tabButtons.forEach((button, i) => {
-      fill(button, TAB_LABEL[TABS[i]], h('span', { class: 'count' }, count(TABS[i])));
+      fill(button, t(TAB_LABEL[TABS[i]]), h('span', { class: 'count' }, count(TABS[i])));
       button.setAttribute('aria-selected', String(tab === TABS[i]));
     });
     fill(
       moreSelect,
-      h('option', { value: '' }, 'More'),
-      MORE.map(([value, label]) => h('option', { value }, `${label} ${count(value)}`.trim())),
+      h('option', { value: '' }, t('More##lists')),
+      MORE.map(([value, label]) => h('option', { value }, `${t(label)} ${count(value)}`.trim())),
     );
     moreSelect.value = TABS.includes(tab) ? '' : tab;
     moreSelect.classList.toggle('on', !TABS.includes(tab));
@@ -257,18 +279,18 @@ export async function render(root) {
       return h(
         'div',
         { class: 'empty' },
-        h('h2', null, `Nothing found for "${words}"`),
-        h('p', null, 'Only the list and the target chosen above are searched.'),
-        h('button', { onclick: clearSearch }, 'Clear the search'),
+        h('h2', null, t('Nothing found for "{words}"', { words })),
+        h('p', null, t('Only the list and the target chosen above are searched.')),
+        h('button', { onclick: clearSearch }, t('Clear the search')),
       );
     }
     const [title, text] = EMPTY[tab];
     return h(
       'div',
       { class: 'empty' },
-      h('h2', null, title),
-      h('p', null, text),
-      tab === 'new' ? h('a', { class: 'btn primary', href: '#/search' }, 'Go to search') : null,
+      h('h2', null, t(title)),
+      h('p', null, t(text)),
+      tab === 'new' ? h('a', { class: 'btn primary', href: '#/search' }, t('Go to search')) : null,
     );
   }
 
@@ -286,27 +308,27 @@ export async function render(root) {
     // On a line of their own, so a long title never pushes them around.
     const tags = [
       tab === 'new' && lastVisit && new Date(`${item.job.createdAt.replace(' ', 'T')}Z`) > lastVisit
-        ? h('span', { class: 'tag fresh', title: 'Found since your last visit' }, 'Just in')
+        ? h('span', { class: 'tag fresh', title: t('Found since your last visit') }, t('Just in'))
         : null,
       item.application
         ? h(
             'span',
             {
               class: `tag stage ${item.application.stage}`,
-              title: `Applied on ${formatDate(item.application.appliedOn)}`,
+              title: t('Applied on {date}', { date: formatDate(item.application.appliedOn) }),
             },
             stageText(item.application),
           )
         : null,
       // The archive mixes every decision.
       tab === 'archived' && item.status.status !== 'new'
-        ? h('span', { class: 'tag' }, STATUSES.find(([v]) => v === item.status.status)[1])
+        ? h('span', { class: 'tag' }, t(STATUSES.find(([v]) => v === item.status.status)[1]))
         : null,
       ELIGIBILITY[item.notes?.eligibility]
         ? h(
             'span',
-            { class: 'tag', title: ELIGIBILITY[item.notes.eligibility][1] },
-            ELIGIBILITY[item.notes.eligibility][0],
+            { class: 'tag', title: t(ELIGIBILITY[item.notes.eligibility][1]) },
+            t(ELIGIBILITY[item.notes.eligibility][0]),
           )
         : null,
     ].filter(Boolean);
@@ -321,7 +343,7 @@ export async function render(root) {
         },
       },
       h('span', { class: 'gauge', 'aria-hidden': 'true' }, h('i', { style: `height:${rank ?? 0}%` })),
-      h('span', { class: 'score', title: 'Fit score out of 100' }, rank === null ? '-' : Math.round(rank)),
+      h('span', { class: 'score', title: t('Fit score out of 100') }, rank === null ? '-' : Math.round(rank)),
       h(
         'span',
         { class: 'about' },
@@ -331,14 +353,14 @@ export async function render(root) {
           'span',
           { class: 'meta' },
           [
-            MODE_LABEL[item.notes?.workMode] ?? null,
+            modeLabel(item.notes?.workMode),
             item.job.apply.method === 'email'
-              ? 'Apply by email'
+              ? t('Apply by email')
               : item.job.apply.method === 'company_form'
-                ? 'Company form'
+                ? t('Company form')
                 : null,
             item.notes?.pay || null,
-            item.job.datePosted ? formatDate(item.job.datePosted) : 'Date not listed',
+            item.job.datePosted ? formatDate(item.job.datePosted) : t('Date not listed'),
           ]
             .filter(Boolean)
             .join(' · '),
@@ -405,8 +427,8 @@ export async function render(root) {
   function afterSkip(id, before, at) {
     const shown = visible();
     const following = shown[Math.min(at, shown.length - 1)];
-    toast('Skipped', 'info', {
-      label: 'Undo',
+    toast(t('Skipped'), 'info', {
+      label: t('Undo'),
       run: async () => {
         try {
           updateItem(id, await api.patchJob(id, { status: before }));
@@ -443,10 +465,10 @@ export async function render(root) {
     const best = d.scores[0];
     const kind = h(
       'select',
-      { 'aria-label': 'What to write', value: 'both' },
-      h('option', { value: 'both' }, 'Resume and cover letter'),
-      h('option', { value: 'resume' }, 'Resume only'),
-      h('option', { value: 'cover_letter' }, 'Cover letter only'),
+      { 'aria-label': t('What to write'), value: 'both' },
+      h('option', { value: 'both' }, t('Resume and cover letter')),
+      h('option', { value: 'resume' }, t('Resume only')),
+      h('option', { value: 'cover_letter' }, t('Cover letter only')),
     );
     const asFile = h('input', { type: 'checkbox', checked: true });
     const promptHost = h('div');
@@ -455,9 +477,13 @@ export async function render(root) {
     const strongReady = llm.models.length > 0;
     const modelPicker = h(
       'select',
-      { 'aria-label': 'Model to write with' },
+      { 'aria-label': t('Model to write with') },
       llm.models.map((m) =>
-        h('option', { value: m.id }, m.id === llm.slots.strong ? `${m.label} (writing model)` : m.label),
+        h(
+          'option',
+          { value: m.id },
+          m.id === llm.slots.strong ? t('{model} (writing model)', { model: m.label }) : m.label,
+        ),
       ),
     );
     modelPicker.value = llm.slots.strong ?? llm.models[0]?.id ?? '';
@@ -467,15 +493,17 @@ export async function render(root) {
         'button',
         {
           'aria-pressed': String(status.status === value),
-          title: { interested: 'Shortcut: I', skipped: 'Shortcut: S' }[value] ?? null,
+          title:
+            { interested: t('Shortcut: {key}', { key: 'I' }), skipped: t('Shortcut: {key}', { key: 'S' }) }[value] ??
+            null,
           onclick: () => patch({ status: value }),
         },
-        label,
+        t(label),
       ),
     );
     const thumbs = [
-      [1, 'Good match'],
-      [-1, 'Poor match'],
+      [1, t('Good match')],
+      [-1, t('Poor match')],
     ].map(([value, label]) =>
       h(
         'button',
@@ -488,9 +516,9 @@ export async function render(root) {
     );
     const notes = h('textarea', {
       rows: 3,
-      placeholder: 'Notes for yourself',
+      placeholder: t('Notes for yourself'),
       value: status.notes,
-      'aria-label': 'Notes',
+      'aria-label': t('Notes'),
     });
     notes.addEventListener('change', () => patch({ notes: notes.value }));
 
@@ -513,8 +541,7 @@ export async function render(root) {
           // It stays open; Next goes on from where it was in the list.
           gapAt = at;
           drawPosition();
-          const to = TAB_LABEL[status.status] ?? STATUSES.find(([value]) => value === status.status)[1];
-          toast(`Moved to ${to}`);
+          toast(t(MOVED[status.status]));
         }
         application = (await api.job(job.id)).application;
         updateItem(job.id, {}, application);
@@ -528,7 +555,7 @@ export async function render(root) {
       try {
         application = await api.patchApplication(job.id, change);
         updateItem(job.id, {}, application);
-        toast('Saved');
+        toast(t('Saved'));
       } catch (error) {
         toast(error.message, 'error');
       }
@@ -541,22 +568,26 @@ export async function render(root) {
       const select = h(
         'select',
         { value: String(application[field] ?? '') },
-        h('option', { value: '' }, 'Not recorded'),
+        h('option', { value: '' }, t('Not recorded')),
         choices.map((doc) =>
-          h('option', { value: String(doc.id) }, `Draft of ${formatDate(doc.createdAt.replace(' ', 'T') + 'Z')}`),
+          h(
+            'option',
+            { value: String(doc.id) },
+            t('Draft of {date}', { date: formatDate(doc.createdAt.replace(' ', 'T') + 'Z') }),
+          ),
         ),
       );
       select.addEventListener('change', () =>
         patchApplication({ [field]: select.value ? Number(select.value) : null }),
       );
-      return h('label', { class: 'row' }, `${KIND_LABEL[docKind]} sent`, select);
+      return h('label', { class: 'row' }, t(SENT_LABEL[docKind]), select);
     }
 
     function drawApplication() {
       if (status.status !== 'applied' || !application) {
         fill(
           applicationHost,
-          h('button', { class: 'primary', onclick: () => patch({ status: 'applied' }) }, 'I applied'),
+          h('button', { class: 'primary', onclick: () => patch({ status: 'applied' }) }, t('I applied')),
         );
         return;
       }
@@ -567,7 +598,7 @@ export async function render(root) {
         h(
           'div',
           { class: 'row' },
-          h('label', { class: 'row' }, 'Applied on', date),
+          h('label', { class: 'row' }, t('Applied on'), date),
           stageSelect(application.stage, (stage) => patchApplication({ stage })),
           sentSelect('resumeDocumentId', 'resume'),
           sentSelect('coverLetterDocumentId', 'cover_letter'),
@@ -578,7 +609,7 @@ export async function render(root) {
     async function restore() {
       try {
         await api.patchJob(job.id, { archived: false });
-        toast('Back in your matches');
+        toast(t('Back in your matches'));
         await load(false);
       } catch (error) {
         toast(error.message, 'error');
@@ -589,14 +620,14 @@ export async function render(root) {
       try {
         const { prompt } = await api.promptFor(job.id, kind.value, asFile.checked);
         if (await copyText(prompt)) {
-          toast('Prompt copied. Paste it into your AI of choice');
+          toast(t('Prompt copied. Paste it into your AI of choice'));
           fill(promptHost);
         } else {
           fill(
             promptHost,
-            h('p', { class: 'help' }, 'Copying was blocked. Select all and copy it by hand, or download it.'),
+            h('p', { class: 'help' }, t('Copying was blocked. Select all and copy it by hand, or download it.')),
             h('textarea', { rows: 8, readonly: true, value: prompt }),
-            h('button', { onclick: () => downloadText('application-prompt.txt', prompt) }, 'Download as text'),
+            h('button', { onclick: () => downloadText('application-prompt.txt', prompt) }, t('Download as text')),
           );
         }
       } catch (error) {
@@ -608,15 +639,15 @@ export async function render(root) {
       const button = event.currentTarget;
       const kinds = kind.value === 'both' ? ['resume', 'cover_letter'] : [kind.value];
       button.disabled = true;
-      button.textContent = 'Writing...';
+      button.textContent = t('Writing...');
       try {
         for (const k of kinds) await api.tailor(job.id, k, modelPicker.value || undefined);
-        toast('Done. Your documents are ready to download');
+        toast(t('Done. Your documents are ready to download'));
         drawDetail(await api.job(job.id));
       } catch (error) {
         toast(error.message, 'error');
         button.disabled = false;
-        button.textContent = 'Write with API';
+        button.textContent = t('Write with API');
       }
     }
 
@@ -625,11 +656,11 @@ export async function render(root) {
       const button = event.currentTarget;
       const label = button.textContent;
       button.disabled = true;
-      button.textContent = 'Making the PDF...';
+      button.textContent = t('Making the PDF...');
       try {
         const file = await api.documentPdf(job.id, doc.id);
         downloadPdf(file.name, file.base64);
-        toast('PDF downloaded');
+        toast(t('PDF downloaded'));
       } catch (error) {
         toast(error.message, 'error');
       }
@@ -644,11 +675,7 @@ export async function render(root) {
           'div',
           { class: 'row' },
           latest.map((doc) =>
-            h(
-              'button',
-              { class: 'primary', onclick: (event) => savePdf(event, doc) },
-              `Download ${KIND_LABEL[doc.kind].toLowerCase()} PDF`,
-            ),
+            h('button', { class: 'primary', onclick: (event) => savePdf(event, doc) }, t(DOWNLOAD_LABEL[doc.kind])),
           ),
         ),
       );
@@ -661,14 +688,14 @@ export async function render(root) {
           h(
             'summary',
             null,
-            `${KIND_LABEL[doc.kind]}, ${formatDate(doc.createdAt.replace(' ', 'T') + 'Z')}${doc.model ? ` (${doc.model})` : ''}`,
+            `${t(KIND_LABEL[doc.kind])}, ${formatDate(doc.createdAt.replace(' ', 'T') + 'Z')}${doc.model ? ` (${doc.model})` : ''}`,
           ),
           h('pre', null, doc.content),
           h(
             'div',
             { class: 'row' },
-            h('button', { onclick: async () => (await copyText(doc.content)) && toast('Copied') }, 'Copy'),
-            h('button', { onclick: (event) => savePdf(event, doc) }, 'Download PDF'),
+            h('button', { onclick: async () => (await copyText(doc.content)) && toast(t('Copied')) }, t('Copy')),
+            h('button', { onclick: (event) => savePdf(event, doc) }, t('Download PDF')),
           ),
         ),
       ),
@@ -688,7 +715,7 @@ export async function render(root) {
           { class: 'steps apply' },
           stepItem(
             docs.length > 0,
-            'Write your CV and cover letter',
+            t('Write your CV and cover letter'),
             h(
               'div',
               { class: 'row' },
@@ -700,29 +727,29 @@ export async function render(root) {
                   class: docs.length ? null : 'primary',
                   onclick: generate,
                   disabled: !strongReady,
-                  title: strongReady ? '' : 'Add a model in settings to use this',
+                  title: strongReady ? '' : t('Add a model in settings to use this'),
                 },
-                docs.length ? 'Write again' : 'Write with API',
+                docs.length ? t('Write again') : t('Write with API'),
               ),
             ),
-            strongReady ? null : h('p', { class: 'help' }, 'To write them here, add a model in settings.'),
+            strongReady ? null : h('p', { class: 'help' }, t('To write them here, add a model in settings.')),
             h(
               'details',
               { class: 'other' },
-              h('summary', null, 'Other ways'),
+              h('summary', null, t('Other ways')),
               h(
                 'div',
                 { class: 'stack' },
                 h(
                   'p',
                   { class: 'help' },
-                  'Copy a prompt with your full CV and this job, and paste it into any AI site.',
+                  t('Copy a prompt with your full CV and this job, and paste it into any AI site.'),
                 ),
                 h(
                   'div',
                   { class: 'row' },
-                  h('button', { onclick: copyPrompt }, 'Copy prompt'),
-                  h('label', { class: 'row' }, asFile, 'Ask for a PDF/DOCX file'),
+                  h('button', { onclick: copyPrompt }, t('Copy prompt')),
+                  h('label', { class: 'row' }, asFile, t('Ask for a PDF/DOCX file')),
                 ),
                 promptHost,
               ),
@@ -730,34 +757,34 @@ export async function render(root) {
           ),
           stepItem(
             sent && docs.length > 0,
-            'Download them and read them',
-            docs.length ? docsHost : h('p', { class: 'help' }, 'Nothing written for this job yet.'),
+            t('Download them and read them'),
+            docs.length ? docsHost : h('p', { class: 'help' }, t('Nothing written for this job yet.')),
           ),
           stepItem(
             sent,
-            'Send your application',
+            t('Send your application'),
             h(
               'p',
               null,
-              applyText(job.apply) ?? 'The posting does not say how to apply.',
+              applyText(job.apply) ?? t('The posting does not say how to apply.'),
               ' ',
               /^https?:/.test(job.apply.url)
                 ? h(
                     'a',
                     { href: job.apply.url, target: '_blank', rel: 'noopener noreferrer' },
                     job.apply.method === 'company_form' && job.apply.url !== job.url
-                      ? 'Open the form'
-                      : 'Open the posting',
+                      ? t('Open the form')
+                      : t('Open the posting'),
                   )
                 : null,
             ),
           ),
-          stepItem(sent, sent ? 'Keep track of it' : 'Mark it as applied', applicationHost),
+          stepItem(sent, sent ? t('Keep track of it') : t('Mark it as applied'), applicationHost),
         ),
       );
     }
 
-    const description = h('div', { class: 'desc' }, job.description || 'No description was listed.');
+    const description = h('div', { class: 'desc' }, job.description || t('No description was listed.'));
     const long = (job.description ?? '').length > 1800;
     if (long) description.classList.add('clamped');
     const showAll = h(
@@ -766,18 +793,25 @@ export async function render(root) {
         class: 'quiet',
         onclick: () => {
           const clamped = description.classList.toggle('clamped');
-          showAll.textContent = clamped ? 'Show all of it' : 'Show less';
+          showAll.textContent = clamped ? t('Show all of it') : t('Show less');
         },
       },
-      'Show all of it',
+      t('Show all of it'),
     );
 
     const facts = [
-      MODE_LABEL[d.facts?.workMode],
+      modeLabel(d.facts?.workMode),
       d.facts?.pay,
-      job.datePosted ? `Posted ${formatDate(job.datePosted)}` : 'Date not listed',
-      job.source === 'link' ? 'Added by you' : `Found on ${job.source}`,
+      job.datePosted ? t('Posted {date}', { date: formatDate(job.datePosted) }) : t('Date not listed'),
+      job.source === 'link' ? t('Added by you') : t('Found on {source}', { source: job.source }),
     ].filter(Boolean);
+    const matched = targets.find((target) => target.id === best?.targetId)?.name ?? String(best?.targetId);
+    const scored = {
+      score: best?.detScore ?? '-',
+      fit: best?.llmScore,
+      model: best?.llmModel,
+      target: matched,
+    };
     const warning = ELIGIBILITY[d.facts?.eligibility];
 
     const meta = [job.company, job.location].filter(Boolean).join(', ');
@@ -788,78 +822,92 @@ export async function render(root) {
         'div',
         { class: 'bar' },
         backToList,
-        h('div', { class: 'seg', role: 'group', 'aria-label': 'Your decision' }, segButtons),
+        h('div', { class: 'seg', role: 'group', 'aria-label': t('Your decision') }, segButtons),
         h('div', { class: 'row steps-nav' }, position, previous, next),
       ),
+      // Everything under the bar, as one block: the bar floats over it while it scrolls (see glass.css).
       h(
         'div',
-        { class: 'head' },
-        h('h2', null, job.title),
-        h('p', null, meta || 'Company and location not listed'),
-        h(
-          'p',
-          { class: 'facts' },
-          facts.map((fact) => h('span', { class: 'tag' }, fact)),
-          warning ? h('span', { class: 'tag warn', title: warning[1] }, warning[0]) : null,
-        ),
-        d.archived
-          ? h('div', { class: 'notice row' }, 'This job is archived.', h('button', { onclick: restore }, 'Restore it'))
-          : null,
+        { class: 'detailbody', tabindex: '-1' },
         h(
           'div',
-          null,
+          { class: 'head' },
+          h('h2', null, job.title),
+          h('p', null, meta || t('Company and location not listed')),
           h(
-            'a',
-            { href: job.directUrl ?? job.url, target: '_blank', rel: 'noopener noreferrer' },
-            'Open the original posting',
+            'p',
+            { class: 'facts' },
+            facts.map((fact) => h('span', { class: 'tag' }, fact)),
+            warning ? h('span', { class: 'tag warn', title: t(warning[1]) }, t(warning[0])) : null,
           ),
-          d.copies?.length
+          d.archived
             ? h(
-                'p',
-                { class: 'help' },
-                'Also posted on: ',
-                d.copies.map((c, i) => [
-                  i ? ', ' : '',
-                  h('a', { href: c.url, target: '_blank', rel: 'noopener noreferrer' }, c.source),
-                ]),
+                'div',
+                { class: 'notice row' },
+                t('This job is archived.'),
+                h('button', { onclick: restore }, t('Restore it')),
               )
             : null,
-        ),
-      ),
-      best
-        ? h(
-            'section',
-            { class: 'stack' },
-            h('h3', null, 'Why it ranks here'),
-            best.llmReason
-              ? h('p', null, best.llmReason)
-              : h('p', { class: 'help' }, 'Not rated by the AI model yet. Ranked by keywords and title only.'),
+          h(
+            'div',
+            null,
             h(
-              'p',
-              { class: 'help' },
-              `Keyword score ${best.detScore ?? '-'}${best.llmScore === null ? '' : `, AI fit ${best.llmScore}${best.llmModel ? ` (rated by ${best.llmModel})` : ''}`}. Matched target: ${targets.find((t) => t.id === best.targetId)?.name ?? best.targetId}.`,
+              'a',
+              { href: job.directUrl ?? job.url, target: '_blank', rel: 'noopener noreferrer' },
+              t('Open the original posting'),
             ),
-          )
-        : null,
-      h(
-        'section',
-        { class: 'stack' },
-        h('h3', null, 'Job description'),
-        description,
-        long ? h('div', null, showAll) : null,
-      ),
-      h('section', { class: 'stack' }, h('h3', null, 'Apply'), stepsHost),
-      h(
-        'section',
-        { class: 'stack' },
-        h('h3', null, 'Your notes'),
-        h(
-          'div',
-          { class: 'row' },
-          h('span', { class: 'help' }, 'Was the app right to show you this job?'),
-          h('div', { class: 'seg', role: 'group', 'aria-label': 'Rating' }, thumbs),
+            d.copies?.length
+              ? h(
+                  'p',
+                  { class: 'help' },
+                  t('Also posted on: '),
+                  d.copies.map((c, i) => [
+                    i ? ', ' : '',
+                    h('a', { href: c.url, target: '_blank', rel: 'noopener noreferrer' }, c.source),
+                  ]),
+                )
+              : null,
+          ),
         ),
-        notes,
+        best
+          ? h(
+              'section',
+              { class: 'stack' },
+              h('h3', null, t('Why it ranks here')),
+              best.llmReason
+                ? h('p', null, best.llmReason)
+                : h('p', { class: 'help' }, t('Not rated by the AI model yet. Ranked by keywords and title only.')),
+              h(
+                'p',
+                { class: 'help' },
+                best.llmScore === null
+                  ? t('Keyword score {score}. Matched target: {target}.', scored)
+                  : best.llmModel
+                    ? t('Keyword score {score}, AI fit {fit} (rated by {model}). Matched target: {target}.', scored)
+                    : t('Keyword score {score}, AI fit {fit}. Matched target: {target}.', scored),
+              ),
+            )
+          : null,
+        h(
+          'section',
+          { class: 'stack' },
+          h('h3', null, t('Job description')),
+          description,
+          long ? h('div', null, showAll) : null,
+        ),
+        h('section', { class: 'stack' }, h('h3', null, t('Apply##to a job')), stepsHost),
+        h(
+          'section',
+          { class: 'stack' },
+          h('h3', null, t('Your notes')),
+          h(
+            'div',
+            { class: 'row' },
+            h('span', { class: 'help' }, t('Was the app right to show you this job?')),
+            h('div', { class: 'seg', role: 'group', 'aria-label': t('Rating') }, thumbs),
+          ),
+          notes,
+        ),
       ),
     );
   }
@@ -867,7 +915,8 @@ export async function render(root) {
   /** The actions of the open job, for the keyboard. */
   let keys = null;
   function onKey(event) {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    // The list has already taken an arrow key pressed on one of its rows.
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     // Not while typing, choosing from a list, or with a window on top.
     if (
       event.target.closest?.('input, textarea, select, [contenteditable]') ||
@@ -879,7 +928,11 @@ export async function render(root) {
     if (key === '/') searchBox.focus();
     else if (key === 'j') step(1);
     else if (key === 'k') step(-1);
-    else if (key === 'i' && keys) keys.patch({ status: 'interested' });
+    // The arrows too, except inside the open job, where they scroll its text, and on a phone, where they scroll the page.
+    else if (key === 'arrowdown' || key === 'arrowup') {
+      if (narrow.matches || event.target.closest?.('.detailpane')) return;
+      step(key === 'arrowdown' ? 1 : -1);
+    } else if (key === 'i' && keys) keys.patch({ status: 'interested' });
     else if (key === 's' && keys) keys.patch({ status: 'skipped' });
     else return;
     event.preventDefault();
@@ -938,7 +991,7 @@ export async function render(root) {
     h(
       'div',
       { class: 'page wide' },
-      h('header', { class: 'panehead' }, h('h2', null, 'Matches'), h('span', { class: 'grow' }), adder.toggle),
+      h('header', { class: 'panehead' }, h('h2', null, t('Matches')), h('span', { class: 'grow' }), adder.toggle),
       adder.panel,
       panes,
     ),

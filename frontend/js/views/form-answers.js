@@ -1,56 +1,61 @@
 import { api } from '../api.js';
 import { errorNotice, fill, h, tabStrip, toast } from '../dom.js';
+import { mark, t, tParts } from '../i18n.js';
 
 /** The fixed answers: name, label, help, and the section they show in. */
 const FIELDS = [
-  ['firstName', 'First name', 'Only needed when your full name has more than two words', 'you'],
-  ['lastName', 'Last name', '', 'you'],
-  ['github', 'GitHub link', '', 'you'],
-  ['portfolio', 'Portfolio or website', '', 'you'],
-  ['englishLevel', 'English level', 'For example: C2. Empty: taken from your CV', 'you'],
+  ['firstName', mark('First name'), mark('Only needed when your full name has more than two words'), 'you'],
+  ['lastName', mark('Last name'), '', 'you'],
+  ['github', mark('GitHub link'), '', 'you'],
+  ['portfolio', mark('Portfolio or website'), '', 'you'],
+  ['englishLevel', mark('English level'), mark('For example: C2. Empty: taken from your CV'), 'you'],
   [
     'salaryUsd',
-    'Expected monthly pay in US dollars',
-    'Digits only, for example 1500. Questions about pay count as monthly unless they say otherwise',
+    mark('Expected monthly pay in US dollars'),
+    mark('Digits only, for example 1500. Questions about pay count as monthly unless they say otherwise'),
     'pay',
   ],
   [
     'salaryArs',
-    'Expected monthly pay in Argentine pesos',
-    'Gross (en bruto), digits only. Used when a form in Spanish names no currency',
+    mark('Expected monthly pay in Argentine pesos'),
+    mark('Gross (en bruto), digits only. Used when a form in Spanish names no currency'),
     'pay',
   ],
-  ['noticePeriod', 'When you can start', 'For example: Immediately', 'pay'],
+  ['noticePeriod', mark('When you can start'), mark('For example: Immediately'), 'pay'],
   [
     'euCitizenship',
-    'EU citizenship',
-    'For example: Italian. Mentioned in CVs and cover letters for jobs in Europe only',
+    mark('EU citizenship'),
+    mark('For example: Italian. Mentioned in CVs and cover letters for jobs in Europe only'),
     'where',
   ],
 ];
 
 /** The fixed answers come in three groups, side by side when there is room. */
 const GROUPS = [
-  ['you', 'About you'],
-  ['pay', 'Pay and start'],
-  ['where', 'Where you can work'],
+  ['you', mark('About you')],
+  ['pay', mark('Pay and start')],
+  ['where', mark('Where you can work')],
 ];
 
 const SECTIONS = [
   [
     'details',
-    'Your details',
-    'The browser extension fills application forms with your CV’s contact details and these answers. Anything left empty here is left for you to fill in.',
+    mark('Your details'),
+    mark(
+      'The browser extension fills application forms with your CV’s contact details and these answers. Anything left empty here is left for you to fill in.',
+    ),
   ],
   [
     'questions',
-    'Your questions',
-    'Includes the ones you save from a form. The everyday model recognizes other wordings of the same question.',
+    mark('Your questions'),
+    mark('Includes the ones you save from a form. The everyday model recognizes other wordings of the same question.'),
   ],
   [
     'suggested',
-    'Suggested questions',
-    'The ones that came up most in real application forms. Answer what you can; empty ones are ignored, and short answers work in both languages. Answered ones move to Your questions when you save.',
+    mark('Suggested questions'),
+    mark(
+      'The ones that came up most in real application forms. Answer what you can; empty ones are ignored, and short answers work in both languages. Answered ones move to Your questions when you save.',
+    ),
   ],
 ];
 
@@ -60,21 +65,21 @@ const SECTIONS = [
  * postings for Latin America. Those with their own field above are left out.
  */
 const COMMON = [
-  ['How did you hear about this job?', 'For example: LinkedIn'],
-  ['Have you previously worked for this company?', 'Usually: No'],
+  ['How did you hear about this job?', mark('For example: LinkedIn')],
+  ['Have you previously worked for this company?', mark('Usually: No')],
   ['What is your current or most recent company?', ''],
   ['What is your current or most recent job title?', ''],
   ['How many years of professional experience do you have?', ''],
   ['How many years of experience do you have in software development?', ''],
   ['How many years of experience do you have in customer support?', ''],
   ['Are you willing to relocate?', ''],
-  ['How do you use AI tools in your daily work?', 'A few sentences'],
-  ['What is your time zone?', 'For example: UTC-3'],
+  ['How do you use AI tools in your daily work?', mark('A few sentences')],
+  ['What is your time zone?', mark('For example: UTC-3')],
   ['Can you work US business hours?', ''],
   ['Are you willing to work as an independent contractor?', ''],
   ['Are you willing to work from an office some days a week?', ''],
   ['Are you willing to travel for work?', ''],
-  ['Do you have relatives or close friends working at this company?', 'Usually: No'],
+  ['Do you have relatives or close friends working at this company?', mark('Usually: No')],
   ['Do you have a non-compete or other agreement that limits where you can work?', ''],
   ['What is your strongest programming language?', ''],
   ['Which languages do you speak, and at what level?', ''],
@@ -112,7 +117,7 @@ export async function render(root) {
   try {
     saved = await api.getFormAnswers();
   } catch (error) {
-    fill(page, h('h1', null, 'Form answers'), errorNotice(error));
+    fill(page, h('h1', null, t('Form answers')), errorNotice(error));
     return;
   }
 
@@ -121,13 +126,13 @@ export async function render(root) {
   /** Set by draw(): sends what is on the screen. */
   let save = async () => {};
   const status = h('span', { class: 'help savestate', role: 'status' });
-  const saveButton = h('button', { type: 'button', class: 'primary', onclick: () => save() }, 'Save answers');
+  const saveButton = h('button', { type: 'button', class: 'primary', onclick: () => save() }, t('Save answers'));
   const feedback = h('div', { class: 'workalert' });
   const body = h('div', { class: 'workbody' });
 
   function setDirty(value) {
     dirty = value;
-    status.textContent = dirty ? 'Not saved' : 'Saved';
+    status.textContent = dirty ? t('Not saved') : t('Saved');
     status.classList.toggle('unsaved', dirty);
     saveButton.disabled = !dirty;
   }
@@ -148,7 +153,7 @@ export async function render(root) {
     const text = ([name, label, help]) => {
       const input = h('input', { type: 'text', value: saved[name] });
       inputs.set(name, input);
-      return field(label, help, input);
+      return field(t(label), help && t(help), input);
     };
     const countries = h('input', { type: 'text', value: saved.workCountries.join(', ') });
     /** The boxes of each group, to count the filled ones. */
@@ -158,14 +163,14 @@ export async function render(root) {
       const fields = FIELDS.filter((entry) => entry[3] === id).map(text);
       boxes[id] = FIELDS.filter((entry) => entry[3] === id).map(([name]) => inputs.get(name));
       if (id === 'where') {
-        fields.unshift(field('Countries where you can work without a visa', 'Separated by commas', countries));
+        fields.unshift(field(t('Countries where you can work without a visa'), t('Separated by commas'), countries));
         boxes[id].unshift(countries);
       }
       filled[id] = h('span', { class: 'count' });
       return h(
         'section',
         { class: 'group' },
-        h('div', { class: 'grouphead' }, h('h3', null, title), filled[id]),
+        h('div', { class: 'grouphead' }, h('h3', null, t(title)), filled[id]),
         fields,
       );
     };
@@ -175,7 +180,7 @@ export async function render(root) {
     const none = h(
       'p',
       { class: 'help' },
-      'No saved questions yet. Add one, answer a suggested one, or save one from a form with the extension.',
+      t('No saved questions yet. Add one, answer a suggested one, or save one from a form with the extension.'),
     );
     const rows = [];
     function addRow(question = '', answer = '', at = rows.length) {
@@ -183,8 +188,8 @@ export async function render(root) {
         question: h('textarea', {
           rows: 1,
           class: 'asked',
-          placeholder: 'Question, as a form asks it',
-          'aria-label': 'Question',
+          placeholder: t('Question, as a form asks it'),
+          'aria-label': t('Question'),
           // A question is one line: Enter goes on to its answer.
           onkeydown: (event) => {
             if (event.key !== 'Enter') return;
@@ -192,7 +197,7 @@ export async function render(root) {
             row.answer.focus();
           },
         }),
-        answer: h('textarea', { rows: 1, placeholder: 'Your answer', 'aria-label': 'Answer' }),
+        answer: h('textarea', { rows: 1, placeholder: t('Your answer'), 'aria-label': t('Answer') }),
       };
       row.question.value = question;
       row.answer.value = answer;
@@ -206,16 +211,16 @@ export async function render(root) {
           {
             type: 'button',
             class: 'x',
-            'aria-label': 'Remove this question',
-            title: 'Remove this question',
+            'aria-label': t('Remove this question'),
+            title: t('Remove this question'),
             onclick: () => {
               const was = rows.indexOf(row);
               rows.splice(was, 1);
               row.box.remove();
               changed();
               if (!row.question.value.trim() && !row.answer.value.trim()) return;
-              toast('Question removed', 'info', {
-                label: 'Undo',
+              toast(t('Question removed'), 'info', {
+                label: t('Undo'),
                 run: () => {
                   const back = addRow(row.question.value, row.answer.value, Math.min(was, rows.length));
                   changed();
@@ -234,8 +239,8 @@ export async function render(root) {
     }
     const find = h('input', {
       type: 'search',
-      placeholder: 'Find a question',
-      'aria-label': 'Find a question',
+      placeholder: t('Find a question'),
+      'aria-label': t('Find a question'),
       // Narrows the list; nothing here is an answer.
       oninput: (event) => {
         event.stopPropagation();
@@ -253,7 +258,7 @@ export async function render(root) {
     const known = new Set(saved.custom.map((c) => plain(c.question)));
     const common = COMMON.filter(([question]) => !known.has(plain(question))).map(([question, placeholder], i) => ({
       question,
-      input: h('textarea', { rows: 1, placeholder, id: `suggested-${i}` }),
+      input: h('textarea', { rows: 1, placeholder: placeholder && t(placeholder), id: `suggested-${i}` }),
     }));
     for (const { question, answer } of saved.custom) addRow(question, answer);
     const suggestedIn = (spanish, title) => {
@@ -277,7 +282,7 @@ export async function render(root) {
         body.custom.push(...custom.filter((c) => !listed.has(plain(c.question))));
         saved = await api.putFormAnswers(body);
         fill(feedback);
-        toast('Answers saved');
+        toast(t('Answers saved'));
         // Answered suggestions are saved questions now.
         draw();
       } catch (error) {
@@ -292,7 +297,7 @@ export async function render(root) {
       let all = 0;
       for (const [id] of GROUPS) {
         const count = boxes[id].filter((box) => box.value.trim()).length;
-        filled[id].textContent = `${count} of ${boxes[id].length}`;
+        filled[id].textContent = t('{count} of {total}', { count, total: boxes[id].length });
         filled[id].classList.toggle('done', count === boxes[id].length);
         done += count;
         all += boxes[id].length;
@@ -319,7 +324,7 @@ export async function render(root) {
           h(
             'div',
             { class: 'panetop' },
-            h('p', { class: 'lead' }, SECTIONS.find(([key]) => key === id)[2]),
+            h('p', { class: 'lead' }, t(SECTIONS.find(([key]) => key === id)[2])),
             tools ? h('div', { class: 'row panetools' }, tools) : null,
           ),
           content,
@@ -343,7 +348,7 @@ export async function render(root) {
                 row.question.focus();
               },
             },
-            'Add a question',
+            t('Add a question'),
           ),
         ],
         none,
@@ -356,16 +361,16 @@ export async function render(root) {
           ? h(
               'div',
               { class: 'qalist' },
-              suggestedIn(false, 'From forms in English'),
-              suggestedIn(true, 'From forms in Spanish'),
+              suggestedIn(false, t('From forms in English')),
+              suggestedIn(true, t('From forms in Spanish')),
             )
-          : h('p', { class: 'help' }, 'You have answered every suggested question. They are under Your questions.'),
+          : h('p', { class: 'help' }, t('You have answered every suggested question. They are under Your questions.')),
       ),
     };
     const strip = tabStrip(
-      SECTIONS.map(([id, label]) => ({ id, label, panel: panels[id] })),
+      SECTIONS.map(([id, label]) => ({ id, label: t(label), panel: panels[id] })),
       {
-        label: 'Sections',
+        label: t('Sections'),
         start: open,
         onShow: (id) => {
           open = id;
@@ -395,20 +400,24 @@ export async function render(root) {
         }
       },
     },
-    h('header', { class: 'panehead' }, h('h2', null, 'Form answers'), h('span', { class: 'grow' }), status, saveButton),
+    h(
+      'header',
+      { class: 'panehead' },
+      h('h2', null, t('Form answers')),
+      h('span', { class: 'grow' }),
+      status,
+      saveButton,
+    ),
     body,
     h(
       'p',
       { class: 'workfoot help' },
-      'Try them on a practice form: ',
-      h('a', { href: '/practice/english.html', target: '_blank' }, 'English'),
-      ', ',
-      h('a', { href: '/practice/spanish.html', target: '_blank' }, 'Spanish'),
-      ' or ',
-      h('a', { href: '/practice/tricky.html', target: '_blank' }, 'tricky cases'),
-      '. ',
-      h('a', { href: '/practice/checklist.html', target: '_blank' }, 'Manual and checklist'),
-      '.',
+      tParts('Try them on a practice form: {english}, {spanish} or {tricky}. {manual}.', {
+        english: h('a', { href: '/practice/english.html', target: '_blank' }, t('English##practice form')),
+        spanish: h('a', { href: '/practice/spanish.html', target: '_blank' }, t('Spanish##practice form')),
+        tricky: h('a', { href: '/practice/tricky.html', target: '_blank' }, t('tricky cases')),
+        manual: h('a', { href: '/practice/checklist.html', target: '_blank' }, t('Manual and checklist')),
+      }),
     ),
   );
   draw();

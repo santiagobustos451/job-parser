@@ -1,39 +1,40 @@
 import { api } from '../api.js';
 import { fill, errorNotice, formatDateTime, h, tabStrip, toast } from '../dom.js';
+import { formatList, t, tn, mark } from '../i18n.js';
 
 const PARTS = [
-  ['title', 'Job title'],
-  ['keywords', 'Preferred keywords'],
-  ['skills', 'Your CV skills'],
-  ['recency', 'How new'],
-  ['location', 'Location'],
+  ['title', mark('Job title')],
+  ['keywords', mark('Preferred keywords')],
+  ['skills', mark('Your CV skills')],
+  ['recency', mark('How new')],
+  ['location', mark('Location')],
 ];
 
 const OUTCOMES = [
-  ['digested', 'In a digest'],
-  ['interested', 'Interested'],
-  ['applied', 'Applied'],
-  ['skipped', 'Skipped'],
-  ['goodMatch', 'Good match'],
-  ['poorMatch', 'Poor match'],
+  ['digested', mark('In a digest')],
+  ['interested', mark('Interested')],
+  ['applied', mark('Applied')],
+  ['skipped', mark('Skipped')],
+  ['goodMatch', mark('Good match')],
+  ['poorMatch', mark('Poor match')],
 ];
 const NO_OUTCOMES = { saved: 0, digested: 0, interested: 0, applied: 0, skipped: 0, goodMatch: 0, poorMatch: 0 };
 
+/** A column of the search words: what it holds, its heading, and what its heading does when pressed. */
 const WORD_COLUMNS = [
-  ['runs', 'Searches'],
-  ['fetched', 'Returned'],
-  ['kept', 'Kept'],
-  ['rate', 'Kept %'],
-  ['new', 'New'],
-  ['interested', 'Interested'],
-  ['applied', 'Applied'],
-  ['skipped', 'Skipped'],
-  ['goodMatch', 'Good'],
-  ['poorMatch', 'Poor'],
-  ['avgScore', 'Avg score'],
+  ['runs', mark('Searches'), mark('Order by searches')],
+  ['fetched', mark('Returned'), mark('Order by returned')],
+  ['kept', mark('Kept'), mark('Order by kept')],
+  ['rate', mark('Kept %'), mark('Order by kept %')],
+  ['new', mark('New'), mark('Order by new')],
+  ['interested', mark('Interested'), mark('Order by interested')],
+  ['applied', mark('Applied'), mark('Order by applied')],
+  ['skipped', mark('Skipped'), mark('Order by skipped')],
+  ['goodMatch', mark('Good'), mark('Order by good match')],
+  ['poorMatch', mark('Poor'), mark('Order by poor match')],
+  ['avgScore', mark('Avg score'), mark('Order by avg score')],
 ];
 
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const percent = (part, whole) => (whole ? Math.round((100 * part) / whole) : 0);
 
 /** A figure in a table. A zero is there, but does not draw the eye. */
@@ -58,20 +59,20 @@ const turnedDown = (w) => w.skipped + w.poorMatch;
 function verdict(w) {
   // A feed has no word to drop.
   if (!w.query) return null;
-  if (w.runs >= 2 && w.fetched === 0) return ['drop', 'Returns nothing'];
-  if (w.runs >= 2 && w.kept === 0) return ['drop', 'Nothing kept'];
-  if (turnedDown(w) >= 3 && turnedDown(w) > 2 * liked(w)) return ['drop', 'Mostly turned down'];
-  if (liked(w) > 0) return ['keep', 'Brought jobs you liked'];
+  if (w.runs >= 2 && w.fetched === 0) return ['drop', t('Returns nothing')];
+  if (w.runs >= 2 && w.kept === 0) return ['drop', t('Nothing kept')];
+  if (turnedDown(w) >= 3 && turnedDown(w) > 2 * liked(w)) return ['drop', t('Mostly turned down')];
+  if (liked(w) > 0) return ['keep', t('Brought jobs you liked')];
   return null;
 }
 
 /** How a board's last searches went: a bar split by result, and the same in words. */
 function healthCell(b) {
-  if (!b) return h('td', { class: 'health zero' }, 'Not searched lately');
+  if (!b) return h('td', { class: 'health zero' }, t('Not searched lately'));
   const trouble = [
-    b.blocked ? `${b.blocked} blocked` : null,
-    b.failed ? `${b.failed} failed` : null,
-    b.empty ? `${b.empty} without jobs` : null,
+    b.blocked ? tn(b.blocked, '{n} blocked', '{n} blocked##searches') : null,
+    b.failed ? tn(b.failed, '{n} failed', '{n} failed##searches') : null,
+    b.empty ? tn(b.empty, '{n} without jobs', '{n} without jobs##searches') : null,
   ].filter(Boolean);
   return h(
     'td',
@@ -83,7 +84,9 @@ function healthCell(b) {
         b[kind] ? h('i', { class: kind, style: `flex:${b[kind]}` }) : null,
       ),
     ),
-    b.ok === b.runs ? `All ${b.runs} worked` : [`${b.ok} of ${b.runs} worked`, ...trouble].join(', '),
+    b.ok === b.runs
+      ? tn(b.runs, 'All {n} worked', 'All {n} worked##searches')
+      : [t('{ok} of {runs} worked', { ok: b.ok, runs: b.runs }), ...trouble].join(', '),
   );
 }
 
@@ -93,8 +96,8 @@ function wordsPanel(words, boardName, state) {
   const boards = [...new Set(words.map((w) => w.source))].sort((a, b) => boardName(a).localeCompare(boardName(b)));
   const find = h('input', {
     type: 'search',
-    placeholder: 'Find a word',
-    'aria-label': 'Find a word',
+    placeholder: t('Find a word'),
+    'aria-label': t('Find a word'),
     value: state.text,
     oninput: () => {
       state.text = find.value;
@@ -103,16 +106,16 @@ function wordsPanel(words, boardName, state) {
   });
   const board = h(
     'select',
-    { 'aria-label': 'Board', value: state.board, onchange: () => ((state.board = board.value), draw()) },
-    h('option', { value: '' }, 'All boards'),
+    { 'aria-label': t('Board'), value: state.board, onchange: () => ((state.board = board.value), draw()) },
+    h('option', { value: '' }, t('All boards')),
     boards.map((b) => h('option', { value: b }, boardName(b))),
   );
   const show = h(
     'select',
-    { 'aria-label': 'Which words', value: state.show, onchange: () => ((state.show = show.value), draw()) },
-    h('option', { value: '' }, 'All words'),
-    h('option', { value: 'drop' }, 'Candidates to drop'),
-    h('option', { value: 'keep' }, 'Brought jobs you liked'),
+    { 'aria-label': t('Which words'), value: state.show, onchange: () => ((state.show = show.value), draw()) },
+    h('option', { value: '' }, t('All words')),
+    h('option', { value: 'drop' }, t('Candidates to drop')),
+    h('option', { value: 'keep' }, t('Brought jobs you liked')),
   );
   const shown = h('span', { class: 'help', role: 'status' });
   const host = h('div', { class: 'tablehost' });
@@ -130,7 +133,7 @@ function wordsPanel(words, boardName, state) {
     state.sort = key;
     draw();
   }
-  const heading = (key, label, numeric = true) =>
+  const heading = (key, label, title, numeric = true) =>
     h(
       'th',
       {
@@ -142,10 +145,10 @@ function wordsPanel(words, boardName, state) {
         {
           type: 'button',
           class: 'sort',
-          title: `Order by ${{ goodMatch: 'good match', poorMatch: 'poor match' }[key] ?? label.toLowerCase()}`,
+          title: t(title),
           onclick: () => sortBy(key),
         },
-        label,
+        t(label),
       ),
     );
 
@@ -161,7 +164,9 @@ function wordsPanel(words, boardName, state) {
         return (x < y ? -1 : x > y ? 1 : 0) * state.dir || b.fetched - a.fetched;
       });
     shown.textContent =
-      rows.length === words.length ? plural(words.length, 'row') : `${rows.length} of ${words.length}`;
+      rows.length === words.length
+        ? tn(words.length, '{n} row', '{n} rows')
+        : t('{n} of {most}', { n: rows.length, most: words.length });
     if (rows.length === 0) {
       fill(
         host,
@@ -169,8 +174,8 @@ function wordsPanel(words, boardName, state) {
           'p',
           { class: 'help' },
           words.length
-            ? 'No word matches. Change what is chosen above.'
-            : 'No searches recorded per word yet. They are counted from the next search.',
+            ? t('No word matches. Change what is chosen above.')
+            : t('No searches recorded per word yet. They are counted from the next search.'),
         ),
       );
       return;
@@ -179,9 +184,9 @@ function wordsPanel(words, boardName, state) {
       host,
       table(
         [
-          heading('query', 'Search word', false),
-          heading('source', 'Board', false),
-          WORD_COLUMNS.map(([key, label]) => heading(key, label)),
+          heading('query', mark('Search word'), mark('Order by search word'), false),
+          heading('source', mark('Board'), mark('Order by board'), false),
+          WORD_COLUMNS.map(([key, label, title]) => heading(key, label, title)),
         ],
         rows.map((w) => {
           const says = verdict(w);
@@ -191,7 +196,7 @@ function wordsPanel(words, boardName, state) {
             h(
               'td',
               { class: 'word' },
-              w.query || h('span', { class: 'zero' }, 'Whole feed, no word'),
+              w.query || h('span', { class: 'zero' }, t('Whole feed, no word')),
               says ? h('span', { class: `says ${says[0]}` }, says[1]) : null,
             ),
             h('td', null, boardName(w.source)),
@@ -213,7 +218,9 @@ function wordsPanel(words, boardName, state) {
     h(
       'p',
       { class: 'lead' },
-      'Returned is what the board answered, and Kept what one of your targets matched. A word searched many times with nothing kept, or with mostly Skipped and Poor match, is a candidate to drop.',
+      t(
+        'Returned is what the board answered, and Kept what one of your targets matched. A word searched many times with nothing kept, or with mostly Skipped and Poor match, is a candidate to drop.',
+      ),
     ),
     h('div', { class: 'row panetools' }, find, board, show, shown),
     host,
@@ -234,7 +241,7 @@ export async function render(root) {
     try {
       [stats, targets] = await Promise.all([api.stats(), api.targets()]);
     } catch (error) {
-      fill(page, h('h1', null, 'Stats'), errorNotice(error));
+      fill(page, h('h1', null, t('Stats')), errorNotice(error));
       return;
     }
     const targetName = (id) => targets.find((t) => t.id === id)?.name ?? id;
@@ -255,13 +262,13 @@ export async function render(root) {
     const s = stats.scoring;
     const current = s.learned?.weights ?? s.defaults;
     const ready = s.positives >= s.minEach && s.negatives >= s.minEach;
-    const learn = h('button', { class: 'primary', disabled: ready ? null : '' }, 'Learn from my ratings');
-    const reset = h('button', { class: 'quiet' }, 'Back to the default weights');
+    const learn = h('button', { class: 'primary', disabled: ready ? null : '' }, t('Learn from my ratings'));
+    const reset = h('button', { class: 'quiet' }, t('Back to the default weights'));
     learn.onclick = async () => {
       learn.disabled = true;
       try {
         await api.learnWeights();
-        toast('Weights updated and jobs re-scored');
+        toast(t('Weights updated and jobs re-scored'));
         await draw();
       } catch (error) {
         toast(error.message);
@@ -271,7 +278,7 @@ export async function render(root) {
     reset.onclick = async () => {
       try {
         await api.resetWeights();
-        toast('Default weights restored');
+        toast(t('Default weights restored'));
         await draw();
       } catch (error) {
         toast(error.message);
@@ -288,7 +295,7 @@ export async function render(root) {
           { class: 'meter', 'aria-hidden': 'true' },
           h('i', { style: `width:${Math.min(100, percent(have, s.minEach))}%` }),
         ),
-        h('span', { class: 'help' }, `${have} of ${s.minEach} needed`),
+        h('span', { class: 'help' }, t('{have} of {needed} needed', { have, needed: s.minEach })),
       );
     const learning = h(
       'section',
@@ -299,25 +306,32 @@ export async function render(root) {
         h(
           'p',
           { class: 'lead' },
-          'The keyword score is built from five parts. Learning shifts their weights toward the parts that separate the jobs you liked (rated a good match, or marked interested or applied) from the ones you turned down (poor match, or skipped).',
+          t(
+            'The keyword score is built from five parts. Learning shifts their weights toward the parts that separate the jobs you liked (rated a good match, or marked interested or applied) from the ones you turned down (poor match, or skipped).',
+          ),
         ),
-        h('div', { class: 'needs' }, need('Jobs you liked', s.positives), need('Jobs you turned down', s.negatives)),
+        h(
+          'div',
+          { class: 'needs' },
+          need(t('Jobs you liked'), s.positives),
+          need(t('Jobs you turned down'), s.negatives),
+        ),
         h(
           'div',
           { class: 'weights' },
           h(
             'div',
             { class: 'weight head' },
-            h('span', null, 'Part of the score'),
+            h('span', null, t('Part of the score')),
             h('span'),
-            h('span', { class: 'num' }, 'Default'),
-            h('span', { class: 'num' }, 'In use'),
+            h('span', { class: 'num' }, t('Default')),
+            h('span', { class: 'num' }, t('In use')),
           ),
           PARTS.map(([key, label]) =>
             h(
               'div',
               { class: 'weight' },
-              h('span', null, label),
+              h('span', null, t(label)),
               h(
                 'span',
                 { class: 'meter wide', 'aria-hidden': 'true' },
@@ -333,8 +347,15 @@ export async function render(root) {
           'p',
           { class: 'help' },
           s.learned
-            ? `Learned ${formatDateTime(s.learned.learnedAt)} from ${s.learned.positives} liked and ${s.learned.negatives} turned-down jobs. The mark on each bar is the default.`
-            : 'The default weights are in use.',
+            ? t(
+                'Learned {date} from {liked} liked and {turnedDown} turned-down jobs. The mark on each bar is the default.',
+                {
+                  date: formatDateTime(s.learned.learnedAt),
+                  liked: s.learned.positives,
+                  turnedDown: s.learned.negatives,
+                },
+              )
+            : t('The default weights are in use.'),
         ),
         h('div', { class: 'row' }, learn, s.learned ? reset : null),
       ),
@@ -344,8 +365,8 @@ export async function render(root) {
     const mostKept = (rows) => Math.max(...Object.values(rows).map((r) => r.saved), 0);
     const outcomeCells = (r, max) => [barCell(r.saved, max), OUTCOMES.map(([key]) => num(r[key]))];
     const outcomeHead = () => [
-      h('th', { class: 'num' }, 'Kept'),
-      OUTCOMES.map(([, label]) => h('th', { class: 'num' }, label)),
+      h('th', { class: 'num' }, t('Kept')),
+      OUTCOMES.map(([, label]) => h('th', { class: 'num' }, t(label))),
     ];
     const boardsPanel = h(
       'section',
@@ -356,15 +377,21 @@ export async function render(root) {
         h(
           'p',
           { class: 'lead' },
-          `How each board’s last ${plural(runs.runs, 'search', 'searches')} went and what they found, then every job a target kept from it and what you did with it. A board that never brings an Interested may be worth switching off in Settings.`,
+          tn(
+            runs.runs,
+            'How each board’s last {n} search went and what they found, then every job a target kept from it and what you did with it.',
+            'How each board’s last {n} searches went and what they found, then every job a target kept from it and what you did with it.',
+          ),
+          ' ',
+          t('A board that never brings an Interested may be worth switching off in Settings.'),
         ),
         boardIds.length === 0
-          ? h('p', { class: 'help' }, 'No finished searches yet.')
+          ? h('p', { class: 'help' }, t('No finished searches yet.'))
           : table(
               [
-                h('th', null, 'Board'),
-                h('th', null, 'Last searches'),
-                h('th', { class: 'num' }, 'Found'),
+                h('th', null, t('Board')),
+                h('th', null, t('Last searches')),
+                h('th', { class: 'num' }, t('Found')),
                 outcomeHead(),
               ],
               boardIds.map((id) =>
@@ -389,12 +416,12 @@ export async function render(root) {
         h(
           'p',
           { class: 'lead' },
-          'The jobs each target kept, and what you did with them. A job kept by two targets counts for both.',
+          t('The jobs each target kept, and what you did with them. A job kept by two targets counts for both.'),
         ),
         targetIds.length === 0
-          ? h('p', { class: 'help' }, 'Nothing kept yet.')
+          ? h('p', { class: 'help' }, t('Nothing kept yet.'))
           : table(
-              [h('th', null, 'Target'), outcomeHead()],
+              [h('th', null, t('Target')), outcomeHead()],
               targetIds.map((id) =>
                 h('tr', null, h('td', null, targetName(id)), outcomeCells(stats.targets[id], mostKept(stats.targets))),
               ),
@@ -405,10 +432,10 @@ export async function render(root) {
     // ---- Overview ----
     const undecided = Math.max(0, total.saved - total.applied - total.interested - total.skipped);
     const fates = [
-      ['applied', 'Applied', total.applied],
-      ['interested', 'On your shortlist', total.interested],
-      ['skipped', 'Skipped', total.skipped],
-      ['undecided', 'Not decided yet', undecided],
+      ['applied', t('Applied'), total.applied],
+      ['interested', t('On your shortlist'), total.interested],
+      ['skipped', t('Skipped'), total.skipped],
+      ['undecided', t('Not decided yet'), undecided],
     ];
     const go = (id, label, before) =>
       h(
@@ -428,46 +455,89 @@ export async function render(root) {
     if (top && total.saved) {
       const mine = outcomes(top);
       findings.push([
-        `${boardName(top)} brought ${mine.saved} of the ${plural(total.saved, 'job')} kept${total.applied ? `, and ${mine.applied} of your ${plural(total.applied, 'application')}` : ''}.`,
-        go('boards', 'See boards'),
+        total.applied
+          ? tn(
+              total.saved,
+              '{board} brought {kept} of the {n} job kept, and {applied} of your {applications}.',
+              '{board} brought {kept} of the {n} jobs kept, and {applied} of your {applications}.',
+              {
+                board: boardName(top),
+                kept: mine.saved,
+                applied: mine.applied,
+                applications: tn(total.applied, '{n} application', '{n} applications'),
+              },
+            )
+          : tn(
+              total.saved,
+              '{board} brought {kept} of the {n} job kept.',
+              '{board} brought {kept} of the {n} jobs kept.',
+              { board: boardName(top), kept: mine.saved },
+            ),
+        go('boards', t('See boards')),
       ]);
     }
     const idle = boardIds.filter((id) => outcomes(id).saved >= 10 && liked(outcomes(id)) === 0);
     if (idle.length) {
       findings.push([
-        `${idle.map(boardName).join(', ')} kept ${plural(
+        tn(
           idle.reduce((sum, id) => sum + outcomes(id).saved, 0),
-          'job',
-        )} and none made your shortlist.`,
-        go('boards', 'See boards'),
+          '{boards} kept {n} job and none made your shortlist.',
+          '{boards} kept {n} jobs and none made your shortlist.',
+          { boards: formatList(idle.map(boardName)) },
+        ),
+        go('boards', t('See boards')),
       ]);
     }
     for (const id of boardIds) {
       const b = runs.boards[id];
       if (!b || b.blocked + b.failed === 0) continue;
       findings.push([
-        `${boardName(id)} was blocked or failed in ${b.blocked + b.failed} of its last ${plural(b.runs, 'search', 'searches')}.`,
-        go('boards', 'See boards'),
+        tn(
+          b.runs,
+          '{board} was blocked or failed in {bad} of its last {n} search.',
+          '{board} was blocked or failed in {bad} of its last {n} searches.',
+          { board: boardName(id), bad: b.blocked + b.failed },
+        ),
+        go('boards', t('See boards')),
       ]);
     }
     const droppable = words.filter((w) => verdict(w)?.[0] === 'drop').length;
     if (droppable) {
       findings.push([
-        `${plural(droppable, 'search word')} ${droppable === 1 ? 'is a candidate' : 'are candidates'} to drop: nothing kept, or mostly jobs you turned down.`,
-        go('words', 'See them', () => Object.assign(wordState, { text: '', board: '', show: 'drop' })),
+        tn(
+          droppable,
+          '{n} search word is a candidate to drop: nothing kept, or mostly jobs you turned down.',
+          '{n} search words are candidates to drop: nothing kept, or mostly jobs you turned down.',
+        ),
+        go('words', t('See them'), () => Object.assign(wordState, { text: '', board: '', show: 'drop' })),
       ]);
     }
-    const missing = [
-      s.positives < s.minEach ? `${s.minEach - s.positives} more liked` : null,
-      s.negatives < s.minEach ? `${s.minEach - s.negatives} more turned-down` : null,
-    ].filter(Boolean);
+    const moreLiked = Math.max(0, s.minEach - s.positives);
+    const moreTurnedDown = Math.max(0, s.minEach - s.negatives);
     findings.push([
       s.learned
-        ? `The keyword score uses weights learned from your ratings on ${formatDateTime(s.learned.learnedAt)}.`
+        ? t('The keyword score uses weights learned from your ratings on {date}.', {
+            date: formatDateTime(s.learned.learnedAt),
+          })
         : ready
-          ? 'You have rated enough jobs for the app to learn what you like.'
-          : `Learning from your ratings needs ${missing.join(' and ')} ${missing.length > 1 || !/^1 /.test(missing[0]) ? 'jobs' : 'job'}.`,
-      go('learning', s.learned || !ready ? 'See learning' : 'Learn now'),
+          ? t('You have rated enough jobs for the app to learn what you like.')
+          : moreLiked && moreTurnedDown
+            ? t('Learning from your ratings needs {liked} more liked and {turnedDown} more turned-down jobs.', {
+                liked: moreLiked,
+                turnedDown: moreTurnedDown,
+              })
+            : moreLiked
+              ? tn(
+                  moreLiked,
+                  'Learning from your ratings needs {n} more liked job.',
+                  'Learning from your ratings needs {n} more liked jobs.',
+                )
+              : tn(
+                  moreTurnedDown,
+                  'Learning from your ratings needs {n} more turned-down job.',
+                  'Learning from your ratings needs {n} more turned-down jobs.',
+                ),
+      go('learning', s.learned || !ready ? t('See learning') : t('Learn now')),
     ]);
 
     const overview = h(
@@ -477,9 +547,9 @@ export async function render(root) {
         ? h(
             'div',
             { class: 'empty' },
-            h('h2', null, 'Nothing to count yet'),
-            h('p', null, 'Run a search. The jobs your targets keep, and what you do with them, are counted here.'),
-            h('a', { class: 'btn primary', href: '#/search' }, 'Go to search'),
+            h('h2', null, t('Nothing to count yet')),
+            h('p', null, t('Run a search. The jobs your targets keep, and what you do with them, are counted here.')),
+            h('a', { class: 'btn primary', href: '#/search' }, t('Go to search')),
           )
         : h(
             'div',
@@ -487,7 +557,7 @@ export async function render(root) {
             h(
               'div',
               { class: 'fate' },
-              h('h2', null, `${plural(total.saved, 'job')} kept so far`),
+              h('h2', null, tn(total.saved, '{n} job kept so far', '{n} jobs kept so far')),
               h(
                 'div',
                 { class: 'split tall', 'aria-hidden': 'true' },
@@ -509,7 +579,7 @@ export async function render(root) {
             h(
               'div',
               { class: 'stack' },
-              h('h3', null, 'Worth a look'),
+              h('h3', null, t('Worth a look')),
               h(
                 'ul',
                 { class: 'findings' },
@@ -526,14 +596,14 @@ export async function render(root) {
     const wordsHost = h('section', { class: 'workpane fixed' });
     strip = tabStrip(
       [
-        { id: 'overview', label: 'Overview', panel: overview },
-        { id: 'boards', label: 'Boards', panel: boardsPanel },
-        { id: 'targets', label: 'Targets', panel: targetsPanel },
-        { id: 'words', label: 'Search words', panel: wordsHost },
-        { id: 'learning', label: 'Learning', panel: learning },
+        { id: 'overview', label: t('Overview'), panel: overview },
+        { id: 'boards', label: t('Boards'), panel: boardsPanel },
+        { id: 'targets', label: t('Targets'), panel: targetsPanel },
+        { id: 'words', label: t('Search words'), panel: wordsHost },
+        { id: 'learning', label: t('Learning'), panel: learning },
       ],
       {
-        label: 'Views',
+        label: t('Views'),
         start: open,
         onShow: (id) => {
           open = id;
@@ -553,12 +623,14 @@ export async function render(root) {
         h(
           'header',
           { class: 'panehead' },
-          h('h2', null, 'Stats'),
+          h('h2', null, t('Stats')),
           h('span', { class: 'grow' }),
           h(
             'span',
             { class: 'help' },
-            runs.runs ? `Board results cover the last ${plural(runs.runs, 'search', 'searches')}` : '',
+            runs.runs
+              ? tn(runs.runs, 'Board results cover the last {n} search', 'Board results cover the last {n} searches')
+              : '',
           ),
         ),
         body,

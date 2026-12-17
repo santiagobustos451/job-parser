@@ -1,40 +1,50 @@
 // The first-run steps, in order. The Setup page draws them and the menu says which one is next.
 
+import { t } from './i18n.js';
+
 /** @param {{setup: {llmCheapConfigured: boolean, profileLoaded: boolean, targetCount: number}}} health */
 export function setupSteps(health) {
   const s = health.setup;
   return [
     {
       done: s.llmCheapConfigured,
-      what: 'Connect an AI model',
-      why: 'It reads your CV, rates how well each job fits you and writes your applications. With a Claude plan it is one click and needs no key; a free key from another provider also works.',
+      what: t('Connect an AI model'),
+      why: t(
+        'It reads your CV, rates how well each job fits you and writes your applications. With a Claude plan it is one click and needs no key; a free key from another provider also works.',
+      ),
       href: '#/settings',
-      cta: 'Connect a model',
-      finished: 'Your AI model is connected.',
+      cta: t('Connect a model'),
+      finished: t('Your AI model is connected.'),
     },
     {
       done: s.profileLoaded,
-      what: 'Build your profile',
-      why: 'Drop in an old CV, a link or a few notes. The AI turns them into your profile and asks about what is missing. Nothing you add is kept except the profile you save.',
+      what: t('Build your profile'),
+      why: t(
+        'Drop in an old CV, a link or a few notes. The AI turns them into your profile and asks about what is missing. Nothing you add is kept except the profile you save.',
+      ),
       href: '#/profile',
-      cta: 'Build my profile',
-      finished: 'Your profile is saved.',
+      cta: t('Build my profile'),
+      finished: t('Your profile is saved.'),
     },
     {
       done: s.targetCount > 0,
-      what: 'Say what jobs you want',
-      why: 'Describe a role in your own words and where you can work. The app turns it into search words and rules, and you can have several.',
+      what: t('Say what jobs you want'),
+      why: t(
+        'Describe a role in your own words and where you can work. The app turns it into search words and rules, and you can have several.',
+      ),
       href: '#/targets',
-      cta: 'Add a target job',
-      finished: 'Your first target job is saved.',
+      cta: t('Add a target job'),
+      finished: t('Your first target job is saved.'),
     },
     {
       done: false,
       last: true,
-      what: 'Run your first search',
-      why: 'The app reads the job boards, keeps what fits your targets and ranks it. The first search takes a while; you can leave it running.',
+      what: t('Run your first search'),
+      why: t(
+        'The app reads the job boards, keeps what fits your targets and ranks it. The first search takes a while; you can leave it running.',
+      ),
       href: '#/search',
-      cta: 'Go to Search',
+      cta: t('Go to Search'),
     },
   ];
 }

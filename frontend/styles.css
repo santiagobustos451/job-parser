@@ -131,6 +131,7 @@ main {
 }
 .page {
   max-width: 760px;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -852,6 +853,10 @@ th.num {
   background-color: transparent;
   color: var(--slate);
   font-size: 13px;
+}
+/* The list names are longer in Spanish and Portuguese. */
+html:not(:lang(en)) .filters .tabs {
+  gap: 10px;
 }
 .tabs select.on {
   color: var(--ink);
@@ -2561,5 +2566,155 @@ a.btn.primary {
   .setup .steps li > :last-child {
     grid-column: 2;
     justify-self: start;
+  }
+}
+
+/*
+ * Phones and narrow windows. The menu is a bar at the bottom of the screen with the four everyday pages; "More"
+ * opens the rest of the menu above it. Pages get the full width, larger text in fields and controls sized for a thumb.
+ */
+.tabbar {
+  display: none;
+}
+@media (max-width: 800px) {
+  .shell {
+    display: block;
+  }
+  .rail {
+    position: fixed;
+    z-index: 15;
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    height: auto;
+    margin: 0;
+    padding: 6px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 2px;
+    border: 1px solid var(--rule);
+    border-radius: 28px;
+  }
+  .rail:not(.open) > :not(.tabbar),
+  .rail.open > :is(.brand, .group, .spacer),
+  .rail.open > a:is([data-nav='matches'], [data-nav='search'], [data-nav='targets'], [data-nav='profile']) {
+    display: none;
+  }
+  .rail.open > a[data-nav] {
+    padding: 11px 14px;
+    border-radius: 16px;
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .rail.open > a[data-nav]:first-of-type {
+    margin-top: 6px;
+  }
+  .rail.open > :is(.searchstatus, .restart, .hint) {
+    margin: 4px 4px 0;
+  }
+  .rail.open > .tabbar {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--rule);
+  }
+  .tabbar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .tabbar > a,
+  .tabbar > .more {
+    flex: 0 0 44px;
+    min-width: 0;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: 0;
+    border-radius: 22px;
+    background: none;
+    box-shadow: none;
+    color: var(--slate);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 600;
+  }
+  .tabbar > a::before,
+  .tabbar > .more::before {
+    content: '';
+    flex: none;
+    width: 20px;
+    height: 20px;
+    background: currentColor;
+    -webkit-mask: var(--icon) center / contain no-repeat;
+    mask: var(--icon) center / contain no-repeat;
+  }
+  .tabbar span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tabbar > a[aria-current='page'],
+  .tabbar > .more.here,
+  .rail.open .tabbar > .more {
+    flex: 1 1 auto;
+    padding: 0 12px;
+    background: var(--wash);
+    color: var(--ink);
+  }
+  .rail.open .tabbar > a[aria-current='page'] {
+    flex: 0 0 44px;
+    padding: 0;
+    background: none;
+    color: var(--slate);
+  }
+  .tabbar > a[aria-current='page'] span,
+  .tabbar > .more.here span,
+  .rail.open .tabbar > .more span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+  .rail.open .tabbar > a[aria-current='page'] span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .tabbar > [data-nav='matches'] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='6.5' width='14' height='9.5' rx='2'/%3E%3Cpath d='M7.5 6.5V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5M3 11h14'/%3E%3C/svg%3E");
+  }
+  .tabbar > [data-nav='search'] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='9' cy='9' r='5'/%3E%3Cpath d='m13 13 3.5 3.5'/%3E%3C/svg%3E");
+  }
+  .tabbar > [data-nav='targets'] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5'%3E%3Ccircle cx='10' cy='10' r='6.5'/%3E%3Ccircle cx='10' cy='10' r='2.5'/%3E%3C/svg%3E");
+  }
+  .tabbar > [data-nav='profile'] {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='10' cy='7' r='3'/%3E%3Cpath d='M4 16.5a6 6 0 0 1 12 0'/%3E%3C/svg%3E");
+  }
+  .tabbar > .more {
+    --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='4.5' cy='10' r='1.5'/%3E%3Ccircle cx='10' cy='10' r='1.5'/%3E%3Ccircle cx='15.5' cy='10' r='1.5'/%3E%3C/svg%3E");
+  }
+  main,
+  main:has(.workspace),
+  main:has(.matches),
+  main:has(.studio) {
+    padding: 12px 12px calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+  #toasts {
+    left: 12px;
+    right: 12px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 }

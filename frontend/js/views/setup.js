@@ -1,4 +1,5 @@
 import { h } from '../dom.js';
+import { t, tParts } from '../i18n.js';
 import { setupProgress } from '../setup-steps.js';
 
 export function render(root, { health }) {
@@ -8,21 +9,23 @@ export function render(root, { health }) {
     h(
       'div',
       { class: 'page setup' },
-      h('h1', null, done === 0 ? 'Welcome to Job matches' : ready ? 'You are set up' : 'Almost there'),
+      h('h1', null, done === 0 ? t('Welcome to Job matches') : ready ? t('You are set up') : t('Almost there')),
       h(
         'p',
         { class: 'lead' },
         done === 0
-          ? 'It searches the job boards for you every day, keeps the jobs that fit what you want, ranks them against your CV, and helps you write each application. Everything stays on this computer.'
+          ? t(
+              'It searches the job boards for you every day, keeps the jobs that fit what you want, ranks them against your CV, and helps you write each application. Everything stays on this computer.',
+            )
           : ready
-            ? 'Everything is in place. Run a search to see your first matches.'
-            : 'Each step is done once. After that, finding new jobs takes one click.',
+            ? t('Everything is in place. Run a search to see your first matches.')
+            : t('Each step is done once. After that, finding new jobs takes one click.'),
       ),
       h(
         'p',
         { class: 'setupcount', role: 'status' },
-        h('progress', { value: done, max: total - 1, 'aria-label': 'Setup steps done' }),
-        ready ? 'All set. One thing left: your first search.' : `${done} of ${total} done`,
+        h('progress', { value: done, max: total - 1, 'aria-label': t('Setup steps done') }),
+        ready ? t('All set. One thing left: your first search.') : t('{done} of {total} done', { done, total }),
       ),
       h(
         'ol',
@@ -36,17 +39,17 @@ export function render(root, { health }) {
             { class: step.done ? 'done' : current ? 'current' : 'waiting', 'aria-current': current ? 'step' : null },
             h('div', null, h('div', { class: 'what' }, step.what), h('div', { class: 'help' }, step.why)),
             waiting
-              ? h('span', { class: 'help' }, 'After the step before')
-              : h('a', { class: current ? 'btn primary' : 'btn', href: step.href }, step.done ? 'Change' : step.cta),
+              ? h('span', { class: 'help' }, t('After the step before'))
+              : h('a', { class: current ? 'btn primary' : 'btn', href: step.href }, step.done ? t('Change') : step.cta),
           );
         }),
       ),
       h(
         'p',
         { class: 'help' },
-        'Stuck? The ',
-        h('a', { href: 'practice/checklist.html' }, 'manual'),
-        ' explains every page.',
+        tParts('Stuck? The {manual} explains every page.', {
+          manual: h('a', { href: 'practice/checklist.html' }, t('manual')),
+        }),
       ),
     ),
   );

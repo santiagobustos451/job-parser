@@ -1,3 +1,5 @@
+import { locale, t } from './i18n.js';
+
 const PROPERTY_KEYS = new Set(['value', 'checked', 'selected', 'disabled']);
 
 /** Tiny element builder. Text is always inserted as text, never as HTML. */
@@ -151,19 +153,19 @@ export function listFromText(text) {
 }
 
 export function formatDate(value) {
-  if (!value) return 'Date unknown';
+  if (!value) return t('Date unknown');
   // A date without a time is a calendar day, not midnight UTC.
   const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00` : value);
   return Number.isNaN(date.getTime())
     ? value
-    : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    : date.toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** A day and a time, for things that happen more than once a day. */
 export function formatDateTime(value) {
   const date = new Date(value);
-  if (!value || Number.isNaN(date.getTime())) return 'Date unknown';
-  return `${formatDate(date.toISOString())}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  if (!value || Number.isNaN(date.getTime())) return t('Date unknown');
+  return `${formatDate(date.toISOString())}, ${date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`;
 }
 
 export function errorNotice(error) {

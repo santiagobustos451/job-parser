@@ -1,4 +1,28 @@
 import { API_BASE } from '../config.js';
+import { getLanguage, mark, t } from './i18n.js';
+
+// What the backend says in English, by its code, for the other languages. Only codes with one plain
+// meaning are here; anything else is shown as the backend wrote it.
+const BY_CODE = {
+  internal_error: mark('Something went wrong in the app. Try again.'),
+  profile_missing: mark('Add your CV first.'),
+  no_targets: mark('Add a target job first, and keep at least one switched on.'),
+  search_running: mark('A search is running. Wait for it to finish.'),
+  llm_not_configured: mark('No AI model is set for this. Add one in Settings first.'),
+  llm_bad_output: mark('The answer from the AI could not be used. Try again.'),
+  invalid_answer: mark(
+    'That answer is not a usable target draft. Copy the whole answer, from the first brace to the last.',
+  ),
+  invalid_link: mark('That is not a web address. Copy the link from the address bar of the job page.'),
+  telegram_no_chat: mark('No message found. Open your bot in Telegram, send it any message, and try again.'),
+  not_applied: mark('Mark the job as applied first.'),
+  pictures_not_private: mark(
+    'Pictures cannot be checked for contact details, so they are not sent while contact details are kept from the model. Paste the text instead.',
+  ),
+  target_not_found: mark('That target job no longer exists.'),
+  job_not_found: mark('That job no longer exists.'),
+  model_not_found: mark('That model is no longer saved.'),
+};
 
 export class ApiError extends Error {
   constructor(status, code, message, details) {
@@ -21,14 +45,17 @@ async function request(method, path, body) {
     throw new ApiError(
       0,
       'unreachable',
-      `Can't reach the backend at ${API_BASE}. Start it with "npm start" in the backend folder.`,
+      t('Can\'t reach the backend at {address}. Start it with "npm start" in the backend folder.', {
+        address: API_BASE,
+      }),
     );
   }
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
     const e = data?.error;
-    throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? res.statusText, e?.details);
+    const known = getLanguage() !== 'en' && BY_CODE[e?.code];
+    throw new ApiError(res.status, e?.code ?? 'error', known ? t(known) : (e?.message ?? res.statusText), e?.details);
   }
   return data;
 }

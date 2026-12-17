@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { fill, errorNotice, h } from '../dom.js';
+import { t, tParts } from '../i18n.js';
 
 const BOARDS = [
   ['linkedin', 'LinkedIn'],
@@ -28,7 +29,7 @@ export async function render(main) {
   try {
     links = (await api.launchpad()).links;
   } catch (error) {
-    fill(page, h('h1', null, 'Launch pad'), errorNotice(error));
+    fill(page, h('h1', null, t('Launch pad')), errorNotice(error));
     return;
   }
   const opened = openedToday();
@@ -37,31 +38,36 @@ export async function render(main) {
     const done = links.filter((l) => opened.has(l.url)).length;
     fill(
       page,
-      h('h1', null, 'Launch pad'),
+      h('h1', null, t('Launch pad')),
       h(
         'p',
         { class: 'help' },
-        'Searches for your own browsing, newest jobs first. With the Job matches extension installed, every results ' +
-          'page you open is read and saved, and jobs you have already seen are marked. Alt+Shift+N opens the next ' +
-          'search, Alt+Shift+A starts auto-advance on the page (any key or click pauses it).',
+        t(
+          'Searches for your own browsing, newest jobs first. With the Job matches extension installed, every results ' +
+            'page you open is read and saved, and jobs you have already seen are marked. Alt+Shift+N opens the next ' +
+            'search, Alt+Shift+A starts auto-advance on the page (any key or click pauses it).',
+        ),
       ),
       h(
         'p',
         null,
-        `${done} of ${links.length} opened today `,
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'quiet',
-            onclick: () => {
-              opened.clear();
-              saveOpened(opened);
-              draw();
+        tParts('{done} of {total} opened today {clear}', {
+          done,
+          total: links.length,
+          clear: h(
+            'button',
+            {
+              type: 'button',
+              class: 'quiet',
+              onclick: () => {
+                opened.clear();
+                saveOpened(opened);
+                draw();
+              },
             },
-          },
-          'Clear',
-        ),
+            t('Clear'),
+          ),
+        }),
       ),
       BOARDS.map(([board, label]) => {
         const mine = links.filter((l) => l.board === board);
@@ -75,7 +81,7 @@ export async function render(main) {
             h(
               'div',
               { class: 'launch-group' },
-              h('h3', null, place === 'Remote' ? 'Remote' : place),
+              h('h3', null, place === 'Remote' ? t('Remote') : place),
               h(
                 'ul',
                 { class: 'launch-links' },

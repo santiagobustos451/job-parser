@@ -1,6 +1,8 @@
 import { api } from './api.js';
 import { fill, errorNotice, h, toast } from './dom.js';
+import { mark, t, tParts } from './i18n.js';
 import { menuText, resultText } from './search-status.js';
+import { startSelectMenus } from './select-menu.js';
 import { setupProgress } from './setup-steps.js';
 import * as answers from './views/form-answers.js';
 import * as launchpad from './views/launchpad.js';
@@ -13,15 +15,15 @@ import * as stats from './views/stats.js';
 import * as targets from './views/targets.js';
 
 const ROUTES = {
-  matches: { label: 'Matches', view: matches },
-  search: { label: 'Search', view: search },
-  targets: { label: 'Target jobs', view: targets },
-  stats: { label: 'Stats', view: stats },
-  launchpad: { label: 'Launch pad', view: launchpad },
-  profile: { label: 'Your CV', view: profile },
-  answers: { label: 'Form answers', view: answers },
-  settings: { label: 'Settings', view: settings },
-  setup: { label: 'Setup', view: setup },
+  matches: { label: mark('Matches'), view: matches },
+  search: { label: mark('Search'), view: search },
+  targets: { label: mark('Target jobs'), view: targets },
+  stats: { label: mark('Stats'), view: stats },
+  launchpad: { label: mark('Launch pad'), view: launchpad },
+  profile: { label: mark('Your CV'), view: profile },
+  answers: { label: mark('Form answers'), view: answers },
+  settings: { label: mark('Settings'), view: settings },
+  setup: { label: mark('Setup'), view: setup },
 };
 
 const nav = document.getElementById('nav');
@@ -47,8 +49,8 @@ async function watchSearch() {
       searchStatus.classList.toggle('running', running);
       // A search seen running here has finished: say so wherever the user is.
       if (watchedRun === run.id && !running && !location.hash.startsWith('#/search')) {
-        toast(`Search finished. ${resultText(run)}`, run.state === 'failed' ? 'error' : 'info', {
-          label: 'See matches',
+        toast(t('Search finished. {result}', { result: resultText(run) }), run.state === 'failed' ? 'error' : 'info', {
+          label: t('See matches'),
           run: () => {
             const same = location.hash === '#/matches?tab=new';
             location.hash = '#/matches?tab=new';
@@ -91,7 +93,7 @@ function watchSetup(health) {
       const finished = after.steps.find((step, i) => step.done && !before.steps[i].done);
       const next = after.next;
       renderNav(location.hash.replace(/^#\//, '').split('?')[0], now);
-      toast(`${finished.finished} Next: ${next.what.toLowerCase()}.`, 'info', {
+      toast(t('{finished} Next: {step}.', { finished: finished.finished, step: next.what }), 'info', {
         label: next.cta,
         run: () => (location.hash = next.href),
       });
@@ -102,16 +104,22 @@ function watchSetup(health) {
 
 function renderNav(current, health) {
   const link = (key) =>
-    h('a', { href: `#/${key}`, 'aria-current': key === current ? 'page' : null }, ROUTES[key].label);
+    h(
+      'a',
+      { href: `#/${key}`, 'data-nav': key, 'aria-current': key === current ? 'page' : null },
+      t(ROUTES[key].label),
+    );
   // What you do every day first, then finding jobs, then what you set up once.
   const links = [
     link('matches'),
-    h('div', { class: 'group' }, 'Find jobs'),
+    h('div', { class: 'group' }, t('Find jobs')),
     ...['search', 'launchpad'].map(link),
-    h('div', { class: 'group' }, 'Set up'),
+    h('div', { class: 'group' }, t('Set up')),
     ...['targets', 'profile', 'answers', 'settings', 'stats'].map(link),
   ];
   const incomplete = health && !setupDone(health);
+  nav.setAttribute('aria-label', t('Main'));
+  document.getElementById('skip').textContent = t('Skip to content');
   fill(
     nav,
     h(
@@ -126,22 +134,61 @@ function renderNav(current, health) {
       ? h(
           'p',
           { class: 'restart', role: 'status' },
-          h('strong', null, 'The app was updated.'),
-          ' Press Restart in its window to finish.',
+          tParts('{updated} Press Restart in its window to finish.', {
+            updated: h('strong', null, t('The app was updated.')),
+          }),
         )
       : null,
     health ? searchStatus : null,
     incomplete ? setupLink(current, health) : null,
-    health ? null : h('p', { class: 'hint' }, 'Backend offline'),
+    health ? null : h('p', { class: 'hint' }, t('Backend offline')),
+    tabBar(current),
   );
+  nav.classList.remove('open');
 }
+
+// Narrow screens: the four everyday pages sit in a bar at the bottom, and "More" opens the rest of the menu above it.
+const TAB_BAR = ['matches', 'search', 'targets', 'profile'];
+// Shorter names there, for the languages whose page names do not fit.
+const TAB_LABEL = { matches: mark('Matches##bottom bar'), targets: mark('Target jobs##bottom bar') };
+
+function tabBar(current) {
+  const elsewhere = !TAB_BAR.includes(current) && ROUTES[current];
+  const more = h(
+    'button',
+    {
+      type: 'button',
+      class: elsewhere ? 'more here' : 'more',
+      'aria-expanded': 'false',
+      onclick: () => more.setAttribute('aria-expanded', String(nav.classList.toggle('open'))),
+    },
+    h('span', null, t('More')),
+  );
+  const tab = (key) =>
+    h(
+      'a',
+      { href: `#/${key}`, 'data-nav': key, 'aria-current': key === current ? 'page' : null },
+      h('span', null, t(TAB_LABEL[key] ?? ROUTES[key].label)),
+    );
+  return h('div', { class: 'tabbar' }, TAB_BAR.map(tab), more);
+}
+
+function closeMenu(event) {
+  if (!nav.classList.contains('open')) return;
+  if (event.type === 'keydown' ? event.key !== 'Escape' : nav.contains(event.target)) return;
+  nav.classList.remove('open');
+  nav.querySelector('.more')?.setAttribute('aria-expanded', 'false');
+}
+document.addEventListener('pointerdown', closeMenu);
+document.addEventListener('keydown', closeMenu);
+startSelectMenus();
 
 function setupLink(current, health) {
   const { done, total, next } = setupProgress(health);
   return h(
     'a',
     { class: 'searchstatus setupstatus', href: '#/setup', 'aria-current': current === 'setup' ? 'page' : null },
-    h('strong', null, `Setup: ${done} of ${total} done`),
+    h('strong', null, t('Setup: {done} of {total} done', { done, total })),
     h('span', null, next.what),
   );
 }
@@ -159,7 +206,7 @@ async function route() {
     health = await api.health();
   } catch (error) {
     renderNav(key, null);
-    fill(main, h('div', { class: 'page' }, h('h1', null, 'Backend not reachable'), errorNotice(error)));
+    fill(main, h('div', { class: 'page' }, h('h1', null, t('Backend not reachable')), errorNotice(error)));
     return;
   }
   if (id !== renderId) return;
@@ -186,5 +233,10 @@ async function route() {
 }
 
 addEventListener('hashchange', route);
+// A new language: the page and the menu are drawn again in it.
+addEventListener('language-changed', () => {
+  route();
+  watchSearch();
+});
 route();
 watchSearch();

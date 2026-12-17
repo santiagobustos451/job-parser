@@ -1,11 +1,12 @@
 import { api } from '../api.js';
 import { errorNotice, fill, formatDate, h, toast } from '../dom.js';
+import { t, mark } from '../i18n.js';
 
 const MODES = [
-  ['', 'Not stated'],
-  ['remote', 'Remote'],
-  ['hybrid', 'Hybrid'],
-  ['onsite', 'On-site'],
+  ['', mark('Not stated')],
+  ['remote', mark('Remote')],
+  ['hybrid', mark('Hybrid')],
+  ['onsite', mark('On-site')],
 ];
 
 const EMPTY = { title: '', company: '', location: '', workMode: null, datePosted: null, description: '' };
@@ -14,10 +15,12 @@ const nameOf = (job) => [job.title, job.company].filter(Boolean).join(', ');
 
 /** "you applied on 3 Dec 2026", "you skipped it"; null when nothing was done. */
 function doneWith(job) {
-  if (job.status === 'applied') return `you applied${job.appliedOn ? ` on ${formatDate(job.appliedOn)}` : ''}`;
-  if (job.status === 'skipped') return 'you skipped it';
-  if (job.status === 'interested') return 'marked as interested';
-  return job.archived ? 'it was archived' : null;
+  if (job.status === 'applied') {
+    return job.appliedOn ? t('you applied on {date}', { date: formatDate(job.appliedOn) }) : t('you applied');
+  }
+  if (job.status === 'skipped') return t('you skipped it');
+  if (job.status === 'interested') return t('marked as interested');
+  return job.archived ? t('it was archived') : null;
 }
 
 /**
@@ -28,21 +31,23 @@ function doneWith(job) {
 export function addJobPanel(openJob) {
   const links = h('textarea', {
     rows: 2,
-    placeholder: 'https://... (one link per line)',
-    'aria-label': 'Links to job postings',
+    placeholder: t('https://... (one link per line)'),
+    'aria-label': t('Links to job postings'),
   });
-  const read = h('button', { class: 'primary', onclick: readAll }, 'Read');
+  const read = h('button', { class: 'primary', onclick: readAll }, t('Read##button'));
   const entries = h('div', { class: 'found', 'aria-live': 'polite' });
   const panel = h(
     'section',
-    { class: 'addjob stack', hidden: true, 'aria-label': 'Add a job from a link' },
-    h('p', { class: 'field-title' }, 'Paste the link to a job posting'),
+    { class: 'addjob stack', hidden: true, 'aria-label': t('Add a job from a link') },
+    h('p', { class: 'field-title' }, t('Paste the link to a job posting')),
     links,
     h('div', { class: 'row' }, read),
     h(
       'p',
       { class: 'help' },
-      'You check the details before anything is saved. A browser window may open for a moment while the page is read.',
+      t(
+        'You check the details before anything is saved. A browser window may open for a moment while the page is read.',
+      ),
     ),
     entries,
   );
@@ -56,13 +61,13 @@ export function addJobPanel(openJob) {
         if (!panel.hidden) links.focus();
       },
     },
-    'Add a job from a link',
+    t('Add a job from a link'),
   );
 
   async function readAll() {
     const found = [...new Set(links.value.split(/\s+/).filter(Boolean))];
     if (found.length === 0) {
-      toast('Paste a link first', 'error');
+      toast(t('Paste a link first'), 'error');
       return;
     }
     links.value = '';
@@ -70,7 +75,7 @@ export function addJobPanel(openJob) {
     const queue = found.map((url) => {
       const entry = h('div', { class: 'stack' });
       entries.append(entry);
-      waiting(entry, url, 'Waiting...');
+      waiting(entry, url, t('Waiting...'));
       return { url, entry };
     });
     // One at a time: they share the browser window and the model.
@@ -80,7 +85,7 @@ export function addJobPanel(openJob) {
 
   const linkLine = (url) => h('p', { class: 'help link' }, url);
   const waiting = (entry, url, text) => fill(entry, h('p', { role: 'status' }, text), linkLine(url));
-  const dismiss = (entry, label = 'Close') => h('button', { class: 'quiet', onclick: () => entry.remove() }, label);
+  const dismiss = (entry, label = t('Close')) => h('button', { class: 'quiet', onclick: () => entry.remove() }, label);
 
   const openButton = (entry, job) =>
     h(
@@ -91,11 +96,11 @@ export function addJobPanel(openJob) {
           openJob(job.jobId);
         },
       },
-      'Open it',
+      t('Open it'),
     );
 
   async function readOne(entry, url, text) {
-    waiting(entry, url, 'Reading the page. This can take up to a minute...');
+    waiting(entry, url, t('Reading the page. This can take up to a minute...'));
     let result;
     try {
       result = await api.readJobLink(url, text);
@@ -107,7 +112,7 @@ export function addJobPanel(openJob) {
         h(
           'div',
           { class: 'row' },
-          h('button', { onclick: () => readOne(entry, url, text) }, 'Try again'),
+          h('button', { onclick: () => readOne(entry, url, text) }, t('Try again')),
           dismiss(entry),
         ),
       );
@@ -124,10 +129,15 @@ export function addJobPanel(openJob) {
           toast(error.message, 'error');
         }
       }
-      const done = moved ? 'now marked as interested' : doneWith(result.known);
+      const done = moved ? t('now marked as interested') : doneWith(result.known);
+      const job = nameOf(result.known);
       fill(
         entry,
-        h('p', null, `Already in your list: ${nameOf(result.known)}${done ? ` (${done})` : ''}.`),
+        h(
+          'p',
+          null,
+          done ? t('Already in your list: {job} ({done}).', { job, done }) : t('Already in your list: {job}.', { job }),
+        ),
         h('div', { class: 'row' }, openButton(entry, result.known), dismiss(entry)),
       );
     } else if (result.draft) {
@@ -138,11 +148,11 @@ export function addJobPanel(openJob) {
   }
 
   function drawProblem(entry, url, problem, text = '') {
-    const pasted = h('textarea', { rows: 6, value: text, 'aria-label': 'Text of the job page' });
+    const pasted = h('textarea', { rows: 6, value: text, 'aria-label': t('Text of the job page') });
     fill(
       entry,
       h('div', { class: 'notice' }, problem),
-      h('a', { class: 'link', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Open the page'),
+      h('a', { class: 'link', href: url, target: '_blank', rel: 'noopener noreferrer' }, t('Open the page')),
       pasted,
       h(
         'div',
@@ -154,16 +164,16 @@ export function addJobPanel(openJob) {
             onclick: () =>
               pasted.value.trim()
                 ? readOne(entry, url, pasted.value)
-                : toast('Paste the text of the page first', 'error'),
+                : toast(t('Paste the text of the page first'), 'error'),
           },
-          'Read this text',
+          t('Read this text'),
         ),
         h(
           'button',
           { onclick: () => drawForm(entry, { ...EMPTY, url, description: pasted.value.trim() }, {}) },
-          'Fill in by hand',
+          t('Fill in by hand'),
         ),
-        text ? null : h('button', { onclick: () => readOne(entry, url) }, 'Try again'),
+        text ? null : h('button', { onclick: () => readOne(entry, url) }, t('Try again')),
         dismiss(entry),
       ),
     );
@@ -177,20 +187,20 @@ export function addJobPanel(openJob) {
     const mode = h(
       'select',
       { value: draft.workMode ?? '' },
-      MODES.map(([value, label]) => h('option', { value }, label)),
+      MODES.map(([value, label]) => h('option', { value }, t(label))),
     );
     const posted = h('input', { type: 'date', value: draft.datePosted ?? '' });
     const description = h('textarea', { rows: 10, value: draft.description });
-    const save = h('button', { class: 'primary', onclick: submit }, 'Save and rate');
+    const save = h('button', { class: 'primary', onclick: submit }, t('Save and rate'));
 
     async function submit() {
       if (!title.value.trim()) {
-        toast('The job needs a title', 'error');
+        toast(t('The job needs a title'), 'error');
         title.focus();
         return;
       }
       save.disabled = true;
-      save.textContent = 'Saving and rating...';
+      save.textContent = t('Saving and rating...');
       try {
         const result = await api.addJob({
           ...draft,
@@ -201,18 +211,24 @@ export function addJobPanel(openJob) {
           datePosted: posted.value || null,
           description: description.value,
         });
-        const score = result.rank === null ? '' : ` Score: ${Math.round(result.rank)}`;
-        toast(result.state === 'known' ? 'That job was already in your list' : `Added to your matches.${score}`);
+        toast(
+          result.state === 'known'
+            ? t('That job was already in your list')
+            : result.rank === null
+              ? t('Added to your matches.')
+              : t('Added to your matches. Score: {score}', { score: Math.round(result.rank) }),
+        );
         entry.remove();
         await openJob(result.jobId);
       } catch (error) {
         toast(error.message, 'error');
         save.disabled = false;
-        save.textContent = 'Save and rate';
+        save.textContent = t('Save and rate');
       }
     }
 
     const done = similar ? doneWith(similar) : null;
+    const job = similar ? nameOf(similar) : '';
     fill(
       entry,
       similar
@@ -222,7 +238,14 @@ export function addJobPanel(openJob) {
             h(
               'p',
               null,
-              `This looks like a job already in your list: ${nameOf(similar)}${done ? ` (${done})` : ''}. It may be the same one, posted again.`,
+              done
+                ? t(
+                    'This looks like a job already in your list: {job} ({done}). It may be the same one, posted again.',
+                    { job, done },
+                  )
+                : t('This looks like a job already in your list: {job}. It may be the same one, posted again.', {
+                    job,
+                  }),
             ),
             h('div', { class: 'row' }, openButton(entry, similar)),
           )
@@ -234,11 +257,11 @@ export function addJobPanel(openJob) {
             warnings.map((w) => h('p', { style: 'margin:0' }, w)),
           )
         : null,
-      h('div', { class: 'two' }, field('Job title', title), field('Company', company)),
-      h('div', { class: 'two' }, field('Place', place), field('How you would work', mode)),
-      field('Posted on', posted),
-      field('Job description', description),
-      h('div', { class: 'row' }, save, dismiss(entry, 'Discard')),
+      h('div', { class: 'two' }, field(t('Job title'), title), field(t('Company'), company)),
+      h('div', { class: 'two' }, field(t('Place'), place), field(t('How you would work'), mode)),
+      field(t('Posted on'), posted),
+      field(t('Job description'), description),
+      h('div', { class: 'row' }, save, dismiss(entry, t('Discard'))),
       linkLine(draft.url),
     );
   }

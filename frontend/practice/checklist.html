@@ -11,25 +11,25 @@
   <body>
     <header>
       <div class="wrap bar">
-        <h1>Manual and checklist</h1>
+        <h1 id="heading">Manual and checklist</h1>
         <p id="count" role="status"></p>
         <button id="copy" class="primary">Copy report</button>
         <progress id="progress" aria-label="Steps done"></progress>
       </div>
     </header>
     <main class="wrap">
-      <p class="lead">
+      <p class="lead" id="lead">
         Every function of the app, with how to use it and how to tell that it works. Mark each one as you try it. If
         something breaks, write what you saw, then press Copy report and paste it to Claude. Your marks are saved in
         this browser.
       </p>
       <details class="how">
-        <summary>Words used here</summary>
+        <summary id="words-title">Words used here</summary>
         <dl id="words"></dl>
       </details>
       <div class="only">
-        <label><input type="checkbox" id="manual" /> Open all instructions</label>
-        <label><input type="checkbox" id="todo" /> Show only what is left</label>
+        <label><input type="checkbox" id="manual" /> <span id="manual-label">Open all instructions</span></label>
+        <label><input type="checkbox" id="todo" /> <span id="todo-label">Show only what is left</span></label>
       </div>
       <div id="sections"></div>
       <button id="reset" class="quiet">Clear all marks</button>

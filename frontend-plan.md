@@ -57,3 +57,11 @@ The frontend is a separate application that only consumes the backend JSON API d
 - Search: the latest search (or one picked with "Show" under Recent searches) is drawn as its stages in order (`js/search-stages.js`): the job boards with what each is doing or gave, then each target with found / fit / new / seen before / rated, then how it ended. The stage a failed search stopped at is marked.
 - Matches: job detail shows which model rated it; a model picker sits next to "Write with API" (default: the writing model).
 - Targets form: the AI buttons are disabled, with a link to settings, when there is no everyday model.
+
+## Languages (EN / ES / PT)
+
+- `js/i18n.js`: the English sentence in the code is the key (`t('Save')`); `js/i18n/es.js` and `js/i18n/pt.js` hold the translations, with a short glossary at the top of each. A missing key shows the English. `tn` for one/several, `tParts` for a sentence with a link in it, `mark` for lists written at the top of a file.
+- The language is chosen under Settings > Appearance, kept in `localStorage` (`lang`) and set on `<html lang>` before the first paint. First visit: the browser's language when it is Spanish or Portuguese, otherwise English. Changing it draws the current page again.
+- Only what is read is translated. Stored values, option values, statuses, region names and search words stay as they are, and nothing sent to the API carries the language: searching and matching are the same in all three.
+- Backend messages: a few common errors are translated by `error.code` in `js/api.js`; the rest, and anything a model wrote, is shown as it came.
+- Check: `node scripts/check-i18n.ts` in `backend/`.

@@ -4,6 +4,7 @@
 // Nothing replaces the saved CV until Save is pressed.
 import { api } from '../api.js';
 import { errorNotice, fill, formatDate, h, toast } from '../dom.js';
+import { getLanguage, mark, t, tn, tParts } from '../i18n.js';
 
 const MAX_PDF = 8 * 1024 * 1024;
 const MAX_PICTURE = 5 * 1024 * 1024;
@@ -11,52 +12,55 @@ const MAX_PICTURES_PER_TURN = 9 * 1024 * 1024;
 /** Pasted text longer than this becomes an attachment, not part of the message. */
 const LONG_PASTE = 600;
 const TYPES = [
-  ['employment', 'Job'],
-  ['freelance', 'Freelance'],
-  ['project', 'Project'],
-  ['teaching', 'Teaching'],
-  ['internship', 'Internship'],
-  ['other', 'Other'],
+  ['employment', mark('Job##kind of experience')],
+  ['freelance', mark('Freelance')],
+  ['project', mark('Project')],
+  ['teaching', mark('Teaching')],
+  ['internship', mark('Internship')],
+  ['other', mark('Other')],
 ];
 const STATUSES = [
-  ['completed', 'Finished'],
-  ['in_progress', 'Studying now'],
-  ['paused', 'Paused'],
+  ['completed', mark('Finished##studies')],
+  ['in_progress', mark('Studying now')],
+  ['paused', mark('Paused')],
 ];
 
 const SECTIONS = {
-  identity: 'Your details',
-  experience: 'Experience',
-  education: 'Education',
-  skills: 'Skill group',
-  languages: 'Language',
+  identity: mark('Your details'),
+  experience: mark('Experience'),
+  education: mark('Education'),
+  skills: mark('Skill group'),
+  languages: mark('Language'),
 };
 const FIELDS = {
-  name: 'name',
-  location: 'city and country',
-  headline: 'headline',
-  email: 'email',
-  phone: 'phone',
-  organization: 'company or client',
-  role: 'role',
-  startDate: 'start date',
-  endDate: 'end date',
-  description: 'what you did',
-  institution: 'where',
-  title: 'degree or course',
-  category: 'group name',
-  items: 'skills',
-  language: 'language',
-  level: 'level',
+  name: mark('name'),
+  location: mark('city and country'),
+  headline: mark('headline'),
+  email: mark('email'),
+  phone: mark('phone'),
+  organization: mark('company or client'),
+  role: mark('role'),
+  startDate: mark('start date'),
+  endDate: mark('end date'),
+  description: mark('what you did'),
+  institution: mark('where'),
+  title: mark('degree or course'),
+  category: mark('group name'),
+  items: mark('skills'),
+  language: mark('language'),
+  level: mark('level'),
 };
 
 /** "education[0].startDate: must be a non-empty string" in words. */
 function issueText({ path, message }) {
   const found = /^(\w+)(?:\[(\d+)\])?(?:\.(\w+))?/.exec(path);
   if (!found || !SECTIONS[found[1]]) return `${path}: ${message}`;
-  const where = `${SECTIONS[found[1]]}${found[2] ? ` ${Number(found[2]) + 1}` : ''}`;
-  const what = found[3] ? `, ${FIELDS[found[3]] ?? found[3]}` : '';
-  return `${where}${what}: ${/non-empty/.test(message) ? 'missing' : message}`;
+  const section = t(SECTIONS[found[1]]);
+  const where = found[2] ? t('{section} {number}', { section, number: String(Number(found[2]) + 1) }) : section;
+  const problem = /non-empty/.test(message) ? t('missing') : message;
+  if (!found[3]) return t('{where}: {problem}', { where, problem });
+  const field = FIELDS[found[3]] ? t(FIELDS[found[3]]) : found[3];
+  return t('{where}, {field}: {problem}', { where, field, problem });
 }
 
 const emptyDraft = () => ({
@@ -95,13 +99,17 @@ const base64Of = (file) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
-    reader.onerror = () => reject(new Error(`${file.name} could not be opened`));
+    reader.onerror = () => reject(new Error(t('{name} could not be opened', { name: file.name })));
     reader.readAsDataURL(file);
   });
 
 const isLink = (text) => /^https?:\/\/\S+$/i.test(text.trim());
 const period = (item) =>
-  item.startDate ? `${item.startDate} – ${item.endDate || 'now'}` : item.endDate || 'No dates yet';
+  item.startDate ? `${item.startDate} – ${item.endDate || t('now##end date')}` : item.endDate || t('No dates yet');
+
+/** The name the app gives to text pasted as an attachment. It is sent to the model in English and shown translated. */
+const PASTED = mark('Pasted text');
+const shownName = (name) => (name === PASTED ? t(PASTED) : name);
 
 /** `**bold**` inside a line of the model's reply. */
 const inline = (line) =>
@@ -152,24 +160,34 @@ function capability(settings) {
     return {
       model,
       pictures: false,
-      why: 'Pictures are not used while your contact details are kept from the model, because the app cannot check a picture for them. You can change that under Privacy in settings.',
-      short: 'Pictures are off while your contact details are kept from the model (Settings, Privacy).',
+      why: t(
+        'Pictures are not used while your contact details are kept from the model, because the app cannot check a picture for them. You can change that under Privacy in settings.',
+      ),
+      short: t('Pictures are off while your contact details are kept from the model (Settings, Privacy).'),
     };
   }
   if (model.images === false) {
-    const why = `${model.label} cannot read pictures. Paste the text instead.`;
-    return { model, pictures: false, why, short: 'This model cannot read pictures.' };
+    const why = t('{model} cannot read pictures. Paste the text instead.', { model: model.label });
+    return { model, pictures: false, why, short: t('This model cannot read pictures.') };
   }
   return {
     model,
     pictures: true,
-    short: model.images === true ? 'Pictures work too.' : '',
+    short: model.images === true ? t('Pictures work too.') : '',
     why:
       model.images === true
-        ? 'It reads pictures too.'
-        : 'Whether it reads pictures is not checked yet: the first picture you add will tell.',
+        ? t('It reads pictures too.')
+        : t('Whether it reads pictures is not checked yet: the first picture you add will tell.'),
   };
 }
+
+/**
+ * The screen as it was left, so that going to another screen and back loses nothing: the conversation, what is
+ * attached or typed, a reply still on its way, and the profile changes not saved yet. Kept in memory only, so a
+ * reload of the page starts clean. It is dropped when there is nothing in it, when the models or the privacy
+ * setting changed, or when the saved profile is no longer the one it was built from.
+ */
+let kept = null;
 
 /**
  * @param {{ current: object | null, savedAt: string | null, onReplaced: () => void }} options
@@ -183,9 +201,20 @@ export async function builder({ current, savedAt, onReplaced }) {
   } catch (error) {
     return errorNotice(error);
   }
+  const madeWith = JSON.stringify([settings.llm.slots, settings.llm.models, settings.privacy]);
+  if (kept && kept.madeWith === madeWith && kept.savedAt() === savedAt && kept.worthKeeping()) {
+    // A chat with work in it is never thrown away for a new language: it stays as it was built.
+    if (kept.language !== getLanguage()) {
+      kept.language = getLanguage();
+      toast(t('This chat stays in the language it started in, so nothing is lost. A reload starts a new one.'));
+    }
+    kept.comeBack(onReplaced);
+    return kept.root;
+  }
+  kept = null;
   let can = capability(settings);
-  /** Which of the two models answers here, in the words Settings uses. */
-  const slotName = settings.llm.slots.strong ? 'Writing model' : 'Everyday model';
+  /** Which of the two models answers here: the writing one, or the everyday one. */
+  const writing = !!settings.llm.slots.strong;
 
   let draft = current ? copy(current) : null;
   let contacts = { emails: [], phones: [], links: [] };
@@ -225,9 +254,10 @@ export async function builder({ current, savedAt, onReplaced }) {
     for (const file of files) {
       const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
       const refuse = (problem) => pending.push({ kind: pdf ? 'pdf' : 'image', name: file.name, text: '', problem });
-      if (!pdf && !file.type.startsWith('image/')) refuse('Only PDFs and pictures can be added as files.');
+      if (!pdf && !file.type.startsWith('image/')) refuse(t('Only PDFs and pictures can be added as files.'));
       else if (!pdf && !can.pictures) refuse(can.why);
-      else if (file.size > (pdf ? MAX_PDF : MAX_PICTURE)) refuse(`This file is too large (over ${pdf ? 8 : 5} MB).`);
+      else if (file.size > (pdf ? MAX_PDF : MAX_PICTURE))
+        refuse(t('This file is too large (over {size} MB).', { size: pdf ? 8 : 5 }));
       else {
         try {
           await addMaterial(
@@ -243,7 +273,7 @@ export async function builder({ current, savedAt, onReplaced }) {
   }
 
   const addLink = (url) => addMaterial({ kind: 'link', url }, url.replace(/^https?:\/\/(www\.)?/i, ''));
-  const addText = (text) => addMaterial({ kind: 'text', text }, 'Pasted text');
+  const addText = (text) => addMaterial({ kind: 'text', text }, PASTED);
 
   const picker = h('input', {
     type: 'file',
@@ -261,7 +291,7 @@ export async function builder({ current, savedAt, onReplaced }) {
 
   const say = h('textarea', {
     rows: 1,
-    'aria-label': 'Your message',
+    'aria-label': t('Your message'),
     oninput: () => {
       grow();
       drawSend();
@@ -296,13 +326,13 @@ export async function builder({ current, savedAt, onReplaced }) {
   }
   const sendButton = h(
     'button',
-    { type: 'button', class: 'send', 'aria-label': 'Send', title: 'Send (Enter)', onclick: () => send() },
+    { type: 'button', class: 'send', 'aria-label': t('Send'), title: t('Send (Enter)'), onclick: () => send() },
     '↑',
   );
   const linkBox = h('input', {
     type: 'url',
-    placeholder: 'https://… then press Enter',
-    'aria-label': 'Link to add',
+    placeholder: t('https://… then press Enter'),
+    'aria-label': t('Link to add'),
     onkeydown: (event) => {
       if (event.key === 'Escape') toggleLink(false);
       if (event.key !== 'Enter') return;
@@ -334,13 +364,16 @@ export async function builder({ current, savedAt, onReplaced }) {
           h(
             'span',
             { class: 'chiptext' },
-            h('b', null, m.name),
+            h('b', null, shownName(m.name)),
             h(
               'small',
               null,
               m.reading
-                ? 'Reading…'
-                : (m.problem ?? (m.kind === 'image' ? 'Picture' : `${m.text.length.toLocaleString()} characters read`)),
+                ? t('Reading…')
+                : (m.problem ??
+                    (m.kind === 'image'
+                      ? t('Picture')
+                      : tn(m.text.length, '{n} character read', '{n} characters read'))),
             ),
           ),
           h(
@@ -348,8 +381,8 @@ export async function builder({ current, savedAt, onReplaced }) {
             {
               type: 'button',
               class: 'x',
-              'aria-label': `Remove ${m.name}`,
-              title: 'Remove',
+              'aria-label': t('Remove {name}', { name: shownName(m.name) }),
+              title: t('Remove'),
               onclick: () => {
                 pending = pending.filter((other) => other !== m);
                 drawComposer();
@@ -362,33 +395,35 @@ export async function builder({ current, savedAt, onReplaced }) {
     );
     chips.hidden = !pending.length;
     say.placeholder = !can.model
-      ? 'Add a model in settings to chat'
+      ? t('Add a model in settings to chat')
       : draft
-        ? 'Answer, or say what to change'
-        : 'Tell it about your work, or add a CV';
+        ? t('Answer, or say what to change')
+        : t('Tell it about your work, or add a CV');
     say.disabled = !can.model;
     drawSend();
   }
 
   // ---- Conversation ----
 
+  // What a suggestion puts in the message box is sent to the model: it stays in English.
   const suggestions = () =>
     current
       ? [
-          ['Add a new job', () => prefill('Add my new job: ')],
-          ['Add a course or project', () => prefill('Add this: ')],
-          ['Add a document', () => picker.click()],
+          [t('Add a new job'), () => prefill('Add my new job: ')],
+          [t('Add a course or project'), () => prefill('Add this: ')],
+          [t('Add a document'), () => picker.click()],
           [
-            'Tighten my descriptions',
+            t('Tighten my descriptions'),
             () => prefill('Make the descriptions of my experience shorter and more concrete.'),
           ],
-          ['Set up a job search', () => prefill('I am looking for ')],
+          [t('Set up a job search'), () => prefill('I am looking for ')],
         ]
       : [
-          ['Add a CV as PDF', () => picker.click()],
-          ['Add a link', () => toggleLink(true)],
-          ['Write it from scratch', () => prefill('I work as ')],
+          [t('Add a CV as PDF'), () => picker.click()],
+          [t('Add a link'), () => toggleLink(true)],
+          [t('Write it from scratch'), () => prefill('I work as ')],
         ];
+  /** Text for the model, never translated: it writes the CV, and drafts targets, in the language it is written to. */
   function prefill(text) {
     say.value = text;
     grow();
@@ -419,7 +454,8 @@ export async function builder({ current, savedAt, onReplaced }) {
         allowUnspecifiedRemote: like?.allowUnspecifiedRemote ?? true,
         enabled: true,
       });
-      target.saved = like ? `It looks in the same places as "${like.name}".` : 'It has no places set yet.';
+      target.like = like ? like.name : null;
+      target.saved = true;
     } catch (error) {
       target.problem = error.message;
     }
@@ -430,24 +466,31 @@ export async function builder({ current, savedAt, onReplaced }) {
   /** A job search the chat drafted from what the person said they want. Saved only when they press the button. */
   function targetCard(target) {
     const some = (list) =>
-      list.length > 8 ? `${list.slice(0, 8).join(', ')} and ${list.length - 8} more` : list.join(', ');
+      list.length > 8
+        ? t('{list} and {n} more', { list: list.slice(0, 8).join(', '), n: list.length - 8 })
+        : list.join(', ');
     const line = (label, list) => (list.length ? h('p', null, h('b', null, label), ' ', some(list)) : null);
     return h(
       'div',
       { class: 'notice wanted' },
-      h('p', { class: 'field-title' }, `Job search: ${target.name}`),
-      line('Keeps jobs whose title has:', target.searchTerms),
-      line('Searches the boards for:', [...new Set([...target.queries, ...target.queriesEs])]),
-      line('Good signs in a posting:', target.preferredKeywords),
-      line('Drops titles with:', target.excludedTitleKeywords),
+      h('p', { class: 'field-title' }, t('Job search: {name}', { name: target.name })),
+      line(t('Keeps jobs whose title has:'), target.searchTerms),
+      line(t('Searches the boards for:'), [...new Set([...target.queries, ...target.queriesEs])]),
+      line(t('Good signs in a posting:'), target.preferredKeywords),
+      line(t('Drops titles with:'), target.excludedTitleKeywords),
       target.problem ? h('p', { class: 'problem', role: 'alert' }, target.problem) : null,
       target.saved
         ? h(
             'p',
             { role: 'status' },
-            `Saved. ${target.saved} `,
-            h('a', { href: '#/targets' }, 'Review it in Target jobs'),
-            '.',
+            target.like != null
+              ? tParts('Saved. It looks in the same places as "{name}". {review}.', {
+                  name: target.like,
+                  review: h('a', { href: '#/targets' }, t('Review it in Target jobs')),
+                })
+              : tParts('Saved. It has no places set yet. {review}.', {
+                  review: h('a', { href: '#/targets' }, t('Review it in Target jobs')),
+                }),
           )
         : h(
             'div',
@@ -455,9 +498,9 @@ export async function builder({ current, savedAt, onReplaced }) {
             h(
               'button',
               { type: 'button', class: 'primary', disabled: !!target.saving, onclick: () => saveTarget(target) },
-              target.saving ? 'Saving...' : 'Save this job search',
+              target.saving ? t('Saving...') : t('Save this job search'),
             ),
-            h('span', { class: 'help' }, 'Nothing is searched until you run a search.'),
+            h('span', { class: 'help' }, t('Nothing is searched until you run a search.')),
           ),
     );
   }
@@ -470,13 +513,13 @@ export async function builder({ current, savedAt, onReplaced }) {
           'div',
           { class: 'hello' },
           h('img', { src: 'logo.svg', alt: '', width: 44, height: 44 }),
-          h('h1', null, 'Your CV'),
+          h('h1', null, t('Your CV')),
           h(
             'p',
             { class: 'help' },
-            'To build or change it by chatting, ',
-            h('a', { href: '#/settings' }, 'add a model in settings'),
-            '. You can still edit the profile by hand.',
+            tParts('To build or change it by chatting, {link}. You can still edit the profile by hand.', {
+              link: h('a', { href: '#/settings' }, t('add a model in settings')),
+            }),
           ),
         ),
       );
@@ -486,13 +529,17 @@ export async function builder({ current, savedAt, onReplaced }) {
           'div',
           { class: 'hello' },
           h('img', { src: 'logo.svg', alt: '', width: 44, height: 44 }),
-          h('h1', null, current ? 'What is new in your work?' : 'Let’s build your profile'),
+          h('h1', null, current ? t('What is new in your work?') : t('Let’s build your profile')),
           h(
             'p',
             { class: 'help' },
             current
-              ? 'Tell it what changed, or add a document. It updates the profile beside this chat, and you save when it looks right.'
-              : 'Add an old CV, a link or a few notes. It writes the profile, then asks about one missing thing at a time.',
+              ? t(
+                  'Tell it what changed, or add a document. It updates the profile beside this chat, and you save when it looks right.',
+                )
+              : t(
+                  'Add an old CV, a link or a few notes. It writes the profile, then asks about one missing thing at a time.',
+                ),
           ),
           h(
             'div',
@@ -503,19 +550,19 @@ export async function builder({ current, savedAt, onReplaced }) {
       );
     } else {
       const assistant = () =>
-        h('div', { class: 'who' }, h('img', { src: 'logo.svg', alt: '', width: 16, height: 16 }), 'Assistant');
+        h('div', { class: 'who' }, h('img', { src: 'logo.svg', alt: '', width: 16, height: 16 }), t('Assistant'));
       for (const m of messages) {
         const mine = m.role === 'user';
         inner.append(
           h(
             'div',
             { class: `msg ${mine ? 'mine' : 'theirs'}` },
-            mine ? h('div', { class: 'who' }, 'You') : assistant(),
+            mine ? h('div', { class: 'who' }, t('You')) : assistant(),
             m.files?.length
               ? h(
                   'div',
                   { class: 'sent' },
-                  m.files.map((name) => h('span', { class: 'chip' }, h('b', null, name))),
+                  m.files.map((name) => h('span', { class: 'chip' }, h('b', null, shownName(name)))),
                 )
               : null,
             !m.text ? null : mine ? h('p', { class: 'said' }, m.text) : h('div', { class: 'prose' }, prose(m.text)),
@@ -524,7 +571,7 @@ export async function builder({ current, savedAt, onReplaced }) {
               ? h(
                   'div',
                   { class: 'notice error', role: 'alert' },
-                  `A job search could not be drafted: ${m.targetsProblem}`,
+                  t('A job search could not be drafted: {problem}', { problem: m.targetsProblem }),
                 )
               : null,
           ),
@@ -540,7 +587,7 @@ export async function builder({ current, savedAt, onReplaced }) {
               'p',
               { class: 'working' },
               h('span', { class: 'typing', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
-              'Reading and updating your profile. This can take a minute.',
+              t('Reading and updating your profile. This can take a minute.'),
             ),
           ),
         );
@@ -570,7 +617,7 @@ export async function builder({ current, savedAt, onReplaced }) {
         h(
           'div',
           { class: 'notice error', role: 'alert' },
-          'Those pictures are too large to send together. Remove some and add them in a second round.',
+          t('Those pictures are too large to send together. Remove some and add them in a second round.'),
         ),
       );
       return;
@@ -651,17 +698,17 @@ export async function builder({ current, savedAt, onReplaced }) {
       h(
         'select',
         { value: object[key], onchange: (event) => (object[key] = event.target.value) },
-        options.map(([value, text]) => h('option', { value }, text)),
+        options.map(([value, text]) => h('option', { value }, t(text))),
       ),
     );
-  const removeButton = (list, item, what) =>
+  const removeButton = (list, item, label) =>
     h(
       'button',
       {
         type: 'button',
         class: 'x',
-        'aria-label': `Remove this ${what}`,
-        title: `Remove this ${what}`,
+        'aria-label': label,
+        title: label,
         onclick: () => {
           list.splice(list.indexOf(item), 1);
           changed();
@@ -692,18 +739,18 @@ export async function builder({ current, savedAt, onReplaced }) {
               drawPanel();
             },
           },
-          '+ Add',
+          t('+ Add'),
         ),
       ),
-      list.length ? body : h('p', { class: 'help' }, 'Nothing here yet.'),
+      list.length ? body : h('p', { class: 'help' }, t('Nothing here yet.')),
     );
 
   /** One job or study, folded to a line until it is opened. */
-  function entry(list, item, { heading, sub, what, fields }) {
+  function entry(list, item, { heading, sub, fresh, remove, fields }) {
     const title = h('b');
     const under = h('small');
     const refresh = () => {
-      title.textContent = heading(item) || `New ${what}`;
+      title.textContent = heading(item) || fresh;
       under.textContent = sub(item);
     };
     refresh();
@@ -714,7 +761,7 @@ export async function builder({ current, savedAt, onReplaced }) {
         open: unfolded.has(item),
         ontoggle: (event) => (event.target.open ? unfolded.add(item) : unfolded.delete(item)),
       },
-      h('summary', null, h('span', { class: 'chiptext' }, title, under), removeButton(list, item, what)),
+      h('summary', null, h('span', { class: 'chiptext' }, title, under), removeButton(list, item, remove)),
       h('div', { class: 'entrybody' }, fields(refresh)),
     );
   }
@@ -723,12 +770,16 @@ export async function builder({ current, savedAt, onReplaced }) {
     h(
       'div',
       { class: 'two' },
-      input(item, 'startDate', 'Started', { placeholder: '2021-03 or 2021', oninput: refresh }),
-      input(item, 'endDate', 'Ended', { placeholder: 'Empty if still going on', oninput: refresh }),
+      input(item, 'startDate', t('Started'), { placeholder: t('2021-03 or 2021'), oninput: refresh }),
+      input(item, 'endDate', t('Ended'), { placeholder: t('Empty if still going on'), oninput: refresh }),
     );
 
   function drawStatus() {
-    panelStatus.textContent = dirty ? 'Not saved' : savedAt ? `Saved ${formatDate(savedAt)}` : 'Nothing saved yet';
+    panelStatus.textContent = dirty
+      ? t('Not saved')
+      : savedAt
+        ? t('Saved {date}', { date: formatDate(savedAt) })
+        : t('Nothing saved yet');
     panelStatus.classList.toggle('unsaved', dirty);
     saveButton.disabled = !draft || !dirty;
     undoButton.hidden = !dirty;
@@ -742,7 +793,7 @@ export async function builder({ current, savedAt, onReplaced }) {
       issues = [];
       dirty = false;
       root.classList.remove('changed');
-      toast('Profile saved');
+      toast(t('Profile saved'));
       drawPanel();
     } catch (error) {
       issues = Array.isArray(error.details) ? error.details : [{ path: 'profile', message: error.message }];
@@ -751,13 +802,13 @@ export async function builder({ current, savedAt, onReplaced }) {
     }
   }
 
-  const saveButton = h('button', { type: 'button', class: 'primary', onclick: save }, 'Save profile');
+  const saveButton = h('button', { type: 'button', class: 'primary', onclick: save }, t('Save profile'));
   const undoButton = h(
     'button',
     {
       type: 'button',
-      class: 'quiet',
-      title: current ? 'Go back to your saved profile' : 'Clear the profile',
+      class: 'quiet undo',
+      title: current ? t('Go back to your saved profile') : t('Clear the profile'),
       onclick: () => {
         draft = current ? copy(current) : null;
         issues = [];
@@ -766,7 +817,7 @@ export async function builder({ current, savedAt, onReplaced }) {
         drawPanel();
       },
     },
-    'Undo changes',
+    t('Undo changes'),
   );
 
   function drawJson() {
@@ -774,8 +825,8 @@ export async function builder({ current, savedAt, onReplaced }) {
     const text = h('textarea', {
       rows: 8,
       spellcheck: 'false',
-      placeholder: 'Or paste the JSON here',
-      'aria-label': 'CV JSON',
+      placeholder: t('Or paste the JSON here'),
+      'aria-label': t('CV JSON'),
     });
     async function replace(raw) {
       let parsed;
@@ -787,14 +838,15 @@ export async function builder({ current, savedAt, onReplaced }) {
           h(
             'div',
             { class: 'notice error', role: 'alert' },
-            'That is not valid JSON. Check for missing commas or quotes.',
+            t('That is not valid JSON. Check for missing commas or quotes.'),
           ),
         );
         return;
       }
       try {
         await api.putProfile(parsed);
-        toast('CV saved');
+        toast(t('CV saved'));
+        kept = null;
         onReplaced();
       } catch (error) {
         fill(feedback, errorNotice(error));
@@ -803,24 +855,30 @@ export async function builder({ current, savedAt, onReplaced }) {
     const file = h('input', {
       type: 'file',
       accept: 'application/json,.json',
-      'aria-label': 'Choose CV file',
+      'aria-label': t('Choose CV file'),
       onchange: async () => file.files[0] && replace(await file.files[0].text()),
     });
     fill(
       panelBody,
-      h('div', { class: 'row' }, h('button', { type: 'button', onclick: drawPanel }, '← Back to the profile')),
-      h('h3', null, 'Upload a JSON file'),
-      h('p', { class: 'help' }, 'For a ready-made profile file. It replaces your saved CV at once.'),
-      h('label', { class: 'field' }, h('span', null, 'JSON file'), file),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: drawPanel }, t('← Back to the profile'))),
+      h('h3', null, t('Upload a JSON file')),
+      h('p', { class: 'help' }, t('For a ready-made profile file. It replaces your saved CV at once.')),
+      h('label', { class: 'field' }, h('span', null, t('JSON file')), file),
       text,
-      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => replace(text.value) }, 'Save pasted CV')),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { type: 'button', onclick: () => replace(text.value) }, t('Save pasted CV')),
+      ),
       feedback,
-      h('p', { class: 'field-title' }, 'Expected format'),
+      h('p', { class: 'field-title' }, t('Expected format')),
       h('pre', { class: 'desc' }, EXAMPLE),
       h(
         'p',
         { class: 'help' },
-        'Experience type: employment, freelance, project, teaching, internship or other. Education status: completed, paused or in_progress. Use null as endDate for current roles.',
+        t(
+          'Experience type: employment, freelance, project, teaching, internship or other. Education status: completed, paused or in_progress. Use null as endDate for current roles.',
+        ),
       ),
     );
   }
@@ -833,11 +891,13 @@ export async function builder({ current, savedAt, onReplaced }) {
         h(
           'div',
           { class: 'hello small' },
-          h('p', null, 'Your profile appears here.'),
+          h('p', null, t('Your profile appears here.')),
           h(
             'p',
             { class: 'help' },
-            'It is what jobs are rated against and what your applications are written from. You can correct every field before saving.',
+            t(
+              'It is what jobs are rated against and what your applications are written from. You can correct every field before saving.',
+            ),
           ),
           h(
             'div',
@@ -851,9 +911,9 @@ export async function builder({ current, savedAt, onReplaced }) {
                   drawPanel();
                 },
               },
-              'Fill it in by hand',
+              t('Fill it in by hand'),
             ),
-            h('button', { type: 'button', onclick: drawJson }, 'Upload a JSON file'),
+            h('button', { type: 'button', onclick: drawJson }, t('Upload a JSON file')),
           ),
         ),
       );
@@ -872,7 +932,7 @@ export async function builder({ current, savedAt, onReplaced }) {
         ? h(
             'div',
             { class: 'notice', role: 'status' },
-            'Still needed before it can be saved:',
+            t('Still needed before it can be saved:'),
             h(
               'ul',
               null,
@@ -887,47 +947,48 @@ export async function builder({ current, savedAt, onReplaced }) {
           type: 'text',
           class: 'bigname',
           value: id.name,
-          placeholder: 'Your name',
-          'aria-label': 'Name',
+          placeholder: t('Your name'),
+          'aria-label': t('Name'),
           oninput: (event) => (id.name = event.target.value),
         }),
         h('input', {
           type: 'text',
           class: 'headline',
           value: id.headline,
-          placeholder: 'One line that says what you do',
-          'aria-label': 'Headline',
+          placeholder: t('One line that says what you do'),
+          'aria-label': t('Headline'),
           oninput: (event) => (id.headline = event.target.value),
         }),
-        h('div', { class: 'two' }, input(id, 'location', 'City and country'), input(id, 'email', 'Email')),
-        h('div', { class: 'two' }, input(id, 'phone', 'Phone'), input(id, 'linkedin', 'LinkedIn or portfolio')),
+        h('div', { class: 'two' }, input(id, 'location', t('City and country')), input(id, 'email', t('Email'))),
+        h('div', { class: 'two' }, input(id, 'phone', t('Phone')), input(id, 'linkedin', t('LinkedIn or portfolio'))),
         settings.privacy.shareContactDetails
           ? null
-          : h('p', { class: 'help' }, 'The app fills in email, phone and link itself; the model never sees them.'),
+          : h('p', { class: 'help' }, t('The app fills in email, phone and link itself; the model never sees them.')),
       ),
 
       section(
-        'Experience',
+        t('Experience'),
         draft.experience,
         () => ({ type: 'employment', organization: '', role: '', startDate: '', endDate: null, description: [] }),
         draft.experience.map((e) =>
           entry(draft.experience, e, {
-            what: 'experience',
+            fresh: t('New experience'),
+            remove: t('Remove this experience'),
             heading: (x) => [x.role, x.organization].filter(Boolean).join(' · '),
             sub: period,
             fields: (refresh) => [
               h(
                 'div',
                 { class: 'two' },
-                input(e, 'role', 'Role', { oninput: refresh }),
-                input(e, 'organization', 'Company or client', { oninput: refresh }),
+                input(e, 'role', t('Role'), { oninput: refresh }),
+                input(e, 'organization', t('Company or client'), { oninput: refresh }),
               ),
               dates(e, refresh),
-              choice(e, 'type', 'Kind', TYPES),
+              choice(e, 'type', t('Kind'), TYPES),
               h(
                 'label',
                 { class: 'field' },
-                h('span', null, 'What you did, one thing per line'),
+                h('span', null, t('What you did, one thing per line')),
                 h('textarea', {
                   rows: Math.max(3, e.description.length + 1),
                   value: e.description.join('\n'),
@@ -940,30 +1001,31 @@ export async function builder({ current, savedAt, onReplaced }) {
       ),
 
       section(
-        'Education',
+        t('Education'),
         draft.education,
         () => ({ institution: '', title: '', status: 'completed', startDate: '', endDate: null }),
         draft.education.map((e) =>
           entry(draft.education, e, {
-            what: 'education',
+            fresh: t('New education'),
+            remove: t('Remove this education'),
             heading: (x) => [x.title, x.institution].filter(Boolean).join(' · '),
             sub: period,
             fields: (refresh) => [
               h(
                 'div',
                 { class: 'two' },
-                input(e, 'title', 'Degree or course', { oninput: refresh }),
-                input(e, 'institution', 'Where', { oninput: refresh }),
+                input(e, 'title', t('Degree or course'), { oninput: refresh }),
+                input(e, 'institution', t('Where'), { oninput: refresh }),
               ),
               dates(e, refresh),
-              choice(e, 'status', 'Status', STATUSES),
+              choice(e, 'status', t('Status'), STATUSES),
             ],
           }),
         ),
       ),
 
       section(
-        'Skills',
+        t('Skills'),
         draft.skills,
         () => ({ category: '', items: [] }),
         draft.skills.map((s) =>
@@ -973,24 +1035,24 @@ export async function builder({ current, savedAt, onReplaced }) {
             h('input', {
               type: 'text',
               value: s.category,
-              placeholder: 'Group',
-              'aria-label': 'Skill group',
+              placeholder: t('Group'),
+              'aria-label': t('Skill group'),
               oninput: (event) => (s.category = event.target.value),
             }),
             h('input', {
               type: 'text',
               value: s.items.join(', '),
-              placeholder: 'Skills, separated by commas',
-              'aria-label': 'Skills, separated by commas',
+              placeholder: t('Skills, separated by commas'),
+              'aria-label': t('Skills, separated by commas'),
               oninput: (event) => (s.items = event.target.value.split(',')),
             }),
-            removeButton(draft.skills, s, 'group'),
+            removeButton(draft.skills, s, t('Remove this group')),
           ),
         ),
       ),
 
       section(
-        'Languages',
+        t('Languages'),
         draft.languages,
         () => ({ language: '', level: '' }),
         draft.languages.map((l) =>
@@ -1000,18 +1062,18 @@ export async function builder({ current, savedAt, onReplaced }) {
             h('input', {
               type: 'text',
               value: l.language,
-              placeholder: 'Language',
-              'aria-label': 'Language',
+              placeholder: t('Language'),
+              'aria-label': t('Language'),
               oninput: (event) => (l.language = event.target.value),
             }),
             h('input', {
               type: 'text',
               value: l.level,
-              placeholder: 'Native, C1, B2…',
-              'aria-label': 'Level',
+              placeholder: t('Native, C1, B2…'),
+              'aria-label': t('Level'),
               oninput: (event) => (l.level = event.target.value),
             }),
-            removeButton(draft.languages, l, 'language'),
+            removeButton(draft.languages, l, t('Remove this language')),
           ),
         ),
       ),
@@ -1019,11 +1081,14 @@ export async function builder({ current, savedAt, onReplaced }) {
       h(
         'p',
         { class: 'help foot' },
-        'Answers for application forms, such as expected pay, are under ',
-        h('a', { href: '#/answers' }, 'Form answers'),
-        '. ',
-        h('button', { type: 'button', class: 'linklike', onclick: drawJson }, 'Upload a JSON file instead'),
-        '.',
+        tParts('Answers for application forms, such as expected pay, are under {answers}. {upload}.', {
+          answers: h('a', { href: '#/answers' }, t('Form answers')),
+          upload: h(
+            'button',
+            { type: 'button', class: 'linklike', onclick: drawJson },
+            t('Upload a JSON file instead'),
+          ),
+        }),
       ),
     );
   }
@@ -1041,7 +1106,7 @@ export async function builder({ current, savedAt, onReplaced }) {
     'section',
     {
       class: 'chatpane',
-      'aria-label': 'Conversation',
+      'aria-label': t('Conversation'),
       ondragover: (event) => event.preventDefault(),
       ondrop: (event) => {
         event.preventDefault();
@@ -1051,21 +1116,31 @@ export async function builder({ current, savedAt, onReplaced }) {
     h(
       'header',
       { class: 'panehead' },
-      h('h2', null, 'Your CV'),
+      h('h2', null, t('Your CV')),
       h(
         'a',
         {
           class: can.model ? 'modelname' : 'modelname none',
           href: '#/settings',
-          title: can.model
-            ? `The ${slotName.toLowerCase()} answers here. Change it in Settings.`
-            : 'Add a model in Settings to chat',
+          title: !can.model
+            ? t('Add a model in Settings to chat')
+            : writing
+              ? t('The writing model answers here. Change it in Settings.')
+              : t('The everyday model answers here. Change it in Settings.'),
         },
         h('i', { 'aria-hidden': 'true' }),
-        h('span', null, can.model ? `${slotName}: ${can.model.label}` : 'No model set'),
+        h(
+          'span',
+          null,
+          !can.model
+            ? t('No model set')
+            : writing
+              ? t('Writing model: {model}', { model: can.model.label })
+              : t('Everyday model: {model}', { model: can.model.label }),
+        ),
       ),
       h('span', { class: 'grow' }),
-      h('button', { type: 'button', class: 'switch', onclick: () => show('profile') }, 'Profile'),
+      h('button', { type: 'button', class: 'switch', onclick: () => show('profile') }, t('Profile')),
     ),
     thread,
     h(
@@ -1086,22 +1161,22 @@ export async function builder({ current, savedAt, onReplaced }) {
             {
               type: 'button',
               class: 'tool',
-              title: can.pictures ? 'Add PDFs or pictures' : 'Add PDFs',
+              title: can.pictures ? t('Add PDFs or pictures') : t('Add PDFs'),
               disabled: !can.model,
               onclick: () => picker.click(),
             },
-            'Add a file',
+            t('Add a file'),
           ),
           h(
             'button',
             {
               type: 'button',
               class: 'tool',
-              title: 'Add a page by its link',
+              title: t('Add a page by its link'),
               disabled: !can.model,
               onclick: () => toggleLink(),
             },
-            'Add a link',
+            t('Add a link'),
           ),
           h('span', { class: 'grow' }),
           sendButton,
@@ -1112,21 +1187,33 @@ export async function builder({ current, savedAt, onReplaced }) {
         ? h(
             'p',
             { class: 'fineprint' },
-            `Enter to send. The app reads PDFs, links and long pasted text itself and keeps none of it. ${can.short}`,
+            `${t('Enter to send. The app reads PDFs, links and long pasted text itself and keeps none of it.')} ${can.short}`,
           )
         : null,
     ),
   );
+  // Shown where one side is open at a time. It greets once, the first time it is seen (see glass.css).
+  const toChat = h(
+    'button',
+    {
+      type: 'button',
+      class: localStorage.getItem('chatGreeted') ? 'switch tochat' : 'switch tochat greet',
+      onclick: () => show('chat'),
+      onanimationstart: () => localStorage.setItem('chatGreeted', '1'),
+      onanimationend: (event) => event.animationName === 'rings' && toChat.classList.remove('greet'),
+    },
+    t('Chat##cv'),
+  );
   const profilePane = h(
     'aside',
-    { class: 'profilepane', 'aria-label': 'Your profile' },
+    { class: 'profilepane', 'aria-label': t('Your profile') },
     h(
       'header',
       { class: 'panehead' },
-      h('button', { type: 'button', class: 'switch', onclick: () => show('chat') }, '← Chat'),
-      h('h2', null, 'Profile'),
+      h('h2', null, t('Profile')),
       panelStatus,
       h('span', { class: 'grow' }),
+      toChat,
       undoButton,
       saveButton,
     ),
@@ -1139,6 +1226,21 @@ export async function builder({ current, savedAt, onReplaced }) {
   drawThread();
   drawComposer();
   drawPanel();
+  kept = {
+    root,
+    madeWith,
+    language: getLanguage(),
+    savedAt: () => savedAt,
+    worthKeeping: () => busy || dirty || messages.length > 0 || pending.length > 0 || say.value.trim() !== '',
+    comeBack(redraw) {
+      onReplaced = redraw;
+      // An element taken off the page forgets where it was scrolled to: wait until it is back on it.
+      requestAnimationFrame(() => {
+        thread.scrollTop = thread.scrollHeight;
+        grow();
+      });
+    },
+  };
   return root;
 }
 

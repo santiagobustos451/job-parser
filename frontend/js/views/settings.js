@@ -1,6 +1,16 @@
 import { api } from '../api.js';
 import { fill, errorNotice, h, toast } from '../dom.js';
 import { EFFECTS, getEffects, setEffects } from '../effects.js';
+import { LANGUAGES, getLanguage, mark, setLanguage, t } from '../i18n.js';
+
+/** What each section's Save button says when it worked. */
+const SAVED = {
+  Models: mark('Models saved'),
+  'Search settings': mark('Search settings saved'),
+  'Browser window': mark('Browser window saved'),
+  'Daily digest': mark('Daily digest saved'),
+  Privacy: mark('Privacy saved'),
+};
 
 const BASE_URLS = [
   ['https://api.openai.com/v1', 'OpenAI'],
@@ -17,12 +27,12 @@ function modelsSection(initial) {
   const listHost = h('div');
   const formHost = h('div');
   const note = h('div');
-  const cheapSelect = h('select', { 'aria-label': 'Everyday model' });
-  const strongSelect = h('select', { 'aria-label': 'Writing model' });
+  const cheapSelect = h('select', { 'aria-label': t('Everyday model') });
+  const strongSelect = h('select', { 'aria-label': t('Writing model') });
 
   function fillSelects(cheap, strong) {
     const options = () => [
-      h('option', { value: '' }, 'None'),
+      h('option', { value: '' }, t('None')),
       ...state.models.map((m) => h('option', { value: m.id }, m.label)),
     ];
     fill(cheapSelect, ...options());
@@ -33,12 +43,12 @@ function modelsSection(initial) {
     fill(
       note,
       state.models.length === 0
-        ? h('div', { class: 'notice' }, 'No models yet. Add one below to rate jobs and use the AI helpers.')
+        ? h('div', { class: 'notice' }, t('No models yet. Add one below to rate jobs and use the AI helpers.'))
         : cheapSelect.value === ''
           ? h(
               'div',
               { class: 'notice' },
-              'No everyday model is chosen, so jobs are ranked by keywords only and the AI helpers are off.',
+              t('No everyday model is chosen, so jobs are ranked by keywords only and the AI helpers are off.'),
             )
           : null,
     );
@@ -52,10 +62,22 @@ function modelsSection(initial) {
             'ul',
             { class: 'targets-list' },
             state.models.map((m) => {
-              const uses = [
-                state.slots.cheap === m.id ? 'everyday model' : null,
-                state.slots.strong === m.id ? 'writing model' : null,
-              ].filter(Boolean);
+              const uses = { cheap: state.slots.cheap === m.id, strong: state.slots.strong === m.id };
+              const facts = [
+                m.baseUrl,
+                m.hasKey ? t('key saved') : null,
+                m.images === true ? t('reads pictures') : m.images === false ? t('no pictures') : null,
+              ]
+                .filter(Boolean)
+                .join(', ');
+              const used =
+                uses.cheap && uses.strong
+                  ? t('Used as everyday model and writing model.')
+                  : uses.cheap
+                    ? t('Used as everyday model.')
+                    : uses.strong
+                      ? t('Used as writing model.')
+                      : '';
               return h(
                 'li',
                 null,
@@ -63,18 +85,14 @@ function modelsSection(initial) {
                   'div',
                   null,
                   h('div', { class: 'name' }, m.label),
-                  h(
-                    'div',
-                    { class: 'help' },
-                    `${m.baseUrl}${m.hasKey ? ', key saved' : ''}${m.images === true ? ', reads pictures' : m.images === false ? ', no pictures' : ''}${uses.length ? `. Used as ${uses.join(' and ')}.` : ''}`,
-                  ),
+                  h('div', { class: 'help' }, used ? `${facts}. ${used}` : facts),
                 ),
                 h(
                   'div',
                   { class: 'row' },
-                  h('button', { type: 'button', onclick: (e) => test(m, e.currentTarget) }, 'Test'),
-                  h('button', { type: 'button', onclick: () => showForm(m) }, 'Edit'),
-                  h('button', { type: 'button', class: 'danger', onclick: () => remove(m, uses) }, 'Remove'),
+                  h('button', { type: 'button', onclick: (e) => test(m, e.currentTarget) }, t('Test')),
+                  h('button', { type: 'button', onclick: () => showForm(m) }, t('Edit')),
+                  h('button', { type: 'button', class: 'danger', onclick: () => remove(m, uses) }, t('Remove')),
                 ),
               );
             }),
@@ -92,27 +110,40 @@ function modelsSection(initial) {
 
   async function test(model, button) {
     button.disabled = true;
-    button.textContent = 'Testing...';
+    button.textContent = t('Testing...');
     try {
       const result = await api.testModel(model.id);
-      const pictures =
-        result.images === true ? ' It reads pictures.' : result.images === false ? ' It does not read pictures.' : '';
-      toast(`${result.label} works (${result.ms} ms).${pictures}`);
+      const values = { name: result.label, ms: result.ms };
+      toast(
+        result.images === true
+          ? t('{name} works ({ms} ms). It reads pictures.', values)
+          : result.images === false
+            ? t('{name} works ({ms} ms). It does not read pictures.', values)
+            : t('{name} works ({ms} ms).', values),
+      );
       await refresh();
     } catch (error) {
       toast(error.message, 'error');
     } finally {
       button.disabled = false;
-      button.textContent = 'Test';
+      button.textContent = t('Test');
     }
   }
 
   async function remove(model, uses) {
-    const warning = uses.length ? ` Your ${uses.join(' and ')} will become empty.` : '';
-    if (!confirm(`Remove ${model.label}?${warning}`)) return;
+    const values = { name: model.label };
+    const question =
+      uses.cheap && uses.strong
+        ? t('Remove {name}? Your everyday model and writing model will become empty.', values)
+        : uses.cheap
+          ? t('Remove {name}? Your everyday model will become empty.', values)
+          : uses.strong
+            ? t('Remove {name}? Your writing model will become empty.', values)
+            : t('Remove {name}?', values);
+    if (!confirm(question)) return;
     try {
       await api.deleteModel(model.id);
-      toast('Model removed');
+      toast(t('Model removed'));
       await refresh();
     } catch (error) {
       toast(error.message, 'error');
@@ -126,13 +157,13 @@ function modelsSection(initial) {
       value: model?.baseUrl ?? '',
       placeholder: 'https://api.openai.com/v1',
     });
-    const name = h('input', { type: 'text', value: model?.model ?? '', placeholder: 'Model name' });
+    const name = h('input', { type: 'text', value: model?.model ?? '', placeholder: t('Model name') });
     const apiKey = h('input', {
       type: 'password',
       autocomplete: 'off',
       placeholder: model?.hasKey
-        ? 'Key saved. Leave blank to keep it'
-        : 'Paste your API key (leave empty for a local server)',
+        ? t('Key saved. Leave blank to keep it')
+        : t('Paste your API key (leave empty for a local server)'),
     });
     const feedback = h('div');
     async function save() {
@@ -145,7 +176,7 @@ function modelsSection(initial) {
         if (model) await api.updateModel(model.id, body);
         else await api.addModel(body);
         fill(formHost);
-        toast('Model saved');
+        toast(t('Model saved'));
         await refresh();
       } catch (error) {
         fill(feedback, errorNotice(error));
@@ -156,7 +187,7 @@ function modelsSection(initial) {
       h(
         'div',
         { class: 'block' },
-        h('h3', null, model ? `Edit ${model.label}` : 'Add a model'),
+        h('h3', null, model ? t('Edit {name}', { name: model.label }) : t('Add a model')),
         model
           ? null
           : h(
@@ -175,34 +206,36 @@ function modelsSection(initial) {
                       apiKey.value = '';
                     },
                   },
-                  'Claude Code (your Claude plan)',
+                  t('Claude Code (your Claude plan)'),
                 ),
               ),
               h(
                 'span',
                 { class: 'help' },
-                "For a Claude plan without an API key: it answers through the Claude Code program signed in on this computer. No key is needed. Model can be haiku (fast), sonnet or opus. The app's window starts the connection by itself once the model is saved.",
+                t(
+                  "For a Claude plan without an API key: it answers through the Claude Code program signed in on this computer. No key is needed. Model can be haiku (fast), sonnet or opus. The app's window starts the connection by itself once the model is saved.",
+                ),
               ),
             ),
         h(
           'div',
           { class: 'two' },
-          h('label', { class: 'field' }, h('span', null, 'API address'), baseUrl),
-          h('label', { class: 'field' }, h('span', null, 'Model'), name),
+          h('label', { class: 'field' }, h('span', null, t('API address')), baseUrl),
+          h('label', { class: 'field' }, h('span', null, t('Model')), name),
         ),
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'API key'),
+          h('span', null, t('API key')),
           apiKey,
-          h('span', { class: 'help' }, 'Stored on this computer only. It is never shown again.'),
+          h('span', { class: 'help' }, t('Stored on this computer only. It is never shown again.')),
         ),
         feedback,
         h(
           'div',
           { class: 'row' },
-          h('button', { type: 'button', class: 'primary', onclick: save }, 'Save model'),
-          h('button', { type: 'button', onclick: () => fill(formHost) }, 'Cancel'),
+          h('button', { type: 'button', class: 'primary', onclick: save }, t('Save model')),
+          h('button', { type: 'button', onclick: () => fill(formHost) }, t('Cancel')),
         ),
       ),
     );
@@ -218,8 +251,8 @@ function modelsSection(initial) {
       h(
         'div',
         null,
-        h('h2', null, 'Models'),
-        h('p', { class: 'help' }, 'Save the AI models you can use, then choose which one does each job.'),
+        h('h2', null, t('Models')),
+        h('p', { class: 'help' }, t('Save the AI models you can use, then choose which one does each job.')),
       ),
       h(
         'div',
@@ -227,30 +260,30 @@ function modelsSection(initial) {
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Everyday model'),
+          h('span', null, t('Everyday model')),
           cheapSelect,
           h(
             'span',
             { class: 'help' },
-            'Suggests search settings and rates how well jobs fit. Pick something cheap and fast.',
+            t('Suggests search settings and rates how well jobs fit. Pick something cheap and fast.'),
           ),
         ),
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Writing model (optional)'),
+          h('span', null, t('Writing model (optional)')),
           strongSelect,
           h(
             'span',
             { class: 'help' },
-            'Writes tailored resumes and cover letters. Without one, copy a prompt into any AI site.',
+            t('Writes tailored resumes and cover letters. Without one, copy a prompt into any AI site.'),
           ),
         ),
       ),
       note,
       listHost,
       formHost,
-      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => showForm(null) }, 'Add a model')),
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => showForm(null) }, t('Add a model'))),
     ),
     readSlots: () => ({ cheap: cheapSelect.value || null, strong: strongSelect.value || null }),
   };
@@ -289,18 +322,22 @@ export async function render(root) {
   const b = data.browser;
   const screenSelect = h(
     'select',
-    { 'aria-label': 'Screen for the browser window' },
-    h('option', { value: 'secondary' }, 'Second screen (or this one if there is only one)'),
-    h('option', { value: 'primary' }, 'Main screen'),
+    { 'aria-label': t('Screen for the browser window') },
+    h('option', { value: 'secondary' }, t('Second screen (or this one if there is only one)')),
+    h('option', { value: 'primary' }, t('Main screen')),
   );
   const chromePath = h('input', {
     type: 'text',
     value: b.executablePath ?? '',
-    placeholder: 'Leave blank to find Chrome or Chromium automatically',
+    placeholder: t('Leave blank to find Chrome or Chromium automatically'),
   });
   const keepOpen = h('input', { type: 'checkbox', checked: b.keepOpen });
   const screensHelp = h('span', { class: 'help' });
-  const openUrl = h('input', { type: 'url', placeholder: 'https://... (optional)', 'aria-label': 'Address to open' });
+  const openUrl = h('input', {
+    type: 'url',
+    placeholder: t('https://... (optional)'),
+    'aria-label': t('Address to open'),
+  });
   api
     .browserScreens()
     .then(({ screens }) => {
@@ -309,7 +346,9 @@ export async function render(root) {
           h(
             'option',
             { value: String(sc.index) },
-            `Display ${sc.index + 1}: ${sc.width}x${sc.height}${sc.primary ? ' (main)' : ''}`,
+            sc.primary
+              ? t('Display {number}: {size} (main)', { number: sc.index + 1, size: `${sc.width}x${sc.height}` })
+              : t('Display {number}: {size}', { number: sc.index + 1, size: `${sc.width}x${sc.height}` }),
           ),
         ),
       );
@@ -317,8 +356,14 @@ export async function render(root) {
       fill(
         screensHelp,
         screens.length
-          ? `Detected: ${screens.map((sc) => `${sc.width}x${sc.height}${sc.primary ? ' (main)' : ''}`).join(', ')}`
-          : 'Screens could not be detected, so the window opens wherever the system puts it.',
+          ? t('Detected: {screens}', {
+              screens: screens
+                .map((sc) =>
+                  sc.primary ? t('{size} (main)', { size: `${sc.width}x${sc.height}` }) : `${sc.width}x${sc.height}`,
+                )
+                .join(', '),
+            })
+          : t('Screens could not be detected, so the window opens wherever the system puts it.'),
       );
     })
     .catch(() => {
@@ -330,9 +375,9 @@ export async function render(root) {
   const botToken = h('input', {
     type: 'password',
     autocomplete: 'off',
-    placeholder: n.hasToken ? 'Saved. Type a new one to replace it' : 'Paste the token @BotFather gave you',
+    placeholder: n.hasToken ? t('Saved. Type a new one to replace it') : t('Paste the token @BotFather gave you'),
   });
-  const chatId = h('input', { type: 'text', value: n.telegramChatId, placeholder: 'Filled in by "Find my chat"' });
+  const chatId = h('input', { type: 'text', value: n.telegramChatId, placeholder: t('Filled in by "Find my chat"') });
   const digestSize = h('input', { type: 'number', min: 1, max: 50, value: n.digestSize });
   const minScore = h('input', { type: 'number', min: 0, max: 100, value: n.minScore });
 
@@ -351,7 +396,7 @@ export async function render(root) {
       await api.putSettings({ notify: notifyBody() });
       const found = await api.findTelegramChat();
       chatId.value = found.telegramChatId;
-      toast(found.name ? `Chat found: ${found.name}` : 'Chat found');
+      toast(found.name ? t('Chat found: {name}', { name: found.name }) : t('Chat found'));
     } catch (error) {
       toast(error.message, 'error');
     }
@@ -361,7 +406,7 @@ export async function render(root) {
     try {
       await api.putSettings({ notify: notifyBody() });
       await api.testTelegram();
-      toast('Test message sent');
+      toast(t('Test message sent'));
     } catch (error) {
       toast(error.message, 'error');
     }
@@ -373,7 +418,7 @@ export async function render(root) {
   async function openWindow() {
     try {
       await api.openBrowser(openUrl.value.trim());
-      toast('Browser window opened');
+      toast(t('Browser window opened'));
     } catch (error) {
       toast(error.message, 'error');
     }
@@ -395,14 +440,14 @@ export async function render(root) {
             await api.putSettings(body());
             if (name === 'Daily digest') botToken.value = '';
             fill(error);
-            toast(`${name} saved`);
+            toast(t(SAVED[name]));
           } catch (problem) {
             fill(error, errorNotice(problem));
           }
           button.disabled = false;
         },
       },
-      'Save',
+      t('Save'),
     );
     return h('div', { class: 'stack' }, error, h('div', { class: 'row' }, button));
   }
@@ -436,84 +481,95 @@ export async function render(root) {
   };
   models.el.append(saveButton('Models', sectionBody.models));
 
+  // Typing in a field that waits for its Save button: a new language draws the page again and would lose it.
+  let edited = false;
   root.append(
     h(
       'div',
-      { class: 'page' },
-      h('h1', null, 'Settings'),
+      {
+        class: 'page',
+        oninput: (event) => {
+          if (!('atOnce' in event.target.dataset)) edited = true;
+        },
+      },
+      h('h1', null, t('Settings')),
       models.el,
       h(
         'section',
         { class: 'block' },
-        h('h2', null, 'Search'),
+        h('h2', null, t('Search')),
         h(
           'fieldset',
           null,
-          h('span', { class: 'field-title' }, 'Job boards'),
+          h('span', { class: 'field-title' }, t('Job boards')),
           platforms.map((p) =>
             h(
               'label',
               { class: 'check', title: p.available ? '' : p.reason },
               p.box,
-              p.available ? p.label : `${p.label} (unavailable: ${p.reason})`,
+              p.available ? p.label : t('{board} (unavailable: {reason})', { board: p.label, reason: p.reason }),
             ),
           ),
         ),
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Country'),
+          h('span', null, t('Country')),
           country,
-          h('span', { class: 'help' }, 'Used by job boards that need a country, such as Indeed.'),
+          h('span', { class: 'help' }, t('Used by job boards that need a country, such as Indeed.')),
         ),
         h(
           'div',
           { class: 'two' },
-          h('label', { class: 'field' }, h('span', null, 'Results per query'), results),
-          h('label', { class: 'field' }, h('span', null, 'Only jobs from the last (hours)'), hours),
+          h('label', { class: 'field' }, h('span', null, t('Results per query')), results),
+          h('label', { class: 'field' }, h('span', null, t('Only jobs from the last (hours)')), hours),
         ),
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Jobs to rate with AI per target'),
+          h('span', null, t('Jobs to rate with AI per target')),
           topN,
           h(
             'span',
             { class: 'help' },
-            'Only the best-looking jobs are rated by the model. Lower this if your provider limits requests.',
+            t('Only the best-looking jobs are rated by the model. Lower this if your provider limits requests.'),
           ),
         ),
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Result pages per search (LinkedIn and browser-based boards)'),
+          h('span', null, t('Result pages per search (LinkedIn and browser-based boards)')),
           maxPages,
           h(
             'span',
             { class: 'help' },
-            'Each page has 10 to 20 jobs. More pages means slower, more polite-to-the-site searches.',
+            t('Each page has 10 to 20 jobs. More pages means slower, more polite-to-the-site searches.'),
           ),
         ),
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Search words per board, per search'),
+          h('span', null, t('Search words per board, per search')),
           maxQueries,
           h(
             'span',
             { class: 'help' },
-            'Search words from all your targets are pooled and each board gets up to this many per search. Fewer means faster searches and less chance of a board blocking you.',
+            t(
+              'Search words from all your targets are pooled and each board gets up to this many per search. Fewer means faster searches and less chance of a board blocking you.',
+            ),
           ),
         ),
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Company job boards'),
+          h('span', null, t('Company job boards')),
           companyBoards,
           h(
             'span',
             { class: 'help' },
-            'One per line, for the "Company job boards" source: greenhouse:, lever: or ashby: followed by the company name in the address of its jobs page (job-boards.greenhouse.io/gitlab is greenhouse:gitlab). Every open job there is read, not only new ones.',
+            t(
+              'One per line, for the "Company job boards" source: greenhouse:, lever: or ashby: followed by the company name in the address of its jobs page (job-boards.greenhouse.io/gitlab is greenhouse:gitlab). Every open job there is read, not only new ones.',
+            ),
           ),
         ),
         saveButton('Search settings', sectionBody.search),
@@ -524,23 +580,23 @@ export async function render(root) {
         h(
           'div',
           null,
-          h('h2', null, 'Browser window'),
+          h('h2', null, t('Browser window')),
           h(
             'p',
             { class: 'help' },
-            'Some job boards only work in a real browser window, which opens by itself while searching.',
+            t('Some job boards only work in a real browser window, which opens by itself while searching.'),
           ),
         ),
-        h('label', { class: 'field' }, h('span', null, 'Open it on'), screenSelect, screensHelp),
-        h('label', { class: 'field' }, h('span', null, 'Chrome or Chromium location'), chromePath),
-        h('label', { class: 'check' }, keepOpen, 'Keep the window open after a search finishes'),
+        h('label', { class: 'field' }, h('span', null, t('Open it on')), screenSelect, screensHelp),
+        h('label', { class: 'field' }, h('span', null, t('Chrome or Chromium location')), chromePath),
+        h('label', { class: 'check' }, keepOpen, t('Keep the window open after a search finishes')),
         h(
           'div',
           { class: 'row' },
           openUrl,
-          h('button', { type: 'button', onclick: openWindow }, 'Open browser window'),
+          h('button', { type: 'button', onclick: openWindow }, t('Open browser window')),
         ),
-        h('span', { class: 'help' }, 'Use this to look at a site yourself, or to log in or accept cookies once.'),
+        h('span', { class: 'help' }, t('Use this to look at a site yourself, or to log in or accept cookies once.')),
         saveButton('Browser window', sectionBody.browser),
       ),
       h(
@@ -549,34 +605,36 @@ export async function render(root) {
         h(
           'div',
           null,
-          h('h2', null, 'Daily digest'),
+          h('h2', null, t('Daily digest')),
           h(
             'p',
             { class: 'help' },
-            'The daily search sends its new matches to you on Telegram. In Telegram, message @BotFather, send /newbot and paste the token it gives you here. Then send your new bot any message and press "Find my chat".',
+            t(
+              'The daily search sends its new matches to you on Telegram. In Telegram, message @BotFather, send /newbot and paste the token it gives you here. Then send your new bot any message and press "Find my chat".',
+            ),
           ),
         ),
-        h('label', { class: 'field' }, h('span', null, 'Bot token'), botToken),
-        h('label', { class: 'field' }, h('span', null, 'Chat'), chatId),
+        h('label', { class: 'field' }, h('span', null, t('Bot token')), botToken),
+        h('label', { class: 'field' }, h('span', null, t('Chat')), chatId),
         h(
           'div',
           { class: 'row' },
-          h('button', { type: 'button', onclick: findChat }, 'Find my chat'),
-          h('button', { type: 'button', onclick: testTelegram }, 'Send test message'),
+          h('button', { type: 'button', onclick: findChat }, t('Find my chat')),
+          h('button', { type: 'button', onclick: testTelegram }, t('Send test message')),
         ),
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Most jobs per digest'),
+          h('span', null, t('Most jobs per digest')),
           digestSize,
-          h('span', { class: 'help' }, 'Each job is its own message with buttons. The rest wait in Matches.'),
+          h('span', { class: 'help' }, t('Each job is its own message with buttons. The rest wait in Matches.')),
         ),
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Lowest score to include'),
+          h('span', null, t('Lowest score to include')),
           minScore,
-          h('span', { class: 'help' }, 'Jobs that score below this stay in the app and are not sent.'),
+          h('span', { class: 'help' }, t('Jobs that score below this stay in the app and are not sent.')),
         ),
         saveButton('Daily digest', sectionBody.notify),
       ),
@@ -586,18 +644,22 @@ export async function render(root) {
         h(
           'div',
           null,
-          h('h2', null, 'Privacy'),
+          h('h2', null, t('Privacy')),
           h(
             'p',
             { class: 'help' },
-            'When the AI builds your profile from what you add, the app first removes emails, phone numbers and links, and fills in those fields itself. The model still sees your name, city and work history.',
+            t(
+              'When the AI builds your profile from what you add, the app first removes emails, phone numbers and links, and fills in those fields itself. The model still sees your name, city and work history.',
+            ),
           ),
         ),
-        h('label', { class: 'check' }, shareContacts, h('span', null, 'Let the model see my contact details')),
+        h('label', { class: 'check' }, shareContacts, h('span', null, t('Let the model see my contact details'))),
         h(
           'p',
           { class: 'help' },
-          'Leaving this off means more typing for you: pictures cannot be used, because the app cannot check them, and any contact detail the app misses you fill in by hand. Turn it on if you do not mind the model seeing them.',
+          t(
+            'Leaving this off means more typing for you: pictures cannot be used, because the app cannot check them, and any contact detail the app misses you fill in by hand. Turn it on if you do not mind the model seeing them.',
+          ),
         ),
         saveButton('Privacy', sectionBody.privacy),
       ),
@@ -607,21 +669,50 @@ export async function render(root) {
         h(
           'div',
           null,
-          h('h2', null, 'Appearance'),
+          h('h2', null, t('Appearance')),
           h(
             'p',
             { class: 'help' },
-            'The frosted glass, the moving light and the springy motion ask more of the computer. Turn them down if the app feels slow or the fan starts. This is kept in this browser and applies at once.',
+            t(
+              'The frosted glass, the moving light and the springy motion ask more of the computer. Turn them down if the app feels slow or the fan starts. This is kept in this browser and applies at once.',
+            ),
           ),
         ),
         h(
           'label',
           { class: 'field' },
-          h('span', null, 'Visual effects'),
+          h('span', null, t('Visual effects')),
           h(
             'select',
-            { value: getEffects(), onchange: (event) => setEffects(event.target.value) },
-            EFFECTS.map(([value, label]) => h('option', { value }, label)),
+            { value: getEffects(), 'data-at-once': true, onchange: (event) => setEffects(event.target.value) },
+            EFFECTS.map(([value, label]) => h('option', { value }, t(label))),
+          ),
+        ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, t('Language')),
+          h(
+            'select',
+            {
+              value: getLanguage(),
+              'data-at-once': true,
+              onchange: (event) => {
+                const sure =
+                  !edited ||
+                  confirm(
+                    t('Changing the language draws this page again. Changes here that are not saved yet will be lost.'),
+                  );
+                if (sure) setLanguage(event.target.value);
+                else event.target.value = getLanguage();
+              },
+            },
+            LANGUAGES.map(([value, label]) => h('option', { value }, label)),
+          ),
+          h(
+            'span',
+            { class: 'help' },
+            t('The language of the app. It does not change which jobs are searched or how they are matched.'),
           ),
         ),
       ),

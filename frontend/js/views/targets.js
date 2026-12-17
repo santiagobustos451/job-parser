@@ -1,25 +1,30 @@
 import { api } from '../api.js';
 import { fill, copyText, errorNotice, h, listFromText, tabStrip, toast } from '../dom.js';
+import { t, tParts, mark } from '../i18n.js';
 
 const POLICIES = [
-  ['remote_ok', 'Remote or in an office'],
-  ['remote_only', 'Remote only'],
-  ['onsite_only', 'In an office only'],
+  ['remote_ok', mark('Remote or in an office')],
+  ['remote_only', mark('Remote only')],
+  ['onsite_only', mark('In an office only')],
 ];
 
 const CHANGE_LABELS = {
-  name: 'Name',
-  searchTerms: 'Job titles to keep',
-  preferredKeywords: 'Useful keywords',
-  excludedTitleKeywords: 'Skip titles containing',
-  queries: 'Search words',
-  queriesEs: 'Spanish search words',
+  name: mark('Name'),
+  searchTerms: mark('Job titles to keep'),
+  preferredKeywords: mark('Useful keywords'),
+  excludedTitleKeywords: mark('Skip titles containing'),
+  queries: mark('Search words'),
+  queriesEs: mark('Spanish search words'),
 };
 
 /** The most search words a target keeps in each language. */
 const MAX_WORDS = 10;
 
-const policyLabel = (p) => POLICIES.find(([v]) => v === p)?.[1] ?? p;
+/** The label of a saved policy, in the language of the interface. The saved value is never translated. */
+const policyLabel = (p) => {
+  const label = POLICIES.find(([v]) => v === p)?.[1];
+  return label ? t(label) : p;
+};
 
 /**
  * Your target jobs on the left, the chosen one open on the right: one section
@@ -45,23 +50,23 @@ export async function render(root) {
   const inSearches = h('span');
   const sayInSearches = (enabled) => {
     inSearches.textContent = enabled
-      ? 'This target is in your searches.'
-      : 'This target is paused: searches leave it out until you press Resume.';
+      ? t('This target is in your searches.')
+      : t('This target is paused: searches leave it out until you press Resume.');
   };
 
   const list = h('div', { class: 'targetlist' });
-  const editor = h('section', { class: 'targetedit', 'aria-label': 'The chosen target job' });
+  const editor = h('section', { class: 'targetedit', 'aria-label': t('The chosen target job') });
   const status = h('span', { class: 'help savestate', role: 'status' });
-  const saveButton = h('button', { type: 'button', class: 'primary', onclick: () => save() }, 'Save target');
+  const saveButton = h('button', { type: 'button', class: 'primary', onclick: () => save() }, t('Save target'));
 
   function setDirty(value) {
     dirty = value;
-    status.textContent = dirty ? 'Not saved' : current ? 'Saved' : '';
+    status.textContent = dirty ? t('Not saved') : current ? t('Saved') : '';
     status.classList.toggle('unsaved', dirty);
     saveButton.disabled = !dirty;
   }
 
-  const leave = () => !dirty || confirm('Leave this target without saving your changes?');
+  const leave = () => !dirty || confirm(t('Leave this target without saving your changes?'));
 
   /** Reads the targets again and how many jobs each has waiting; the list works without the counts. */
   async function load() {
@@ -69,13 +74,17 @@ export async function render(root) {
     counts = new Map(await Promise.all(targets.map(async (t) => [t.id, await api.jobCounts(t.id).catch(() => null)])));
   }
 
-  async function setEnabled(t, enabled) {
+  async function setEnabled(target, enabled) {
     try {
-      await api.updateTarget(t.id, { ...t, enabled });
-      toast(enabled ? `"${t.name}" is back in your searches` : `"${t.name}" paused`);
+      await api.updateTarget(target.id, { ...target, enabled });
+      toast(
+        enabled
+          ? t('"{name}" is back in your searches', { name: target.name })
+          : t('"{name}" paused', { name: target.name }),
+      );
       await load();
       // What is being written in the editor stays as it is.
-      if (current?.id === t.id) {
+      if (current?.id === target.id) {
         current = { ...current, enabled };
         sayInSearches(enabled);
       }
@@ -86,33 +95,30 @@ export async function render(root) {
   }
 
   function drawList() {
-    const row = (t) => {
-      const n = counts.get(t.id);
-      const on = current?.id === t.id;
+    const row = (target) => {
+      const n = counts.get(target.id);
+      const on = current?.id === target.id;
       return h(
         'div',
-        { class: `targetrow${t.enabled ? '' : ' paused'}`, 'aria-current': on ? 'true' : null },
+        { class: `targetrow${target.enabled ? '' : ' paused'}`, 'aria-current': on ? 'true' : null },
         h(
           'button',
-          { type: 'button', class: 'pick', onclick: () => open(t, true) },
-          h('span', { class: 'name' }, t.name),
+          { type: 'button', class: 'pick', onclick: () => open(target, true) },
+          h('span', { class: 'name' }, target.name),
           h(
             'span',
             { class: 'help' },
-            `${policyLabel(t.remotePolicy)}${t.onsiteCities.length ? `, ${t.onsiteCities.join(', ')}` : ''}`,
+            `${policyLabel(target.remotePolicy)}${target.onsiteCities.length ? `, ${target.onsiteCities.join(', ')}` : ''}`,
           ),
           n && n.new + n.interested + n.applied === 0
-            ? h('span', { class: 'help zero' }, 'No jobs found yet')
+            ? h('span', { class: 'help zero' }, t('No jobs found yet'))
             : n
               ? h(
                   'span',
                   { class: 'help waiting' },
-                  h('b', { class: n.new ? null : 'zero' }, n.new),
-                  ' to review',
-                  h('b', { class: n.interested ? null : 'zero' }, n.interested),
-                  ' shortlisted',
-                  h('b', { class: n.applied ? null : 'zero' }, n.applied),
-                  ' applied',
+                  tParts('{n} to review', { n: h('b', { class: n.new ? null : 'zero' }, n.new) }),
+                  tParts('{n} shortlisted', { n: h('b', { class: n.interested ? null : 'zero' }, n.interested) }),
+                  tParts('{n} applied', { n: h('b', { class: n.applied ? null : 'zero' }, n.applied) }),
                 )
               : null,
         ),
@@ -121,12 +127,12 @@ export async function render(root) {
           {
             type: 'button',
             class: 'quiet toggle',
-            title: t.enabled
-              ? 'Leave it out of searches. Its jobs and settings are kept.'
-              : 'Include it in searches again',
-            onclick: () => setEnabled(t, !t.enabled),
+            title: target.enabled
+              ? t('Leave it out of searches. Its jobs and settings are kept.')
+              : t('Include it in searches again'),
+            onclick: () => setEnabled(target, !target.enabled),
           },
-          t.enabled ? 'Pause' : 'Resume',
+          target.enabled ? t('Pause') : t('Resume##a paused target'),
         ),
       );
     };
@@ -135,13 +141,13 @@ export async function render(root) {
     fill(
       list,
       targets.length === 0
-        ? h('p', { class: 'help listnote' }, 'No target jobs yet. Describe the first one and save it.')
+        ? h('p', { class: 'help listnote' }, t('No target jobs yet. Describe the first one and save it.'))
         : null,
       targets.length && !active.length
-        ? h('p', { class: 'help listnote warn' }, 'Every target is paused, so searches have nothing to look for.')
+        ? h('p', { class: 'help listnote warn' }, t('Every target is paused, so searches have nothing to look for.'))
         : null,
       active.map(row),
-      paused.length ? [h('h3', null, `Paused (${paused.length})`), paused.map(row)] : null,
+      paused.length ? [h('h3', null, t('Paused ({n})', { n: paused.length })), paused.map(row)] : null,
     );
   }
 
@@ -159,12 +165,18 @@ export async function render(root) {
   }
 
   async function remove(target) {
-    if (!confirm(`Delete "${target.name}"? Jobs already found are kept but lose their ranking for this target.`)) {
+    if (
+      !confirm(
+        t('Delete "{name}"? Jobs already found are kept but lose their ranking for this target.', {
+          name: target.name,
+        }),
+      )
+    ) {
       return;
     }
     try {
       await api.deleteTarget(target.id);
-      toast('Target deleted');
+      toast(t('Target deleted'));
       await load();
       current = undefined;
       setDirty(false);
@@ -179,14 +191,14 @@ export async function render(root) {
     const f = {
       description: h('textarea', {
         rows: 4,
-        placeholder: 'For example: Frontend or full-stack developer, React and TypeScript, mid-level or senior.',
+        placeholder: t('For example: Frontend or full-stack developer, React and TypeScript, mid-level or senior.'),
         value: target?.description ?? '',
       }),
       name: h('input', {
         type: 'text',
         class: 'titlebox',
-        placeholder: 'Name this target job',
-        'aria-label': 'Name',
+        placeholder: t('Name this target job'),
+        'aria-label': t('Name'),
         value: target?.name ?? '',
       }),
       searchTerms: h('textarea', { rows: 8, value: lines(target?.searchTerms) }),
@@ -197,7 +209,7 @@ export async function render(root) {
       policy: h(
         'select',
         { value: target?.remotePolicy ?? 'remote_ok' },
-        POLICIES.map(([v, l]) => h('option', { value: v }, l)),
+        POLICIES.map(([v, l]) => h('option', { value: v }, t(l))),
       ),
       regions: h('textarea', { rows: 5, value: lines(target?.remoteRegions) }),
       cities: h('textarea', { rows: 5, value: lines(target?.onsiteCities) }),
@@ -209,7 +221,11 @@ export async function render(root) {
     const tallies = [];
     const tally = () => tallies.forEach((write) => write());
 
-    const draftButton = h('button', { type: 'button', disabled: !aiReady, onclick: draft }, 'Suggest search settings');
+    const draftButton = h(
+      'button',
+      { type: 'button', disabled: !aiReady, onclick: draft },
+      t('Suggest search settings'),
+    );
 
     /** Writes a drafted target into the lists and shows them. */
     function useDraft(d) {
@@ -224,28 +240,28 @@ export async function render(root) {
       tally();
       setDirty(true);
       strip.show('search');
-      toast('Suggestions filled in. Review them, then save');
+      toast(t('Suggestions filled in. Review them, then save'));
     }
 
     // The same request, for an AI chat outside the app: copy it there, paste the answer back.
     const answer = h('textarea', {
       rows: 4,
-      placeholder: 'Paste the answer here',
-      'aria-label': 'The answer of the other AI',
+      placeholder: t('Paste the answer here'),
+      'aria-label': t('The answer of the other AI'),
       oninput: (event) => {
         event.stopPropagation();
         useButton.disabled = !answer.value.trim();
       },
     });
-    const copyButton = h('button', { type: 'button', onclick: copyPrompt }, 'Copy the prompt');
-    const useButton = h('button', { type: 'button', disabled: true, onclick: useAnswer }, 'Use this answer');
+    const copyButton = h('button', { type: 'button', onclick: copyPrompt }, t('Copy the prompt'));
+    const useButton = h('button', { type: 'button', disabled: true, onclick: useAnswer }, t('Use this answer'));
 
     async function copyPrompt() {
       try {
         const { prompt } = await api.draftTargetPrompt(f.description.value);
         fill(feedback);
-        if (await copyText(prompt)) toast('Prompt copied. Paste it into your AI chat');
-        else toast('The prompt could not be copied', 'error');
+        if (await copyText(prompt)) toast(t('Prompt copied. Paste it into your AI chat'));
+        else toast(t('The prompt could not be copied'), 'error');
       } catch (error) {
         fill(feedback, errorNotice(error));
       }
@@ -264,7 +280,7 @@ export async function render(root) {
     async function draft() {
       draftButton.disabled = true;
       draftButton.setAttribute('aria-busy', 'true');
-      draftButton.textContent = 'Thinking...';
+      draftButton.textContent = t('Thinking...');
       try {
         useDraft(await api.draftTarget(f.description.value));
       } catch (error) {
@@ -272,7 +288,7 @@ export async function render(root) {
       } finally {
         draftButton.disabled = !aiReady;
         draftButton.removeAttribute('aria-busy');
-        draftButton.textContent = 'Suggest search settings';
+        draftButton.textContent = t('Suggest search settings');
       }
     }
 
@@ -288,17 +304,18 @@ export async function render(root) {
       rows: 4,
       // An instruction is not part of the target: writing one leaves nothing to save.
       oninput: (event) => event.stopPropagation(),
-      placeholder: 'For example: also search for project lead roles, or drop everything about sales.',
+      placeholder: t('For example: also search for project lead roles, or drop everything about sales.'),
     });
     const reviseButton = h(
       'button',
       { type: 'button', disabled: !aiReady, onclick: () => revise(instruction.value) },
-      'Suggest changes',
+      t('Suggest changes'),
     );
     const spanishButton = h(
       'button',
+      // The instruction goes to the model as it is, in English, whatever the language of the interface.
       { type: 'button', class: 'quiet', disabled: !aiReady, onclick: () => revise('Add Spanish terms') },
-      'Add Spanish terms',
+      t('Add Spanish terms'),
     );
 
     function snapshot() {
@@ -315,7 +332,7 @@ export async function render(root) {
       const buttons = [reviseButton, spanishButton];
       buttons.forEach((b) => (b.disabled = true));
       reviseButton.setAttribute('aria-busy', 'true');
-      reviseButton.textContent = 'Thinking...';
+      reviseButton.textContent = t('Thinking...');
       try {
         const result = await api.reviseTarget(
           {
@@ -326,16 +343,19 @@ export async function render(root) {
         );
         f.name.value = result.target.name;
         for (const [k, el] of Object.entries(editable)) el.value = lines(result.target[k]);
-        const summary = result.changes.map((c) =>
-          c.field === 'name'
-            ? `${CHANGE_LABELS.name}: "${c.from}" to "${c.to}"`
-            : `${CHANGE_LABELS[c.field]}: ${[
-                c.added.length ? `added ${c.added.join(', ')}` : '',
-                c.removed.length ? `removed ${c.removed.join(', ')}` : '',
-              ]
-                .filter(Boolean)
-                .join('; ')}`,
-        );
+        const summary = result.changes.map((c) => {
+          const field = t(CHANGE_LABELS[c.field] ?? c.field);
+          if (c.field === 'name') return t('{field}: "{from}" to "{to}"', { field, from: c.from, to: c.to });
+          const added = c.added.join(', ');
+          const removed = c.removed.join(', ');
+          return added && removed
+            ? t('{field}: added {added}; removed {removed}', { field, added, removed })
+            : added
+              ? t('{field}: added {added}', { field, added })
+              : removed
+                ? t('{field}: removed {removed}', { field, removed })
+                : `${field}: `;
+        });
         fill(
           changesHost,
           summary.length
@@ -345,7 +365,7 @@ export async function render(root) {
                 h(
                   'div',
                   { class: 'row' },
-                  h('strong', null, 'Suggested changes, not saved yet'),
+                  h('strong', null, t('Suggested changes, not saved yet')),
                   h('span', { class: 'grow' }),
                   h(
                     'button',
@@ -357,7 +377,7 @@ export async function render(root) {
                         tally();
                       },
                     },
-                    'Undo',
+                    t('Undo'),
                   ),
                 ),
                 h(
@@ -366,7 +386,7 @@ export async function render(root) {
                   summary.map((line) => h('li', null, line)),
                 ),
               )
-            : h('p', { class: 'help' }, 'The AI did not suggest any changes.'),
+            : h('p', { class: 'help' }, t('The AI did not suggest any changes.')),
         );
         fill(feedback);
         tally();
@@ -379,7 +399,7 @@ export async function render(root) {
       } finally {
         buttons.forEach((b) => (b.disabled = !aiReady));
         reviseButton.removeAttribute('aria-busy');
-        reviseButton.textContent = 'Suggest changes';
+        reviseButton.textContent = t('Suggest changes');
       }
     }
 
@@ -402,7 +422,7 @@ export async function render(root) {
       saveButton.disabled = true;
       try {
         const saved = current ? await api.updateTarget(current.id, body) : await api.createTarget(body);
-        toast('Target saved');
+        toast(t('Target saved'));
         await load();
         current = targets.find((t) => t.id === saved.id) ?? saved;
         const tab = strip.current();
@@ -422,7 +442,7 @@ export async function render(root) {
       const count = h('span', { class: 'count' });
       tallies.push(() => {
         const n = listFromText(area.value).length;
-        count.textContent = most ? `${n} of ${most}` : String(n);
+        count.textContent = most ? t('{n} of {most}', { n, most }) : String(n);
         count.classList.toggle('over', Boolean(most) && n > most);
         count.classList.toggle('zero', n === 0);
       });
@@ -445,99 +465,114 @@ export async function render(root) {
 
     const panels = {
       describe: pane(
-        'Let a model write the lists for you. It never changes where you can work, and nothing is saved until you press Save target.',
+        t(
+          'Let a model write the lists for you. It never changes where you can work, and nothing is saved until you press Save target.',
+        ),
         aiReady
           ? null
           : h(
               'p',
               { class: 'notice' },
-              'The first two need an everyday model. ',
-              h('a', { href: '#/settings' }, 'Add one in settings'),
-              '. Another AI works without one.',
+              tParts('The first two need an everyday model. {link}. Another AI works without one.', {
+                link: h('a', { href: '#/settings' }, t('Add one in settings')),
+              }),
             ),
         h(
           'div',
           { class: 'groups' },
           group(
-            'Start from a description',
+            t('Start from a description'),
             field(
-              'The job you want, in your words',
+              t('The job you want, in your words'),
               f.description,
-              'Fills in the name, job titles, search words and keywords.',
+              t('Fills in the name, job titles, search words and keywords.'),
             ),
             h('div', { class: 'row' }, draftButton),
           ),
           group(
-            'Ask for a change',
+            t('Ask for a change'),
             field(
-              'What should change?',
+              t('What should change?'),
               instruction,
-              'Changes job titles, keywords and search words. You see what changed and can undo it.',
+              t('Changes job titles, keywords and search words. You see what changed and can undo it.'),
             ),
             h('div', { class: 'row' }, reviseButton, spanishButton),
           ),
           group(
-            'Use another AI',
+            t('Use another AI'),
             h(
               'p',
               { class: 'help' },
-              'The prompt holds your description, your CV without name or contact details, and the rules for the answer. Paste it into any AI chat and bring the answer back.',
+              t(
+                'The prompt holds your description, your CV without name or contact details, and the rules for the answer. Paste it into any AI chat and bring the answer back.',
+              ),
             ),
             h('div', { class: 'row' }, copyButton),
-            field('Its answer', answer, 'Fills in the name and the lists. You review them before saving.'),
+            field(t('Its answer'), answer, t('Fills in the name and the lists. You review them before saving.')),
             h('div', { class: 'row' }, useButton),
           ),
         ),
       ),
       search: pane(
-        'One item per line. The boards are asked for the search words; a job that comes back is kept when its title holds one of your job titles.',
+        t(
+          'One item per line. The boards are asked for the search words; a job that comes back is kept when its title holds one of your job titles.',
+        ),
         h(
           'div',
           { class: 'groups' },
           group(
-            'Jobs to keep',
+            t('Jobs to keep'),
             listField(
-              'Job titles to keep',
+              t('Job titles to keep'),
               f.searchTerms,
-              'In English and Spanish. Short works best: "full stack", "analista funcional".',
+              t('In English and Spanish. Short works best: "full stack", "analista funcional".'),
             ),
-            listField('Skip titles containing', f.excluded, 'A job with one of these in its title is dropped.'),
+            listField(t('Skip titles containing'), f.excluded, t('A job with one of these in its title is dropped.')),
           ),
           group(
-            'Words to search with',
+            t('Words to search with'),
             listField(
-              'Search words',
+              t('Search words'),
               f.queries,
-              'In English, general words such as "developer". For the international boards, LinkedIn, Indeed and Get on Board.',
+              t(
+                'In English, general words such as "developer". For the international boards, LinkedIn, Indeed and Get on Board.',
+              ),
               MAX_WORDS,
             ),
             listField(
-              'Spanish search words',
+              t('Spanish search words'),
               f.queriesEs,
-              'Such as "desarrollador", and names Spanish ads use as they are, such as "full stack". The only words Computrabajo and Bumeran get.',
+              t(
+                'Such as "desarrollador", and names Spanish ads use as they are, such as "full stack". The only words Computrabajo and Bumeran get.',
+              ),
               MAX_WORDS,
             ),
           ),
-          group('What ranks higher', listField('Useful keywords', f.preferred, 'Jobs that mention these rank higher.')),
+          group(
+            t('What ranks higher'),
+            listField(t('Useful keywords'), f.preferred, t('Jobs that mention these rank higher.')),
+          ),
         ),
       ),
       where: pane(
-        'Jobs outside these rules are dropped, however well they match.',
+        t('Jobs outside these rules are dropped, however well they match.'),
         h(
           'div',
           { class: 'groups' },
           group(
-            'Work type',
-            field('Jobs to keep', f.policy),
-            h('label', { class: 'check' }, f.unspecified, 'Keep remote jobs that do not say where they are open to'),
+            t('Work type'),
+            field(t('Jobs to keep'), f.policy),
+            h('label', { class: 'check' }, f.unspecified, t('Keep remote jobs that do not say where they are open to')),
           ),
-          group('Office jobs', listField('Cities you can work in', f.cities, 'One per line.')),
+          group(t('Office jobs'), listField(t('Cities you can work in'), f.cities, t('One per line.'))),
           group(
-            'Remote jobs',
+            t('Remote jobs'),
             listField(
-              'Regions you can work from',
+              t('Regions you can work from'),
               f.regions,
-              'One per line, such as a country or LATAM. Europe and Brazil also bring office jobs you would move for, when they score 75 or more.',
+              t(
+                'One per line, such as a country or LATAM. Europe and Brazil also bring office jobs you would move for, when they score 75 or more.',
+              ),
             ),
           ),
         ),
@@ -545,11 +580,11 @@ export async function render(root) {
     };
     const strip = tabStrip(
       [
-        { id: 'describe', label: 'Write it with AI', panel: panels.describe },
-        { id: 'search', label: 'What to search for', panel: panels.search },
-        { id: 'where', label: 'Where you can work', panel: panels.where },
+        { id: 'describe', label: t('Write it with AI'), panel: panels.describe },
+        { id: 'search', label: t('What to search for'), panel: panels.search },
+        { id: 'where', label: t('Where you can work'), panel: panels.where },
       ],
-      { label: 'Sections', start: target ? 'search' : 'describe' },
+      { label: t('Sections'), start: target ? 'search' : 'describe' },
     );
     const body = h('div', { class: 'workbody' }, strip.bar, feedback, changesHost, Object.values(panels));
     body.oninput = () => {
@@ -566,7 +601,7 @@ export async function render(root) {
         h(
           'button',
           { type: 'button', class: 'quiet back', onclick: () => workspace.classList.remove('editing') },
-          'All targets',
+          t('All targets'),
         ),
         f.name,
         status,
@@ -583,10 +618,10 @@ export async function render(root) {
               h(
                 'button',
                 { type: 'button', class: 'linklike danger', onclick: () => remove(target) },
-                'Delete this target',
+                t('Delete this target'),
               ),
             ]
-          : h('span', null, 'A new target joins your searches as soon as it is saved.'),
+          : h('span', null, t('A new target joins your searches as soon as it is saved.')),
       ),
     );
     if (target) sayInSearches(target.enabled);
@@ -610,13 +645,13 @@ export async function render(root) {
       { class: 'duo' },
       h(
         'aside',
-        { class: 'targetpane', 'aria-label': 'Your target jobs' },
+        { class: 'targetpane', 'aria-label': t('Your target jobs') },
         h(
           'header',
           { class: 'panehead' },
-          h('h2', null, 'Target jobs'),
+          h('h2', null, t('Target jobs')),
           h('span', { class: 'grow' }),
-          h('button', { type: 'button', onclick: () => open(null, true) }, 'Add'),
+          h('button', { type: 'button', onclick: () => open(null, true) }, t('Add')),
         ),
         list,
       ),
@@ -627,7 +662,7 @@ export async function render(root) {
   try {
     await load();
   } catch (error) {
-    fill(page, h('h1', null, 'Target jobs'), errorNotice(error));
+    fill(page, h('h1', null, t('Target jobs')), errorNotice(error));
     return;
   }
   fill(page, workspace);

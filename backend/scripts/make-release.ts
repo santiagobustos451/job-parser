@@ -30,6 +30,7 @@ const LEFT_OUT: RegExp[] = [
   /\.test\.ts$/,
   /(^|\/)__fixtures__\//,
   /^backend\/scripts\/make-/,
+  /^backend\/scripts\/check-i18n\.ts$/,
   /^backend\/(\.env\.example|\.prettierrc|\.prettierignore|tsconfig\.json)$/,
   /^research\//,
   /^\.github\//,

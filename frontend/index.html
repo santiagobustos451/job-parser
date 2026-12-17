@@ -10,10 +10,15 @@
     <script>
       // Before the first paint: how much glass and motion the person chose in Settings.
       document.documentElement.dataset.fx = localStorage.getItem('fx') || 'full';
+      // And the language: the one chosen there, or the browser's when it is Spanish or Portuguese.
+      {
+        const lang = (localStorage.getItem('lang') || navigator.language || '').slice(0, 2).toLowerCase();
+        document.documentElement.lang = lang === 'es' || lang === 'pt' ? lang : 'en';
+      }
     </script>
   </head>
   <body>
-    <a class="skip" href="#main">Skip to content</a>
+    <a class="skip" href="#main" id="skip">Skip to content</a>
     <div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="shell">
       <nav class="rail" aria-label="Main" id="nav"></nav>

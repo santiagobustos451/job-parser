@@ -2,8 +2,9 @@ import { api } from '../api.js';
 import { fill, errorNotice, formatDateTime, h, toast } from '../dom.js';
 import { newJobs, progressText, resultText } from '../search-status.js';
 import { stagesView, timingText } from '../search-stages.js';
+import { formatList, t, tn, tParts, mark } from '../i18n.js';
 
-const STATE = { pending: 'Waiting', running: 'Searching', done: 'Done', failed: 'Failed' };
+const STATE = { pending: mark('Waiting'), running: mark('Searching'), done: mark('Done'), failed: mark('Failed') };
 
 export async function render(root) {
   const page = h('div', { class: 'page roomy' });
@@ -11,9 +12,9 @@ export async function render(root) {
   let timer = null;
   let stopped = false;
 
-  const button = h('button', { class: 'primary' }, 'Search for new jobs');
-  const rescore = h('button', null, 'Rate saved jobs');
-  const rerate = h('button', null, 'Replace the ratings');
+  const button = h('button', { class: 'primary' }, t('Search for new jobs'));
+  const rescore = h('button', null, t('Rate saved jobs'));
+  const rerate = h('button', null, t('Replace the ratings'));
   const status = h('div', { class: 'stack card run' });
   // Kept between redraws, so that it stays open while the numbers change.
   const details = h('details', { class: 'options problems' });
@@ -24,9 +25,9 @@ export async function render(root) {
 
   let targets = [];
   let browserBoards = [];
-  let modelLabel = 'the current model';
+  let modelLabel = t('the current model');
   let hasModel = true;
-  const picker = h('select', { 'aria-label': 'Target' }, h('option', { value: '' }, 'All active targets'));
+  const picker = h('select', { 'aria-label': t('Target') }, h('option', { value: '' }, t('All active targets')));
 
   function setBusy(busy) {
     button.disabled = rescore.disabled = busy;
@@ -55,7 +56,15 @@ export async function render(root) {
   rerate.onclick = () => {
     if (
       confirm(
-        `Rate the best jobs of ${picker.value ? 'this target' : 'every active target'} again with ${modelLabel}? This uses your AI provider and can take a few minutes. Existing ratings are replaced.`,
+        picker.value
+          ? t(
+              'Rate the best jobs of this target again with {model}? This uses your AI provider and can take a few minutes. Existing ratings are replaced.',
+              { model: modelLabel },
+            )
+          : t(
+              'Rate the best jobs of every active target again with {model}? This uses your AI provider and can take a few minutes. Existing ratings are replaced.',
+              { model: modelLabel },
+            ),
       )
     )
       start(false, true);
@@ -76,7 +85,11 @@ export async function render(root) {
       h(
         'h2',
         null,
-        run.state === 'running' ? 'Search in progress' : run.state === 'done' ? 'Search finished' : 'Search failed',
+        run.state === 'running'
+          ? t('Search in progress')
+          : run.state === 'done'
+            ? t('Search finished')
+            : t('Search failed'),
       ),
       h('p', { class: 'lead', role: 'status' }, run.state === 'running' ? `${progressText(run)}.` : resultText(run)),
       h('p', { class: 'help' }, timingText(run)),
@@ -84,24 +97,26 @@ export async function render(root) {
         ? h(
             'div',
             { class: 'tiles' },
-            p.scrape === false ? null : tile(p.boards ? `${p.boards.done}/${p.boards.total}` : '', 'boards answered'),
-            p.scrape === false ? null : tile(p.fetched ?? 0, 'jobs they returned'),
-            tile(kept, 'fit your targets'),
-            tile(newJobs(run), 'new to you'),
+            p.scrape === false
+              ? null
+              : tile(p.boards ? `${p.boards.done}/${p.boards.total}` : '', t('boards answered')),
+            p.scrape === false ? null : tile(p.fetched ?? 0, t('jobs they returned')),
+            tile(kept, t('fit your targets')),
+            tile(newJobs(run), t('new to you')),
           )
         : null,
       p.llm === 'not_configured'
-        ? h('div', { class: 'notice' }, 'No AI model is set, so jobs are ranked by keywords only.')
+        ? h('div', { class: 'notice' }, t('No AI model is set, so jobs are ranked by keywords only.'))
         : null,
       run.state === 'done'
-        ? h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/matches?tab=new' }, 'See matches'))
+        ? h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/matches?tab=new' }, t('See matches')))
         : null,
       rows.length ? stagesView(run, names) : run.error ? h('div', { class: 'notice error' }, run.error) : null,
       errors.length ? details : null,
     );
     fill(
       details,
-      h('summary', null, `${errors.length} problem${errors.length === 1 ? '' : 's'}`),
+      h('summary', null, tn(errors.length, '{n} problem', '{n} problems')),
       h(
         'ul',
         null,
@@ -132,7 +147,7 @@ export async function render(root) {
   function drawHistory() {
     fill(
       history,
-      runs.length ? h('h2', null, 'Recent searches') : null,
+      runs.length ? h('h2', null, t('Recent searches')) : null,
       runs.length
         ? h(
             'table',
@@ -145,13 +160,13 @@ export async function render(root) {
                   'tr',
                   null,
                   h('td', null, formatDateTime(r.startedAt.replace(' ', 'T') + 'Z')),
-                  h('td', null, STATE[r.state] ?? r.state),
-                  h('td', null, r.progress.scrape === false ? 'Rated saved jobs' : 'Searched job boards'),
+                  h('td', null, STATE[r.state] ? t(STATE[r.state]) : r.state),
+                  h('td', null, r.progress.scrape === false ? t('Rated saved jobs') : t('Searched job boards')),
                   h(
                     'td',
                     { class: 'num' },
                     r.id === shown
-                      ? h('span', { class: 'help' }, 'Shown above')
+                      ? h('span', { class: 'help' }, t('Shown above'))
                       : h(
                           'button',
                           {
@@ -163,7 +178,7 @@ export async function render(root) {
                               status.scrollIntoView({ block: 'start' });
                             },
                           },
-                          'Show',
+                          t('Show'),
                         ),
                   ),
                 ),
@@ -201,20 +216,22 @@ export async function render(root) {
 
   fill(
     page,
-    h('h1', null, 'Search'),
+    h('h1', null, t('Search##noun')),
     h(
       'p',
       { class: 'lead' },
-      'Looks for jobs on the boards you chose in settings, drops the ones that do not fit where you can work, and ranks the rest. A search can take a few minutes.',
+      t(
+        'Looks for jobs on the boards you chose in settings, drops the ones that do not fit where you can work, and ranks the rest. A search can take a few minutes.',
+      ),
     ),
     hasModel
       ? null
       : h(
           'div',
           { class: 'notice' },
-          'No everyday model is set, so jobs are ranked by keywords only. ',
-          h('a', { href: '#/settings' }, 'Add one in settings'),
-          '.',
+          tParts('No everyday model is set, so jobs are ranked by keywords only. {link}.', {
+            link: h('a', { href: '#/settings' }, t('Add one in settings')),
+          }),
         ),
     h(
       'section',
@@ -223,7 +240,7 @@ export async function render(root) {
       h(
         'details',
         { class: 'options' },
-        h('summary', null, 'More options'),
+        h('summary', null, t('More options')),
         h(
           'div',
           { class: 'stack' },
@@ -234,7 +251,9 @@ export async function render(root) {
             h(
               'p',
               { class: 'help' },
-              'Scores the jobs you already have and rates the ones with no AI rating yet. It does not visit the job boards, so it takes a minute or two.',
+              t(
+                'Scores the jobs you already have and rates the ones with no AI rating yet. It does not visit the job boards, so it takes a minute or two.',
+              ),
             ),
           ),
           h(
@@ -244,7 +263,10 @@ export async function render(root) {
             h(
               'p',
               { class: 'help' },
-              `Throws away the AI ratings of your best jobs and asks ${modelLabel} for new ones. Use it after changing your model or your CV.`,
+              t(
+                'Throws away the AI ratings of your best jobs and asks {model} for new ones. Use it after changing your model or your CV.',
+                { model: modelLabel },
+              ),
             ),
           ),
         ),
@@ -253,7 +275,12 @@ export async function render(root) {
         ? h(
             'p',
             { class: 'help' },
-            `${browserBoards.map((p) => p.label).join(', ')} ${browserBoards.length === 1 ? 'is' : 'are'} read through a browser window that opens while searching. Leave it alone until the search finishes. You can choose which screen it opens on in settings.`,
+            tn(
+              browserBoards.length,
+              '{boards} is read through a browser window that opens while searching. Leave it alone until the search finishes. You can choose which screen it opens on in settings.',
+              '{boards} are read through a browser window that opens while searching. Leave it alone until the search finishes. You can choose which screen it opens on in settings.',
+              { boards: formatList(browserBoards.map((p) => p.label)) },
+            ),
           )
         : null,
     ),

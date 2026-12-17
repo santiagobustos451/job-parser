@@ -239,6 +239,24 @@ export async function buildProfile(
     }
   }
 
+  // A model that answers with only part of the profile must not wipe the person's own details:
+  // what it left empty stays as it was.
+  if (current) {
+    for (const field of [
+      'name',
+      'location',
+      'headline',
+      'email',
+      'phone',
+    ] as const) {
+      if (!draft.identity[field])
+        draft.identity[field] = current.identity[field];
+    }
+    if (!draft.identity.linkedin && current.identity.linkedin) {
+      draft.identity.linkedin = current.identity.linkedin;
+    }
+  }
+
   return {
     draft,
     reply: str(answer.reply, 4000) || 'I updated the profile. Check it below.',

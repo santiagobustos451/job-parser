@@ -191,6 +191,38 @@ test('buildProfile: with sharing on everything is sent, pictures included', asyn
   );
 });
 
+test('buildProfile: details the model leaves out stay as the person had them', async () => {
+  const draft = normalizeProfile({
+    identity: {
+      name: 'Ana Prueba',
+      location: 'Rosario, Argentina',
+      headline: 'Support analyst',
+      email: 'ana@example.com',
+      phone: '+54 341 555 0100',
+      linkedin: 'https://www.linkedin.com/in/ana-prueba',
+    },
+  });
+  for (const shareContacts of [true, false]) {
+    // The model answers with the new course only, and no details at all.
+    const { llm } = model({
+      profile: {
+        identity: { name: '', email: '[email]' },
+        education: [{ institution: 'Platzi', title: 'Playwright' }],
+      },
+      reply: 'Added the course.',
+    });
+    const result = await buildProfile(llm, {
+      draft,
+      materials: [],
+      messages: [{ role: 'user', content: 'Add my Playwright course' }],
+      contacts: emptyContacts(),
+      shareContacts,
+    });
+    assert.deepEqual(result.draft.identity, draft.identity);
+    assert.equal(result.draft.education.length, 1);
+  }
+});
+
 test('readMaterial: text, a PDF, a scan, a picture and a link', async () => {
   const page = `<html><body><main>${'Ana Example builds test tools. '.repeat(30)}</main></body></html>`;
   const readers: MaterialReaders = {

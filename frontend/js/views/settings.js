@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { claudeLocator } from '../claude-locator.js';
 import { CLAUDE_CODE } from '../claude-plan.js';
 import { fill, errorNotice, h, toast } from '../dom.js';
 import { EFFECTS, getEffects, setEffects } from '../effects.js';
@@ -164,6 +165,7 @@ function modelsSection(initial) {
         : t('Paste your API key (leave empty for a local server)'),
     });
     const feedback = h('div');
+    const claudeHost = h('div');
     async function save() {
       const body = {
         baseUrl: baseUrl.value.trim() || undefined,
@@ -202,6 +204,7 @@ function modelsSection(initial) {
                       baseUrl.value = CLAUDE_CODE;
                       name.value = 'haiku';
                       apiKey.value = '';
+                      fill(claudeHost, claudeLocator().el);
                     },
                   },
                   t('Claude Code (your Claude plan)'),
@@ -214,6 +217,7 @@ function modelsSection(initial) {
                   "For a Claude plan without an API key: it answers through the Claude Code program signed in on this computer. No key is needed. Model can be haiku (fast), sonnet or opus. The app's window starts the connection by itself once the model is saved.",
                 ),
               ),
+              claudeHost,
             ),
         h(
           'div',

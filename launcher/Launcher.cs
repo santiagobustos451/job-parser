@@ -81,7 +81,7 @@ class Launcher {
   readonly RichTextBox log;
   StreamWriter file;
   IntPtr job = IntPtr.Zero;
-  bool on, searching, polling, bridgeDecided, restarting, quitting, told;
+  bool on, searching, polling, bridgeDecided, claudeMissing, restarting, quitting, told;
   Forms.NotifyIcon tray;
 
   public Launcher() {
@@ -192,7 +192,7 @@ class Launcher {
       return;
     }
     on = true;
-    bridgeDecided = false;
+    bridgeDecided = claudeMissing = false;
     bridge.State = State.Stopped;
     job = NewJob();
     Launch(api);
@@ -290,12 +290,15 @@ class Launcher {
       bool apiUp = Answers(api.Port), pagesUp = Answers(pages.Port), bridgeUp = Answers(bridge.Port);
       string runs = apiUp ? Get(Api + "/api/searches") : null;
       string models = apiUp && !bridgeDecided ? Get(Api + "/api/settings") : null;
+      string claude = apiUp && bridgeUp ? Get(Api + "/api/claude-code") : null;
       Window.Dispatcher.BeginInvoke(new Action(delegate {
         polling = false;
         if (!on) return;
         Seen(api, apiUp);
         Seen(pages, pagesUp);
         Seen(bridge, bridgeUp);
+        // The bridge answers without Claude Code, but nothing behind it would.
+        if (claude != null) claudeMissing = Regex.IsMatch(claude, "\"found\":\\s*false");
         searching = runs != null && Regex.IsMatch(runs, "\"state\":\\s*\"running\"");
         if (models != null && !bridgeDecided) {
           // Asked again until a saved model needs it: on a new install the model is added while the app runs.
@@ -337,9 +340,10 @@ class Launcher {
 
   void Draw() {
     foreach (var part in parts) {
-      part.Dot.Fill = colors[part.State == State.Running || part.State == State.Elsewhere ? "High"
+      bool missing = part == bridge && claudeMissing && Up(bridge);
+      part.Dot.Fill = colors[missing ? "Danger" : part.State == State.Running || part.State == State.Elsewhere ? "High"
         : part.State == State.Starting ? "Mid" : part.State == State.Failed ? "Danger" : "Rule"];
-      part.Label.Text = part.State == State.Running ? "Running" : part.State == State.Elsewhere ? "Elsewhere"
+      part.Label.Text = missing ? "Claude Code not found" : part.State == State.Running ? "Running" : part.State == State.Elsewhere ? "Elsewhere"
         : part.State == State.Starting ? "Starting…" : part.State == State.Failed ? "Not running"
         : part.State == State.NotNeeded ? "Not needed" : "Off";
     }
@@ -353,6 +357,7 @@ class Launcher {
     status.Text = restarting ? "Restarting…" : !on ? "The app is off." : failed ? "Something did not start. The log says why."
       : !ready ? "Starting…" : searching ? "Searching for jobs. Stop or Quit would end the search."
       : noModels ? "Running, but the AI models are not answering."
+      : claudeMissing && Up(bridge) ? "Running, but Claude Code was not found. Open the app, then Settings > Add a model, to say where it is."
       : "Running. Closing this window leaves the app on, as an icon beside the clock. Quit stops it.";
     tray.Text = "Job matches: " + (restarting ? "restarting" : !on ? "off" : failed ? "something did not start"
       : !ready ? "starting" : searching ? "searching for jobs" : "running");

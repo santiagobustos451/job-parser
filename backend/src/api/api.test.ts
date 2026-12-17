@@ -339,6 +339,24 @@ test('models: saved library, write-only keys, slots, and an empty slot is allowe
   );
 });
 
+test('claude code: only a program that says it is Claude Code is saved', async () => {
+  const before = await call('GET', '/api/claude-code');
+  assert.equal(before.status, 200);
+  assert.equal(before.body.found, before.body.path !== null);
+  // Not there, a folder without it, and a real program with another name.
+  for (const path of [
+    '/no/such/claude',
+    import.meta.dirname,
+    process.execPath,
+  ]) {
+    const res = await call('PUT', '/api/claude-code', { path });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error.code, 'claude_not_found');
+  }
+  assert.equal((await call('PUT', '/api/claude-code', {})).status, 400);
+  assert.deepEqual((await call('GET', '/api/claude-code')).body, before.body);
+});
+
 test('browser: settings validation, screens, and open refuses bad input', async () => {
   assert.equal(
     (await call('PUT', '/api/settings', { browser: { screen: 'left' } }))

@@ -10,11 +10,13 @@
 // ("haiku", "sonnet", "opus" or a full id). The launcher starts this bridge
 // when a saved model uses it.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, resolve as fullPath } from 'node:path';
+import { getClaudePath } from '../db/repos/settings.ts';
+import { findClaude } from '../llm/claude-code.ts';
 import { getArg } from './lib/helpers.ts';
 
 type Part =
@@ -35,35 +37,6 @@ const MAX_PARALLEL = 3;
 /** An empty folder, so no project files or CLAUDE.md are picked up. */
 const WORK_DIR = join(tmpdir(), 'jp-claude-bridge');
 mkdirSync(WORK_DIR, { recursive: true });
-
-/**
- * The CLI binary. On Windows npm installs a .cmd shim, which cannot be spawned without a shell.
- * Claude Code's own installer uses ~/.local/bin, which a program started from a menu may not have in its PATH.
- */
-function claudeBinary(): string {
-  if (process.env.CLAUDE_BIN) return process.env.CLAUDE_BIN;
-  if (process.platform === 'win32' && process.env.APPDATA) {
-    const exe = join(
-      process.env.APPDATA,
-      'npm',
-      'node_modules',
-      '@anthropic-ai',
-      'claude-code',
-      'bin',
-      'claude.exe',
-    );
-    if (existsSync(exe)) return exe;
-  }
-  const own = join(
-    homedir(),
-    '.local',
-    'bin',
-    process.platform === 'win32' ? 'claude.exe' : 'claude',
-  );
-  return existsSync(own) ? own : 'claude';
-}
-
-const BINARY = claudeBinary();
 
 let running = 0;
 const waiting: (() => void)[] = [];
@@ -95,7 +68,7 @@ type ClaudeResult = {
 
 class NotInstalled extends Error {
   constructor() {
-    super('Claude Code is not installed on this computer.');
+    super('Claude Code was not found on this computer.');
   }
 }
 
@@ -125,6 +98,9 @@ function runClaude(
   prompt: string,
   pictures: Picture[] = [],
 ): Promise<ClaudeResult> {
+  // Looked up each time, so installing it or saying where it is needs no restart.
+  const binary = findClaude(getClaudePath());
+  if (!binary) return Promise.reject(new NotInstalled());
   const systemFile = join(
     WORK_DIR,
     `system-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`,
@@ -156,7 +132,7 @@ function runClaude(
     systemFile,
   ];
   return new Promise((resolve, reject) => {
-    const child = spawn(BINARY, args, {
+    const child = spawn(binary, args, {
       cwd: WORK_DIR,
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
@@ -166,10 +142,10 @@ function runClaude(
     const timer = setTimeout(() => child.kill(), TIMEOUT_MS);
     child.stdout.on('data', (chunk) => (out += chunk));
     child.stderr.on('data', (chunk) => (err += chunk));
-    child.on('error', (error: NodeJS.ErrnoException) => {
+    child.on('error', (error) => {
       clearTimeout(timer);
       rmSync(systemFile, { force: true });
-      reject(error.code === 'ENOENT' ? new NotInstalled() : error);
+      reject(error);
     });
     child.on('close', (code) => {
       clearTimeout(timer);
@@ -353,8 +329,12 @@ if (
   fullPath(process.argv[1]).toLowerCase() === import.meta.filename.toLowerCase()
 ) {
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(
-      `Claude Code bridge on http://127.0.0.1:${PORT}/v1 (using ${BINARY})`,
-    );
+    const binary = findClaude(getClaudePath());
+    console.log(`Claude Code bridge on http://127.0.0.1:${PORT}/v1`);
+    if (binary) console.log(`Using Claude Code at ${binary}`);
+    else
+      console.error(
+        'Claude Code was not found on this computer. Install it, or say where it is in Settings > Add a model.',
+      );
   });
 }

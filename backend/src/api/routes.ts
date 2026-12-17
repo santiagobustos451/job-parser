@@ -33,8 +33,10 @@ import { insertDocument, listDocuments } from '../db/repos/documents.ts';
 import { getProfile, saveProfile } from '../db/repos/profile.ts';
 import { getSearchRun, listSearchRuns } from '../db/repos/searches.ts';
 import {
+  getClaudePath,
   getSettings,
   setBrowserSettings,
+  setClaudePath,
   setNotifySettings,
   setPrivacySettings,
   setSearchSettings,
@@ -62,6 +64,7 @@ import {
   listTargets,
   updateTarget,
 } from '../db/repos/targets.ts';
+import { claudeAt, findClaude, isClaudeCode } from '../llm/claude-code.ts';
 import { validateMasterProfile } from '../domain/cv/validate.ts';
 import { remoteEligibility } from '../domain/filters/eligibility.ts';
 import { findTelegramChat, sendTelegram } from '../notify/telegram.ts';
@@ -575,6 +578,36 @@ export const routes: Route[] = [
   route('POST', '/api/models/:id/test', async ({ params }) => ({
     body: await testModel(params.id as string),
   })),
+
+  // Claude Code, for the bridge
+  route('GET', '/api/claude-code', () => {
+    const path = findClaude(getClaudePath());
+    return {
+      body: {
+        found: path !== null,
+        path,
+        windows: process.platform === 'win32',
+      },
+    };
+  }),
+  route('PUT', '/api/claude-code', async ({ body }) => {
+    const typed = asObject(body).path;
+    if (typeof typed !== 'string' || typed.length > 1000) {
+      throw new ApiError(400, 'invalid_body', 'path must be text');
+    }
+    const path = claudeAt(typed);
+    if (!path || !(await isClaudeCode(path))) {
+      throw new ApiError(
+        400,
+        'claude_not_found',
+        'Claude Code is not at that location',
+      );
+    }
+    setClaudePath(path);
+    return {
+      body: { found: true, path, windows: process.platform === 'win32' },
+    };
+  }),
 
   // Browser window
   route('GET', '/api/browser/screens', async () => ({

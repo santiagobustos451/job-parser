@@ -50,8 +50,6 @@ export const es = {
   'Last search: {when}': 'Última búsqueda: {when}',
   'It failed': 'Falló',
   'Connect an AI model': 'Conecta un modelo de IA',
-  'It reads your CV, rates how well each job fits you and writes your applications. Do you have a Claude plan? The app can use it through Claude Code, with no key. A key from another provider works too, and some are free.':
-    'Lee tu CV, califica qué tan bien encaja cada empleo contigo y escribe tus postulaciones. ¿Tienes un plan de Claude? La app puede usarlo a través de Claude Code, sin clave. También sirve una clave de otro proveedor, y algunas son gratuitas.',
   'Connect a model': 'Conectar un modelo',
   'Your AI model is connected.': 'Tu modelo de IA está conectado.',
   'Build your profile': 'Arma tu perfil',
@@ -1627,16 +1625,42 @@ export const es = {
     'Este chat sigue en el idioma en que empezó, así no se pierde nada. Al recargar la página empieza uno nuevo.',
   'Changing the language draws this page again. Changes here that are not saved yet will be lost.':
     'Al cambiar el idioma, esta página se dibuja de nuevo. Los cambios que aún no guardaste aquí se perderán.',
-  'Use another model': 'Usar otro modelo',
-  'Use my Claude plan': 'Usar mi plan de Claude',
   'Claude Code': 'Claude Code',
   'Connecting…': 'Conectando…',
   'Asking Claude for a first answer. This can take half a minute.':
     'Pidiéndole a Claude una primera respuesta. Puede tardar medio minuto.',
-  '{site} is not installed on this computer. Install it, sign in with your Claude plan, then try again.':
-    '{site} no está instalado en esta computadora. Instálalo, inicia sesión con tu plan de Claude y vuelve a intentarlo.',
-  '{site} is not signed in. Open it once, sign in with your Claude plan, then try again.':
-    '{site} no tiene la sesión iniciada. Ábrelo una vez, inicia sesión con tu plan de Claude y vuelve a intentarlo.',
-  'The connection to Claude did not start. Open the app from its own window (Job matches), which starts it, then try again.':
-    'La conexión con Claude no se inició. Abre la app desde su propia ventana (Job matches), que la inicia, y vuelve a intentarlo.',
+  'It reads your CV, rates how well each job fits you and writes your applications. Paste an API key from an AI provider; some are free.':
+    'Lee tu CV, califica qué tan bien encaja cada empleo contigo y escribe tus postulaciones. Pega una clave de API de un proveedor de IA; algunas son gratuitas.',
+  'Looking for Claude Code…': 'Buscando Claude Code…',
+  '{check} Claude Code is at {path}': '{check} Claude Code está en {path}',
+  'Still not found. Paste its location above.': 'Todavía no aparece. Pega su ubicación arriba.',
+  'Claude Code is not at that location.': 'Claude Code no está en esa ubicación.',
+  Check: 'Comprobar',
+  'Claude Code was not found on this computer. {install}, open it once to sign in with your Claude account, then press Check.':
+    'No se encontró Claude Code en esta computadora. {install}, ábrelo una vez para iniciar sesión con tu cuenta de Claude y presiona Comprobar.',
+  'Install it': 'Instálalo',
+  'Location of Claude Code': 'Ubicación de Claude Code',
+  'Already installed? Paste its location': '¿Ya está instalado? Pega su ubicación',
+  'To find it, type {command} in a terminal.': 'Para encontrarla, escribe {command} en una terminal.',
+  'Another one': 'Otro',
+  Connect: 'Conectar',
+  'Leave empty for a local server.': 'Déjala vacía para un servidor local.',
+  'Get a key from {name}': 'Obtener una clave de {name}',
+  'It is stored on this computer only.': 'Se guarda solo en esta computadora.',
+  'As the provider writes it.': 'Tal como lo escribe el proveedor.',
+  'See the names': 'Ver los nombres',
+  Provider: 'Proveedor',
+  "Don't have an API key? {claude}.": '¿No tienes una clave de API? {claude}.',
+  'Use your Claude subscription with the Claude bridge': 'Usa tu suscripción de Claude con el puente de Claude',
+  'Claude Code was not found when it was needed. Check its location above.':
+    'No se encontró Claude Code cuando hizo falta. Revisa su ubicación arriba.',
+  'Claude Code is not signed in. Open it once, sign in with your Claude account, then try again.':
+    'Claude Code no tiene la sesión iniciada. Ábrelo una vez, inicia sesión con tu cuenta de Claude y vuelve a intentarlo.',
+  'The Claude bridge did not start. Open the app from its own window (Job matches), which starts it, then try again.':
+    'El puente de Claude no se inició. Abre la app desde su propia ventana (Job matches), que lo inicia, y vuelve a intentarlo.',
+  'The Claude bridge lets the app use your Claude subscription through {program}, a free program from Anthropic. What the app asks counts toward your plan’s limits.':
+    'El puente de Claude permite que la app use tu suscripción de Claude a través de {program}, un programa gratuito de Anthropic. Lo que pide la app cuenta para los límites de tu plan.',
+  'Use an API key instead': 'Usar una clave de API',
+  'Nothing answered at that address. Check it, and your internet connection.':
+    'Nada respondió en esa dirección. Revísala, y también tu conexión a internet.',
 };

@@ -210,6 +210,16 @@ export function setPrivacySettings(privacy: PrivacySettings): void {
   writeKey('privacy', privacy);
 }
 
+/** Where the person said Claude Code is, or null to look for it. */
+export function getClaudePath(): string | null {
+  return readKey<string>('claude.path');
+}
+
+export function setClaudePath(path: string | null): void {
+  if (path) writeKey('claude.path', path);
+  else deleteKey('claude.path');
+}
+
 /** Answers for application forms. */
 export function getFormAnswers(): FormAnswers {
   return { ...EMPTY_ANSWERS, ...readKey<Partial<FormAnswers>>('form.answers') };

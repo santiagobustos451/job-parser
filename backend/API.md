@@ -23,6 +23,8 @@ Errors: `{ "error": { "code", "message", "details"? } }`. Common codes: `invalid
 | PUT | `/api/models/:id` | Partial `{baseUrl?, model?, apiKey?}`. Omitting `apiKey` keeps the stored key. The label follows the new address/model. 404 `model_not_found` |
 | DELETE | `/api/models/:id` | 204. Slots that used it become null. 409 `search_running` while a search is running |
 | POST | `/api/models/:id/test` | One tiny completion to check address, model and key, and one with a small picture to learn whether the model reads them (saved as the model's `images`) -> `{ok, label, ms, images}`; 502 `llm_failed` with the provider's message |
+| GET | `/api/claude-code` | `{found, path, windows}`: where the Claude Code program is (the saved location, else the usual folders and the PATH). The bridge and the launcher look the same way |
+| PUT | `/api/claude-code` | `{path}` (the program, or its folder) -> the same, saved. Runs it once with `--version`. 400 `claude_not_found` when it is not Claude Code |
 | GET | `/api/targets` | All targets |
 | POST | `/api/targets/draft` | `{description}` -> unsaved draft `{name, searchTerms, preferredKeywords, excludedTitleKeywords, queries, queriesEs, description}` via the cheap LLM. Title and keyword lists are bilingual (English and Spanish); `queriesEs` are Spanish search queries |
 | POST | `/api/targets/draft/prompt` | `{description}` -> `{prompt}`: the instructions `/api/targets/draft` gives the model, the saved CV without name or contact details, and the description, as one text for the person to paste into an AI chat outside the app. No model is called |

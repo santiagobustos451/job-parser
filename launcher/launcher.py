@@ -102,7 +102,7 @@ class Launcher(Gtk.Application):
         self.pages = Part("Pages", "frontend", "serve.js", 5173)
         self.bridge = Part("AI models", "backend", "src/cli/claude-bridge.ts", 3099)
         self.parts = [self.api, self.pages, self.bridge]
-        self.on = self.searching = self.polling = self.bridge_decided = False
+        self.on = self.searching = self.polling = self.bridge_decided = self.claude_missing = False
         self.file = None
         self.tray = self.menu = None
         self.told = False
@@ -191,7 +191,7 @@ class Launcher(Gtk.Application):
             self.draw()
             return
         self.on = True
-        self.bridge_decided = False
+        self.bridge_decided = self.claude_missing = False
         self.bridge.state = "stopped"
         self.launch(self.api)
         self.launch(self.pages)
@@ -283,9 +283,10 @@ class Launcher(Gtk.Application):
         up = [answers(part.port) for part in self.parts]
         runs = get("/api/searches") if up[0] else None
         settings = get("/api/settings") if up[0] and not self.bridge_decided else None
-        GLib.idle_add(self.seen, up, runs, settings)
+        claude = get("/api/claude-code") if up[0] and up[2] else None
+        GLib.idle_add(self.seen, up, runs, settings, claude)
 
-    def seen(self, up, runs, settings):
+    def seen(self, up, runs, settings, claude):
         self.polling = False
         if not self.on:
             return
@@ -295,6 +296,9 @@ class Launcher(Gtk.Application):
             elif part.state == "elsewhere" and not is_up:
                 part.state = "failed"
                 self.write(f"{part.name}: the copy outside this window was closed. Press Restart to run it here.", True)
+        # The bridge answers without Claude Code, but nothing behind it would.
+        if claude:
+            self.claude_missing = bool(re.search(r'"found":\s*false', claude))
         self.searching = bool(runs and re.search(r'"state":\s*"running"', runs))
         if settings and not self.bridge_decided:
             # Asked again until a saved model needs it: on a new install the model is added while the app runs.
@@ -438,10 +442,12 @@ class Launcher(Gtk.Application):
             self.write(f"No browser opened. Go to {APP_URL} yourself.", True)
 
     def draw(self):
+        missing = self.claude_missing and self.bridge.state in ("running", "elsewhere")
         for part in self.parts:
-            color = self.colors[DOTS.get(part.state, "rule")]
+            lost = missing and part is self.bridge
+            color = self.colors["danger" if lost else DOTS.get(part.state, "rule")]
             part.dot.set_markup(f'<span foreground="{color}">●</span>')
-            part.label.set_text(WORDS[part.state])
+            part.label.set_text("Claude Code not found" if lost else WORDS[part.state])
         main = [self.api.state, self.pages.state]
         ready = all(state in ("running", "elsewhere") for state in main)
         self.open_button.set_sensitive(ready)
@@ -455,6 +461,8 @@ class Launcher(Gtk.Application):
             else "Searching for jobs. Stop or Quit would end the search." if self.searching and tray
             else "Searching for jobs. Keep this window open." if self.searching
             else "Running, but the AI models are not answering." if self.bridge.state == "failed"
+            else "Running, but Claude Code was not found. Open the app, then Settings > Add a model, to say where it is."
+            if missing
             else "Running. Closing this window leaves the app on, as an icon beside the clock. Quit stops it." if tray
             else "Running. Keep this window open, minimized if you like.")
         if self.tray:

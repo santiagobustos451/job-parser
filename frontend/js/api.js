@@ -111,5 +111,7 @@ export const api = {
   addModel: (model) => request('POST', '/api/models', model),
   updateModel: (id, model) => request('PUT', `/api/models/${encodeURIComponent(id)}`, model),
   deleteModel: (id) => request('DELETE', `/api/models/${encodeURIComponent(id)}`),
+  claudeCode: () => request('GET', '/api/claude-code'),
+  setClaudeCode: (path) => request('PUT', '/api/claude-code', { path }),
   testModel: (id) => request('POST', `/api/models/${encodeURIComponent(id)}/test`),
 };

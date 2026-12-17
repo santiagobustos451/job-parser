@@ -83,7 +83,7 @@ src/domain/prompts/application.ts   resume / cover-letter prompt (export or API)
 src/domain/apply.ts           how to apply for a job (email / company form / board), from links and text; saved in jobs.apply_*
 src/domain/posting.ts         one posting from any page: link -> board id, JSON-LD JobPosting, page text through the cheap LLM, repost detection
 src/runs/add-job.ts           "Add a job from a link": readJobLink (saves nothing) and addJob (always saved, marked interested, rated at once). Jobs from sites without a reader have source `link`
-src/llm/                      provider.ts, openai.ts (fetch, retries 429/5xx), slots.ts (slot -> saved model -> provider), label.ts ("Provider / model"), json.ts
+src/llm/                      claude-code.ts (where the Claude Code program is), provider.ts, openai.ts (fetch, retries 429/5xx), slots.ts (slot -> saved model -> provider), label.ts ("Provider / model"), json.ts
 src/domain/llm-models.ts      saved-model library: add/update/remove (not while a search runs), slots, test call
 src/jobs/                     jobspy.ts (ONLY file importing ts-jobspy), types.ts, remote.ts (work mode from text), source.ts (JobSource registry + fetchFromSources, per-board SourceReport), sources/ (jobspy-source.ts, linkedin*.ts (linkedin-account*.ts: signed in, visible browser), computrabajo*.ts, bumeran.ts (browser), getonbrd.ts, remotive.ts, remoteok.ts, himalayas.ts, weworkremotely.ts, company-boards.ts (Greenhouse/Lever/Ashby from `search.companyBoards`), feed-util.ts; see sources-plan.md and practical-plan.md)
 src/browser/                  session.ts (ONLY file importing playwright-core: shared visible window, screen placement), chromium.ts, screens.ts

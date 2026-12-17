@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export function claudeProblem(error) {
   const text = String(error?.message ?? '');
   if (/fetch failed/i.test(text)) return 'no-bridge';
-  if (/claude code is not installed/i.test(text)) return 'not-installed';
+  if (/claude code was not found/i.test(text)) return 'not-installed';
   if (/\/login|not logged in|invalid api key|authenticat/i.test(text)) return 'signed-out';
   return null;
 }
@@ -40,5 +40,7 @@ export async function useClaudePlan() {
     }
   }
   const writing = await saved(WRITING);
-  await api.putSettings({ llm: { slots: { cheap: everyday.id, strong: llm.slots.strong ?? writing.id } } });
+  await api.putSettings({
+    llm: { slots: { cheap: llm.slots.cheap ?? everyday.id, strong: llm.slots.strong ?? writing.id } },
+  });
 }

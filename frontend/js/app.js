@@ -84,7 +84,12 @@ function renderNav(current, health) {
   const incomplete = health && !setupDone(health);
   fill(
     nav,
-    h('div', { class: 'brand' }, 'Job matches'),
+    h(
+      'div',
+      { class: 'brand' },
+      h('img', { src: 'logo.svg', alt: '', width: 22, height: 22, style: 'vertical-align:-4px;margin-right:8px' }),
+      'Job matches',
+    ),
     ...links,
     h('div', { class: 'spacer' }),
     health?.restartNeeded

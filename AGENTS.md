@@ -19,6 +19,7 @@ Status: backend milestones B0-B6 are implemented (API, schema, target drafting, 
 
 ```
 backend/    API + SQLite + scraping + LLM. Own package.json. Run all npm commands from here.
+frontend/logo.svg is the app's logo; `node scripts/make-icons.ts` (in backend/) redraws it as the extension's PNG icons, and launcher/build.ps1 and launcher/icon.svg repeat it. Change them together.
 launcher/   Optional window that starts the app and shows its log: Launcher.cs (Windows, built by build.ps1 into "Job matches.exe", gitignored) and launcher.py (Linux, GTK 3). Keep both alike.
 frontend/   Separate app that only consumes the backend API: dependency-free static HTML/CSS/ES modules. Design decisions in frontend-plan.md.
 PLAN.md, frontend-plan.md   plans

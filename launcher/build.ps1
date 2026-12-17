@@ -6,7 +6,7 @@ $net = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $work = Join-Path ([IO.Path]::GetTempPath()) 'job-matches-build'
 New-Item -ItemType Directory -Force $work | Out-Null
 
-# --- Icon: a white check on a blue tile, at the sizes Windows asks for ---
+# --- Icon: the app's logo (frontend/logo.svg: two bars and a check on a blue tile), at the sizes Windows asks for ---
 Add-Type -AssemblyName System.Drawing
 $images = foreach ($size in 16, 32, 48, 256) {
   $bitmap = New-Object Drawing.Bitmap $size, $size
@@ -21,12 +21,15 @@ $images = foreach ($size in 16, 32, 48, 256) {
   $tile.AddArc(0, ($e - $d), $d, $d, 90, 90)
   $tile.CloseFigure()
   $g.FillPath((New-Object Drawing.SolidBrush ([Drawing.ColorTranslator]::FromHtml('#2b4bd6'))), $tile)
-  $pen = New-Object Drawing.Pen ([Drawing.Color]::White), ([single]($size * 0.12))
+  # Two rising bars, lighter than the check.
+  $g.FillRectangle((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(140, 255, 255, 255))), [single]($size * 0.18), [single]($size * 0.57), [single]($size * 0.12), [single]($size * 0.20))
+  $g.FillRectangle((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(204, 255, 255, 255))), [single]($size * 0.36), [single]($size * 0.44), [single]($size * 0.12), [single]($size * 0.33))
+  $pen = New-Object Drawing.Pen ([Drawing.Color]::White), ([single]($size * 0.11))
   $pen.StartCap = 'Round'; $pen.EndCap = 'Round'; $pen.LineJoin = 'Round'
   $points = [Drawing.PointF[]]@(
-    (New-Object Drawing.PointF ($size * 0.27), ($size * 0.52)),
-    (New-Object Drawing.PointF ($size * 0.43), ($size * 0.68)),
-    (New-Object Drawing.PointF ($size * 0.73), ($size * 0.34)))
+    (New-Object Drawing.PointF ($size * 0.57), ($size * 0.56)),
+    (New-Object Drawing.PointF ($size * 0.67), ($size * 0.68)),
+    (New-Object Drawing.PointF ($size * 0.82), ($size * 0.28)))
   $g.DrawLines($pen, $points)
   $stream = New-Object IO.MemoryStream
   $bitmap.Save($stream, [Drawing.Imaging.ImageFormat]::Png)

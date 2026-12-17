@@ -69,11 +69,11 @@ class Launcher {
   readonly Part[] parts;
   readonly Dictionary<string, Brush> colors = new Dictionary<string, Brush>();
   readonly TextBlock status;
-  readonly Button open, toggle, copy;
+  readonly Button open, toggle, restart, copy;
   readonly RichTextBox log;
   StreamWriter file;
   IntPtr job = IntPtr.Zero;
-  bool on, searching, polling, bridgeDecided;
+  bool on, searching, polling, bridgeDecided, restarting;
 
   public Launcher() {
     parts = new[] { api, pages, bridge };
@@ -84,6 +84,7 @@ class Launcher {
     status = (TextBlock)Window.FindName("Status");
     open = (Button)Window.FindName("Open");
     toggle = (Button)Window.FindName("Toggle");
+    restart = (Button)Window.FindName("Restart");
     copy = (Button)Window.FindName("Copy");
     log = (RichTextBox)Window.FindName("Log");
     var row = (Panel)Window.FindName("Parts");
@@ -91,12 +92,10 @@ class Launcher {
 
     open.Click += delegate { OpenPage(AppUrl); };
     toggle.Click += delegate {
-      bool again = on && Broken();
-      if (on && !MayStop(again ? "Restart" : "Stop")) return;
-      if (on) Stop();
-      else again = true;
-      if (again) Start();
+      if (!on) Start();
+      else if (MayStop("Stop")) Stop();
     };
+    restart.Click += delegate { if (MayStop("Restart")) Restart(); };
     copy.Click += delegate {
       var text = new TextRange(log.Document.ContentStart, log.Document.ContentEnd).Text;
       try { Clipboard.SetText(text); copy.Content = "Copied"; } catch (ExternalException) { copy.Content = "Try again"; }
@@ -199,6 +198,25 @@ class Launcher {
     Draw();
   }
 
+  /** Stops everything, waits until its ports are free, and starts again. */
+  void Restart() {
+    var ports = new List<int>();
+    foreach (var part in parts) if (part.Process != null) ports.Add(part.Port);
+    Stop();
+    restarting = true;
+    Draw();
+    ThreadPool.QueueUserWorkItem(delegate {
+      // A part that just ended can hold its port for a moment; starting too soon would find it "already running".
+      var until = DateTime.UtcNow.AddSeconds(8);
+      while (DateTime.UtcNow < until && ports.Exists(Answers)) Thread.Sleep(150);
+      Window.Dispatcher.BeginInvoke(new Action(delegate {
+        restarting = false;
+        Start();
+        Draw();
+      }));
+    });
+  }
+
   bool MayStop(string verb) {
     if (!searching || api.Process == null) return true;
     return MessageBox.Show(Window, "A search is running, and what it has not saved yet will be lost.", verb + " the app?",
@@ -270,14 +288,14 @@ class Launcher {
     bool failed = api.State == State.Failed || pages.State == State.Failed;
     bool noModels = bridge.State == State.Failed;
     open.IsEnabled = ready;
-    toggle.Content = !on ? "Start" : Broken() ? "Restart" : "Stop";
-    status.Text = !on ? "The app is off." : failed ? "Something did not start. The log says why."
+    toggle.Content = on ? "Stop" : "Start";
+    toggle.IsEnabled = !restarting;
+    restart.IsEnabled = on && !restarting;
+    status.Text = restarting ? "Restarting…" : !on ? "The app is off." : failed ? "Something did not start. The log says why."
       : !ready ? "Starting…" : searching ? "Searching for jobs. Keep this window open."
       : noModels ? "Running, but the AI models are not answering."
       : "Running. Keep this window open, minimized if you like.";
   }
-
-  bool Broken() { return Array.Exists(parts, delegate(Part p) { return p.State == State.Failed; }); }
 
   static bool Up(Part part) { return part.State == State.Running || part.State == State.Elsewhere; }
 
@@ -374,6 +392,7 @@ class Launcher {
     <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/></Grid.RowDefinitions>
     <DockPanel>
       <StackPanel DockPanel.Dock='Right' Orientation='Horizontal' VerticalAlignment='Center'>
+        <Button x:Name='Restart' Content='Restart' Margin='0,0,8,0'/>
         <Button x:Name='Toggle' Content='Stop' MinWidth='72' Margin='0,0,8,0'/>
         <Button x:Name='Open' Content='Open the app' IsEnabled='False' Background='{DynamicResource Cobalt}' BorderBrush='{DynamicResource Cobalt}' Foreground='{DynamicResource CobaltInk}'/>
       </StackPanel>

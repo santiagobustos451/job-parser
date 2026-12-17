@@ -23,7 +23,7 @@ export const MANUAL = {
   stop: {
     how: [
       'Press Stop to turn the app off and keep the window, or close the window to turn off everything.',
-      'If something stopped by itself, the button says Restart. Press it.',
+      'Press Restart to turn it off and on again in one step: after an update, or when something stopped by itself.',
     ],
     tip: 'It asks first if a search is running. "Elsewhere" means the app was already running, for example in a terminal: the launcher leaves that copy alone.',
   },

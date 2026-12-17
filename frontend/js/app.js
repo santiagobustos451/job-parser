@@ -97,7 +97,7 @@ function renderNav(current, health) {
           'p',
           { class: 'restart', role: 'status' },
           h('strong', null, 'The app was updated.'),
-          ' Press Stop, then Start in its window to finish.',
+          ' Press Restart in its window to finish.',
         )
       : null,
     health ? searchStatus : null,

@@ -267,6 +267,9 @@ class Launcher(Gtk.Application):
         self.toggle.connect("clicked", self.toggled)
         self.open_button = self.styled(Gtk.Button(label="Open the app", valign=Gtk.Align.CENTER), "main")
         self.open_button.connect("clicked", lambda _b: self.open_page())
+        self.restart_button = Gtk.Button(label="Restart", valign=Gtk.Align.CENTER)
+        self.restart_button.connect("clicked", self.restarted)
+        head.pack_start(self.restart_button, False, False, 0)
         head.pack_start(self.toggle, False, False, 0)
         head.pack_start(self.open_button, False, False, 0)
         inner.pack_start(head, False, False, 0)
@@ -331,12 +334,15 @@ class Launcher(Gtk.Application):
         return False
 
     def toggled(self, _button):
-        again = not self.on or self.broken()
-        if self.on:
-            if not self.may_stop("Restart" if again else "Stop"):
-                return
+        if not self.on:
+            self.start()
+        elif self.may_stop("Stop"):
             self.stop()
-        if again:
+
+    def restarted(self, _button):
+        # stop() waits until the parts have ended, so their ports are free again.
+        if self.may_stop("Restart"):
+            self.stop()
             self.start()
 
     def copied(self, _button):
@@ -351,9 +357,6 @@ class Launcher(Gtk.Application):
         except GLib.Error:
             self.write(f"No browser opened. Go to {APP_URL} yourself.", True)
 
-    def broken(self):
-        return any(part.state == "failed" for part in self.parts)
-
     def draw(self):
         for part in self.parts:
             color = self.colors[DOTS.get(part.state, "rule")]
@@ -362,7 +365,8 @@ class Launcher(Gtk.Application):
         main = [self.api.state, self.pages.state]
         ready = all(state in ("running", "elsewhere") for state in main)
         self.open_button.set_sensitive(ready)
-        self.toggle.set_label("Start" if not self.on else "Restart" if self.broken() else "Stop")
+        self.toggle.set_label("Stop" if self.on else "Start")
+        self.restart_button.set_sensitive(self.on)
         self.status.set_text(
             "The app is off." if not self.on
             else "Something did not start. The log says why." if "failed" in main

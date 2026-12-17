@@ -30,6 +30,11 @@ export type ScoreTargetOptions = {
   jobId?: number;
   /** Rate again even jobs that already have a fresh score. */
   force?: boolean;
+  /**
+   * Called when the jobs for the model are chosen and after each one:
+   * how many it was given, and the counts so far.
+   */
+  onRating?: (queued: number, soFar: ScoreTargetResult) => void;
 };
 
 /**
@@ -91,6 +96,7 @@ export async function scoreTarget(
     ...[...abroad].slice(0, options.llmTopN > 0 ? MOVE_TOP_N : 0),
   ];
 
+  options.onRating?.(candidates.length, result);
   for (const row of candidates) {
     try {
       const fit = await scoreFit(options.llm, cvText, target, row.job);
@@ -109,6 +115,7 @@ export async function scoreTarget(
       const message = error instanceof Error ? error.message : String(error);
       result.errors.push(`job ${row.job.id}: ${message}`);
     }
+    options.onRating?.(candidates.length, result);
   }
 
   return result;

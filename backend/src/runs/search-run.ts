@@ -26,7 +26,7 @@ import {
   scoreTarget,
 } from '../domain/scoring/score-target.ts';
 import { searchLocations } from '../domain/targets.ts';
-import { fetchFromSources } from '../jobs/source.ts';
+import { fetchFromSources, getSource } from '../jobs/source.ts';
 import {
   linkJobWord,
   recordSearchWords,
@@ -200,7 +200,18 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
       return entry;
     };
     if (options.scrape) {
-      const boards = { total: settings.search.platforms.length, done: 0 };
+      const boards = {
+        total: settings.search.platforms.length,
+        done: 0,
+        list: settings.search.platforms.map((platform) => {
+          const source = getSource(platform);
+          return {
+            id: platform,
+            label: source?.label ?? platform,
+            browser: source?.needsBrowser ?? false,
+          };
+        }),
+      };
       progress.boards = boards;
       save();
       const fetched = await fetchFromSources(
@@ -213,8 +224,9 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
           acceptTitle: (title) =>
             targets.some((target) => wantsTitle(title, target)),
         },
-        () => {
+        (report) => {
           boards.done++;
+          progress.sources.push(report);
           save();
         },
       );
@@ -268,6 +280,12 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
           llm,
           llmTopN: settings.search.llmTopN,
           force: options.rerate === true,
+          onRating: (queued, soFar) => {
+            tp.llmQueued = queued;
+            tp.llmScored = soFar.llmScored;
+            tp.llmFailed = soFar.llmFailed;
+            save();
+          },
         });
         tp.scored = scored.scored;
         tp.llmScored = scored.llmScored;

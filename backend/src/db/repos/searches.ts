@@ -14,6 +14,8 @@ export type TargetProgress = {
   scored: number;
   llmScored: number;
   llmFailed: number;
+  /** Jobs given to the model in this run. Absent until rating starts, and with no model. */
+  llmQueued?: number;
   errors: string[];
 };
 
@@ -22,10 +24,21 @@ export type SearchProgress = {
   llm: 'ok' | 'not_configured';
   /** Jobs the boards returned for the whole run, before any target's filters. */
   fetched: number;
-  /** One entry per board searched: what it returned and whether it was blocked. */
+  /**
+   * One entry per board searched: what it returned and whether it was blocked.
+   * While the boards are searched it holds the ones that have answered so far.
+   */
   sources: SourceReport[];
-  /** While the boards are searched: how many have answered, out of how many. */
-  boards?: { total: number; done: number };
+  /**
+   * The boards of this run: how many have answered, out of how many, and
+   * which they are (`browser`: read in the shared window, one at a time, in
+   * this order).
+   */
+  boards?: {
+    total: number;
+    done: number;
+    list?: { id: string; label: string; browser: boolean }[];
+  };
   /** Problems reported by the boards (not tied to one target). */
   errors: string[];
   targets: Record<string, TargetProgress>;

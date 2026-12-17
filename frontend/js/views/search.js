@@ -1,19 +1,12 @@
 import { api } from '../api.js';
 import { fill, errorNotice, formatDateTime, h, toast } from '../dom.js';
-import { progressText, resultText } from '../search-status.js';
+import { newJobs, progressText, resultText } from '../search-status.js';
+import { stagesView, timingText } from '../search-stages.js';
 
-const SOURCE_STATUS = {
-  ok: 'Working',
-  empty: 'No jobs found',
-  blocked: 'Blocked by the site',
-  failed: 'Failed',
-  unavailable: 'Not available',
-};
-const SOURCE_RANK = { empty: 0, ok: 1, unavailable: 2, failed: 3, blocked: 4 };
 const STATE = { pending: 'Waiting', running: 'Searching', done: 'Done', failed: 'Failed' };
 
 export async function render(root) {
-  const page = h('div', { class: 'page' });
+  const page = h('div', { class: 'page roomy' });
   root.append(page);
   let timer = null;
   let stopped = false;
@@ -21,11 +14,13 @@ export async function render(root) {
   const button = h('button', { class: 'primary' }, 'Search for new jobs');
   const rescore = h('button', null, 'Rate saved jobs');
   const rerate = h('button', null, 'Replace the ratings');
-  const status = h('div', { class: 'stack' });
+  const status = h('div', { class: 'stack card run' });
   // Kept between redraws, so that it stays open while the numbers change.
-  const numbers = h('div', { class: 'stack' });
-  const details = h('details', { class: 'options' }, h('summary', null, 'Details'), numbers);
-  const history = h('div', { class: 'stack' });
+  const details = h('details', { class: 'options problems' });
+  const history = h('div', { class: 'stack card' });
+  // The searches listed under Recent searches, and the one drawn above them.
+  let runs = [];
+  let shown = null;
 
   let targets = [];
   let browserBoards = [];
@@ -47,7 +42,9 @@ export async function render(root) {
         targetIds: picker.value ? [picker.value] : undefined,
       });
       dispatchEvent(new Event('search-changed'));
+      shown = run.id;
       follow(run.id);
+      loadHistory();
     } catch (error) {
       setBusy(false);
       toast(error.message, 'error');
@@ -69,18 +66,11 @@ export async function render(root) {
     const names = Object.fromEntries(targets.map((t) => [t.id, t.name]));
     const rows = Object.entries(p.targets ?? {});
     const errors = [...(p.errors ?? []), ...rows.flatMap(([id, t]) => t.errors.map((e) => `${names[id] ?? id}: ${e}`))];
-    // One line per board, added up over the targets. The worst status wins.
-    const boards = new Map();
-    // Searches made before boards were searched once per run kept the reports on each target.
-    for (const list of [p.sources ?? [], ...rows.map(([, t]) => t.sources ?? [])]) {
-      for (const sr of list) {
-        const b = boards.get(sr.id) ?? { label: sr.label, status: 'empty', jobs: 0, requests: null };
-        b.jobs += sr.jobs;
-        if (sr.requests !== null) b.requests = (b.requests ?? 0) + sr.requests;
-        if (SOURCE_RANK[sr.status] > SOURCE_RANK[b.status]) b.status = sr.status;
-        boards.set(sr.id, b);
-      }
-    }
+    // A search in progress lights its card, and the light reaches the cards beside it.
+    status.classList.toggle('live', run.state === 'running');
+    const kept = rows.reduce((sum, [, t]) => sum + t.kept, 0);
+    const tile = (figure, label) =>
+      h('div', { class: 'tile' }, h('b', { class: figure ? null : 'zero' }, figure), h('span', null, label));
     fill(
       status,
       h(
@@ -88,116 +78,44 @@ export async function render(root) {
         null,
         run.state === 'running' ? 'Search in progress' : run.state === 'done' ? 'Search finished' : 'Search failed',
       ),
-      run.error ? h('div', { class: 'notice error' }, run.error) : null,
       h('p', { class: 'lead', role: 'status' }, run.state === 'running' ? `${progressText(run)}.` : resultText(run)),
+      h('p', { class: 'help' }, timingText(run)),
+      rows.length
+        ? h(
+            'div',
+            { class: 'tiles' },
+            p.scrape === false ? null : tile(p.boards ? `${p.boards.done}/${p.boards.total}` : '', 'boards answered'),
+            p.scrape === false ? null : tile(p.fetched ?? 0, 'jobs they returned'),
+            tile(kept, 'fit your targets'),
+            tile(newJobs(run), 'new to you'),
+          )
+        : null,
       p.llm === 'not_configured'
         ? h('div', { class: 'notice' }, 'No AI model is set, so jobs are ranked by keywords only.')
         : null,
       run.state === 'done'
         ? h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/matches?tab=new' }, 'See matches'))
         : null,
-      details,
+      rows.length ? stagesView(run, names) : run.error ? h('div', { class: 'notice error' }, run.error) : null,
+      errors.length ? details : null,
     );
     fill(
-      numbers,
-      rows.length
-        ? h(
-            'table',
-            null,
-            h(
-              'thead',
-              null,
-              h(
-                'tr',
-                null,
-                h('th', null, 'Target'),
-                h('th', null, 'Status'),
-                p.scrape
-                  ? [
-                      h(
-                        'th',
-                        { class: 'num', title: 'Jobs that fit this target, out of everything the boards returned' },
-                        'Matching',
-                      ),
-                      h('th', { class: 'num' }, 'New'),
-                      h('th', { class: 'num', title: 'Jobs found again that were already saved' }, 'Seen before'),
-                    ]
-                  : null,
-                h('th', { class: 'num' }, 'Rated'),
-              ),
-            ),
-            h(
-              'tbody',
-              null,
-              rows.map(([id, t]) =>
-                h(
-                  'tr',
-                  null,
-                  h('td', null, names[id] ?? id),
-                  h('td', null, STATE[t.state]),
-                  p.scrape
-                    ? [
-                        h('td', { class: 'num' }, t.kept),
-                        h('td', { class: 'num' }, t.inserted),
-                        h('td', { class: 'num' }, t.existing),
-                      ]
-                    : null,
-                  h('td', { class: 'num' }, t.llmScored),
-                ),
-              ),
-            ),
-          )
-        : null,
-      boards.size
-        ? h(
-            'table',
-            null,
-            h(
-              'thead',
-              null,
-              h(
-                'tr',
-                null,
-                h('th', null, 'Job board'),
-                h('th', null, 'Result'),
-                h('th', { class: 'num' }, 'Jobs found'),
-                h('th', { class: 'num', title: 'Requests sent to the board in this search' }, 'Requests'),
-              ),
-            ),
-            h(
-              'tbody',
-              null,
-              [...boards.values()].map((b) =>
-                h(
-                  'tr',
-                  null,
-                  h('td', null, b.label),
-                  h('td', null, SOURCE_STATUS[b.status]),
-                  h('td', { class: 'num' }, b.jobs),
-                  h('td', { class: 'num' }, b.requests ?? ''),
-                ),
-              ),
-            ),
-          )
-        : null,
-      errors.length
-        ? [
-            h('h3', null, `${errors.length} problem${errors.length === 1 ? '' : 's'}`),
-            h(
-              'ul',
-              null,
-              errors.map((e) => h('li', { class: 'help' }, e)),
-            ),
-          ]
-        : null,
+      details,
+      h('summary', null, `${errors.length} problem${errors.length === 1 ? '' : 's'}`),
+      h(
+        'ul',
+        null,
+        errors.map((e) => h('li', { class: 'help' }, e)),
+      ),
     );
   }
 
+  /** Polls a running search until it ends. It is drawn while it is the one on show. */
   async function follow(id) {
     if (stopped) return;
     try {
       const run = await api.search(id);
-      drawRun(run);
+      if (shown === id) drawRun(run);
       if (run.state === 'running') {
         timer = setTimeout(() => follow(id), 2000);
       } else {
@@ -206,37 +124,60 @@ export async function render(root) {
         dispatchEvent(new Event('search-changed'));
       }
     } catch (error) {
-      fill(status, errorNotice(error));
+      if (shown === id) fill(status, errorNotice(error));
       setBusy(false);
     }
   }
 
-  async function loadHistory() {
-    try {
-      const runs = await api.searches(5);
-      fill(
-        history,
-        runs.length ? h('h2', null, 'Recent searches') : null,
-        runs.length
-          ? h(
-              'table',
+  function drawHistory() {
+    fill(
+      history,
+      runs.length ? h('h2', null, 'Recent searches') : null,
+      runs.length
+        ? h(
+            'table',
+            null,
+            h(
+              'tbody',
               null,
-              h(
-                'tbody',
-                null,
-                runs.map((r) =>
+              runs.map((r) =>
+                h(
+                  'tr',
+                  null,
+                  h('td', null, formatDateTime(r.startedAt.replace(' ', 'T') + 'Z')),
+                  h('td', null, STATE[r.state] ?? r.state),
+                  h('td', null, r.progress.scrape === false ? 'Rated saved jobs' : 'Searched job boards'),
                   h(
-                    'tr',
-                    null,
-                    h('td', null, formatDateTime(r.startedAt.replace(' ', 'T') + 'Z')),
-                    h('td', null, STATE[r.state] ?? r.state),
-                    h('td', null, r.progress.scrape === false ? 'Rated saved jobs' : 'Searched job boards'),
+                    'td',
+                    { class: 'num' },
+                    r.id === shown
+                      ? h('span', { class: 'help' }, 'Shown above')
+                      : h(
+                          'button',
+                          {
+                            type: 'button',
+                            onclick: () => {
+                              shown = r.id;
+                              drawRun(r);
+                              drawHistory();
+                              status.scrollIntoView({ block: 'start' });
+                            },
+                          },
+                          'Show',
+                        ),
                   ),
                 ),
               ),
-            )
-          : null,
-      );
+            ),
+          )
+        : null,
+    );
+  }
+
+  async function loadHistory() {
+    try {
+      runs = await api.searches(5);
+      drawHistory();
     } catch {
       fill(history);
     }
@@ -275,43 +216,47 @@ export async function render(root) {
           h('a', { href: '#/settings' }, 'Add one in settings'),
           '.',
         ),
-    h('div', { class: 'row' }, picker, button),
     h(
-      'details',
-      { class: 'options' },
-      h('summary', null, 'More options'),
+      'section',
+      { class: 'card stack' },
+      h('div', { class: 'row' }, picker, button),
       h(
-        'div',
-        { class: 'stack' },
+        'details',
+        { class: 'options' },
+        h('summary', null, 'More options'),
         h(
           'div',
-          { class: 'option' },
-          rescore,
+          { class: 'stack' },
           h(
-            'p',
-            { class: 'help' },
-            'Scores the jobs you already have and rates the ones with no AI rating yet. It does not visit the job boards, so it takes a minute or two.',
+            'div',
+            { class: 'option' },
+            rescore,
+            h(
+              'p',
+              { class: 'help' },
+              'Scores the jobs you already have and rates the ones with no AI rating yet. It does not visit the job boards, so it takes a minute or two.',
+            ),
           ),
-        ),
-        h(
-          'div',
-          { class: 'option' },
-          rerate,
           h(
-            'p',
-            { class: 'help' },
-            `Throws away the AI ratings of your best jobs and asks ${modelLabel} for new ones. Use it after changing your model or your CV.`,
+            'div',
+            { class: 'option' },
+            rerate,
+            h(
+              'p',
+              { class: 'help' },
+              `Throws away the AI ratings of your best jobs and asks ${modelLabel} for new ones. Use it after changing your model or your CV.`,
+            ),
           ),
         ),
       ),
+      browserBoards.length
+        ? h(
+            'p',
+            { class: 'help' },
+            `${browserBoards.map((p) => p.label).join(', ')} ${browserBoards.length === 1 ? 'is' : 'are'} read through a browser window that opens while searching. Leave it alone until the search finishes. You can choose which screen it opens on in settings.`,
+          )
+        : null,
     ),
-    browserBoards.length
-      ? h(
-          'p',
-          { class: 'help' },
-          `${browserBoards.map((p) => p.label).join(', ')} ${browserBoards.length === 1 ? 'is' : 'are'} read through a browser window that opens while searching. Leave it alone until the search finishes. You can choose which screen it opens on in settings.`,
-        )
-      : null,
     status,
     history,
   );
@@ -319,10 +264,15 @@ export async function render(root) {
   rerate.disabled = !hasModel;
 
   // Pick up a search that is already running (for example after a page reload).
+  // The latest search is shown even when it has ended.
   const recent = await api.searches(1).catch(() => []);
-  if (recent[0]?.state === 'running') {
-    setBusy(true);
-    follow(recent[0].id);
+  if (recent[0]) {
+    shown = recent[0].id;
+    drawRun(recent[0]);
+    if (recent[0].state === 'running') {
+      setBusy(true);
+      follow(recent[0].id);
+    }
   }
   loadHistory();
 

@@ -189,6 +189,8 @@ export const pt = {
   'Download as text': 'Baixar como texto',
   'Writing...': 'Escrevendo...',
   'Done. Your documents are ready to download': 'Pronto. Seus documentos já podem ser baixados',
+  'Done. Your documents are ready to download, and the job is marked Interested':
+    'Pronto. Seus documentos já podem ser baixados e a vaga foi marcada como Interessa',
   'Write with API': 'Escrever com a API',
   'Making the PDF...': 'Gerando o PDF...',
   'PDF downloaded': 'PDF baixado',

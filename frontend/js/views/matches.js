@@ -645,16 +645,45 @@ export async function render(root) {
       }
     }
 
+    /** Shows the new documents. The app marks a new or skipped job interested when it writes for it: true if it did. */
+    async function afterWriting() {
+      const was = status.status;
+      const data = await api.job(job.id);
+      const moved = data.status.status === 'interested' && was !== 'interested';
+      const open = selectedId === job.id;
+      const at = open ? indexOfSelected() : -1;
+      updateItem(job.id, data.status, data.application);
+      if (moved) refreshCounts();
+      // Another job may have been opened while the model was writing.
+      if (!open) return moved;
+      if (at >= 0 && indexOfSelected() < 0) {
+        gapAt = at;
+        drawPosition();
+      }
+      drawDetail(data);
+      return moved;
+    }
+
     async function generate(event) {
       const button = event.currentTarget;
       const kinds = kind.value === 'both' ? ['resume', 'cover_letter'] : [kind.value];
       button.disabled = true;
       button.textContent = t('Writing...');
+      let written = 0;
       try {
-        for (const k of kinds) await api.tailor(job.id, k, modelPicker.value || undefined);
-        toast(t('Done. Your documents are ready to download'));
-        drawDetail(await api.job(job.id));
+        for (const k of kinds) {
+          await api.tailor(job.id, k, modelPicker.value || undefined);
+          written++;
+        }
+        const moved = await afterWriting();
+        toast(
+          moved
+            ? t('Done. Your documents are ready to download, and the job is marked Interested')
+            : t('Done. Your documents are ready to download'),
+        );
       } catch (error) {
+        // The first document may be there even if the second failed.
+        if (written) await afterWriting().catch(() => {});
         toast(error.message, 'error');
         button.disabled = false;
         button.textContent = t('Write with API');

@@ -190,6 +190,8 @@ export const es = {
   'Download as text': 'Descargar como texto',
   'Writing...': 'Escribiendo...',
   'Done. Your documents are ready to download': 'Listo. Tus documentos ya se pueden descargar',
+  'Done. Your documents are ready to download, and the job is marked Interested':
+    'Listo. Tus documentos ya se pueden descargar y el empleo quedó marcado como Interesa',
   'Write with API': 'Escribir con la API',
   'Making the PDF...': 'Creando el PDF...',
   'PDF downloaded': 'PDF descargado',

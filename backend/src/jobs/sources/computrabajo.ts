@@ -10,6 +10,7 @@ import type { Job } from '../types.ts';
 import { tagFound } from '../types.ts';
 import { isoDate, wantsTitle } from './feed-util.ts';
 import {
+  COMPUTRABAJO_COUNTRIES,
   countryFor,
   detailToJob,
   hoursSince,
@@ -160,6 +161,7 @@ export function createComputrabajoSource(
     label: 'Computrabajo',
     needsBrowser: true,
     queryLanguages: ['es'],
+    countries: COMPUTRABAJO_COUNTRIES,
     async availability() {
       const availability = await browserAvailability();
       return availability.ok

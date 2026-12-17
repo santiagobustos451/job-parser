@@ -1,4 +1,5 @@
 import type { Job } from '../../jobs/types.ts';
+import { namesPlace } from '../countries.ts';
 import { normalizeText } from '../text.ts';
 import { awayRegion, homeWords, needsOtherLanguage } from './regions.ts';
 
@@ -62,18 +63,26 @@ export function remoteEligibility(job: Job, regions: string[]): Eligibility {
     !needsOtherLanguage(job.title, job.description)
       ? 'away'
       : 'not_eligible';
-  const own = words.some((word) => text.includes(word));
+  // Two-letter names ("us", "eu") are common words in a whole posting.
+  const own = namesPlace(
+    text,
+    words.filter((word) => word.length > 2),
+  );
   // Remote boards state who can apply in the location ("Remote (US only)", "Remote (Europe)").
   const place = normalizeText(job.location ?? '');
   if (
     (OTHER_PLACE.test(place) || awayRegion(place, regions) !== null) &&
     !OPEN_TO_ALL.test(place) &&
-    !words.some((word) => place.includes(word))
+    !namesPlace(place, words)
   ) {
     return limitedTo(place);
   }
   const restrictions = [...text.matchAll(new RegExp(RESTRICTED, 'g'))];
   if (restrictions.length > 0) {
+    // "US only" is no limit for someone who lives there.
+    if (restrictions.every(([phrase]) => namesPlace(phrase, words))) {
+      return 'eligible';
+    }
     // "US only" next to "LATAM" is a mixed message: keep it, flagged.
     if (own) return 'unclear';
     return restrictions.every(([phrase]) => limitedTo(phrase) === 'away')

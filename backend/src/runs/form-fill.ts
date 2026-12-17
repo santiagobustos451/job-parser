@@ -107,7 +107,8 @@ const ANSWER_TEXTS = [
   'github',
   'portfolio',
   'salaryUsd',
-  'salaryArs',
+  'salaryLocal',
+  'salaryCurrency',
   'noticePeriod',
   'englishLevel',
   'euCitizenship',
@@ -121,10 +122,13 @@ export function parseAnswers(body: unknown): FormAnswers {
     if (typeof o[field] !== 'string') throw bad(`"${field}" must be a string`);
     next[field] = text(o[field], 300);
   }
-  for (const field of ['salaryUsd', 'salaryArs'] as const) {
+  for (const field of ['salaryUsd', 'salaryLocal'] as const) {
     if (next[field] && !/^\d+$/.test(next[field])) {
       throw bad(`"${field}" must be a whole number, without symbols or dots`);
     }
+  }
+  if (!/^([A-Z]{3})?$/.test(next.salaryCurrency)) {
+    throw bad('"salaryCurrency" must be a code of three letters, like ARS');
   }
   if (o.workCountries !== undefined) {
     if (!Array.isArray(o.workCountries)) {

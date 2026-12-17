@@ -359,6 +359,7 @@ test('models: saved library, write-only keys, slots, and an empty slot is allowe
     id: 'indeed',
     label: 'Indeed',
     needsBrowser: false,
+    countries: indeed.countries,
     available: true,
   });
   assert.equal(

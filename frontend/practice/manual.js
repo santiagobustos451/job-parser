@@ -430,7 +430,7 @@ export const MANUAL = {
         'If a field was read wrongly or not at all, click into it, press "Answer one field…" in the panel and paste its question.',
       ),
     ],
-    tip: mark('Pay counts as monthly, and in gross pesos when a Spanish form names no currency.'),
+    tip: mark('Pay counts as monthly, and in your own currency, gross, when a form from your country names none.'),
   },
   'real-drafts': {
     how: [mark('Press Write drafts in the panel.'), mark('Read each answer and make it yours.')],

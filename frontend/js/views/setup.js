@@ -1,7 +1,11 @@
 import { h } from '../dom.js';
 import { t, tParts } from '../i18n.js';
 import { setupProgress } from '../setup-steps.js';
+import { countryStep } from './setup-country.js';
 import { modelStep } from './setup-model.js';
+
+/** Steps that are done right on this page; the others have their own. */
+const FORMS = { country: countryStep, model: modelStep };
 
 export function render(root, { health }) {
   const { steps, done, total, next, ready } = setupProgress(health);
@@ -35,8 +39,7 @@ export function render(root, { health }) {
           const current = step === next;
           // A step waits until the ones before it are done: each one needs the last.
           const waiting = !step.done && !current;
-          // The first step is done right here; the others have their own page.
-          const form = current && step.model ? modelStep() : null;
+          const form = current && step.form ? FORMS[step.form]() : null;
           return h(
             'li',
             {

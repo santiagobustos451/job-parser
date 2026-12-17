@@ -1,4 +1,5 @@
 // Pure helpers for the Computrabajo source: URLs, relative dates, detail JSON -> Job.
+import { findCountry } from '../../domain/countries.ts';
 import { normalizeText } from '../../domain/text.ts';
 import type { Job } from '../types.ts';
 
@@ -31,8 +32,14 @@ const COUNTRIES: Record<string, Country> = {
 };
 
 export function countryFor(name: string): Country | null {
-  return COUNTRIES[normalizeText(name).trim()] ?? null;
+  const code = findCountry(name)?.code.toLowerCase();
+  return Object.values(COUNTRIES).find((c) => c.code === code) ?? null;
 }
+
+/** ISO codes of the countries it has a site for. */
+export const COMPUTRABAJO_COUNTRIES = Object.values(COUNTRIES).map((c) =>
+  c.code.toUpperCase(),
+);
 
 export function searchBase(country: Country): string {
   return `https://${country.code}.computrabajo.com`;

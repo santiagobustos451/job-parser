@@ -67,23 +67,6 @@ export function isoDate(
   return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
 }
 
-export const ISO_COUNTRY: Record<string, string> = {
-  argentina: 'AR',
-  chile: 'CL',
-  uruguay: 'UY',
-  mexico: 'MX',
-  méxico: 'MX',
-  colombia: 'CO',
-  peru: 'PE',
-  perú: 'PE',
-  brazil: 'BR',
-  brasil: 'BR',
-  spain: 'ES',
-  españa: 'ES',
-  italy: 'IT',
-  germany: 'DE',
-};
-
 export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

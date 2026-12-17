@@ -1,4 +1,4 @@
-// The first setup step: an AI model, with an API key or, for people without one, through their Claude subscription.
+// The setup step for an AI model, with an API key or, for people without one, through their Claude subscription.
 import { api } from '../api.js';
 import { claudeLocator, claudeSetupLink } from '../claude-locator.js';
 import { claudeProblem, useClaudePlan } from '../claude-plan.js';
@@ -204,7 +204,7 @@ function claudeForm(showKey) {
 }
 
 export function modelStep() {
-  const host = h('div', { class: 'setupmodel' });
+  const host = h('div', { class: 'setupform' });
   const showKey = () => fill(host, keyForm(showClaude));
   // Claude Code is looked for only once someone chooses it.
   const showClaude = () => fill(host, claudeForm(showKey));

@@ -1,4 +1,5 @@
 // Ready-made search links per board, for the user's own browsing (assisted capture).
+import { findCountry } from './countries.ts';
 import { sweepRequest } from '../runs/search-run.ts';
 import type { Target } from '../types/target.ts';
 
@@ -34,7 +35,8 @@ function pick(first: string[], second: string[]): string[] {
  * worst: Indeed (blocks automated browsers) and LinkedIn (the user's account).
  * One link per word and place (each on-site city, plus remote in the country),
  * newest first and limited to the search window. LinkedIn gets English words
- * first and Indeed Spanish ones, the languages each answers best.
+ * first and Indeed Spanish ones, the languages each answers best. The extension
+ * reads Indeed's Argentine site only, so other countries get no Indeed links.
  */
 export function launchLinks(
   targets: Target[],
@@ -63,6 +65,7 @@ export function launchLinks(
       });
     }
   }
+  if (findCountry(country)?.code !== 'AR') return links;
   for (const location of places) {
     const remote = location === 'Remote';
     for (const query of pick(es, base)) {

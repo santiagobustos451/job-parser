@@ -3,11 +3,13 @@
 import { runMigrations } from '../db/migrate.ts';
 import { DB_PATH, close } from '../db/client.ts';
 import { getSearchRun } from '../db/repos/searches.ts';
+import { loadHomeCountry } from '../db/repos/settings.ts';
 import { executeSearch, prepareSearch } from '../runs/search-run.ts';
 import { getArg } from './lib/helpers.ts';
 
 async function main() {
   await runMigrations(DB_PATH);
+  loadHomeCountry();
 
   const targetId = getArg('--target');
   const prepared = prepareSearch({

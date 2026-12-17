@@ -3,6 +3,7 @@
 // to a saved answer the everyday model recognizes (recognize.ts) or, for open
 // questions, to a draft by the writing model (draft.ts).
 import type { MasterProfile } from '../../types/master-profile.ts';
+import { currenciesIn, findCountry, homeCountry } from '../countries.ts';
 import { containsTerm, normalizeText } from '../text.ts';
 import {
   historyAnswer,
@@ -54,7 +55,10 @@ export type FormAnswers = {
   portfolio: string;
   /** Plain amounts per month. */
   salaryUsd: string;
-  salaryArs: string;
+  /** Gross, in the currency of the user's country. */
+  salaryLocal: string;
+  /** ISO code of that currency, as it was when the amount was saved. */
+  salaryCurrency: string;
   noticePeriod: string;
   englishLevel: string;
   /** "Italian": stated in CVs and cover letters for jobs in Europe. */
@@ -70,7 +74,8 @@ export const EMPTY_ANSWERS: FormAnswers = {
   github: '',
   portfolio: '',
   salaryUsd: '',
-  salaryArs: '',
+  salaryLocal: '',
+  salaryCurrency: '',
   noticePeriod: '',
   englishLevel: '',
   euCitizenship: '',
@@ -200,16 +205,16 @@ type Found =
 const left = (reason: string, hint?: string): Found =>
   hint ? { left: reason, hint } : { left: reason };
 
-const OTHER_CURRENCY =
-  /\b(clp|pen|cop|mxn|brl|uyu|eur\w*|gbp|soles|reais|pesos (chilen|colombian|mexican|uruguay)\w+)\b|€|£|r\$/;
 const SPANISH_PAY =
   /\b(remunera\w+|sueldo|salari(o|ales)|pretension\w*|pretendid\w+|bruto|neto|pesos)\b/;
+/** Spanish or Portuguese: the form is from the user's own region. */
 const SPANISH =
   /\b(remunera\w+|sueldo|salari(o|al|ales)|pretension\w*|pretendid\w+|renta|bruto|neto)\b/;
 
 /**
- * Pay is per month unless the question says otherwise. In Spanish it is in
- * pesos unless another currency is named, as Argentine forms never say it.
+ * Pay is per month unless the question says otherwise. When no currency is
+ * named it is the user's own one, as local forms never say it; except in
+ * English in Latin America, where such forms come from abroad.
  */
 function salary(
   label: string,
@@ -221,33 +226,54 @@ function salary(
     return left('asks for your current pay');
   }
   if (/\bgrowth\b/.test(label)) return left('not about a figure');
+  const country = homeCountry() ?? findCountry(home);
+  const local = country?.currency ?? (answers.salaryCurrency || null);
+  // An amount saved while living somewhere else is in the wrong currency.
+  const localAmount =
+    answers.salaryCurrency && answers.salaryCurrency !== local
+      ? ''
+      : answers.salaryLocal;
   const saved = [
     answers.salaryUsd && `USD ${answers.salaryUsd}`,
-    answers.salaryArs && `ARS ${answers.salaryArs}`,
+    local !== 'USD' && localAmount && `${local ?? ''} ${localAmount}`.trim(),
   ]
     .filter(Boolean)
     .join(' or ');
   if (!saved) return left('no salary saved');
   const hint = `you saved ${saved} a month`;
-  if (OTHER_CURRENCY.test(label)) return left('in another currency', hint);
+  const currencies = currenciesIn(label, local);
+  if (currencies.some((code) => code !== 'USD' && code !== local)) {
+    return left('in another currency', hint);
+  }
 
+  const usd = currencies.includes('USD');
   const named =
-    /\b(ars|pesos|argentin\w+)\b/.test(label) ||
-    (/\b(local currency|moneda local)\b/.test(label) &&
-      normalizeText(home) === 'argentina');
-  const usd = /\b(usd|dollars?|dolares)\b|us\$|u\$[sd]/.test(label);
-  const ars = named || (!usd && SPANISH.test(label));
-  if (ars && usd) return left('names two currencies', hint);
+    local !== 'USD' &&
+    ((local !== null && currencies.includes(local)) ||
+      /\b(local currency|moneda local|moeda local)\b/.test(label));
+  const own =
+    local !== 'USD' &&
+    (named ||
+      (!usd &&
+        (SPANISH.test(label) ||
+          (country !== null && !country.latinAmerica && localAmount !== ''))));
+  if (own && usd) return left('names two currencies', hint);
   // In a text box the answer itself can say it is in dollars; a number cannot.
-  if (!ars && !usd && field.kind !== 'text' && field.kind !== 'textarea') {
+  if (
+    !own &&
+    !usd &&
+    local !== 'USD' &&
+    field.kind !== 'text' &&
+    field.kind !== 'textarea'
+  ) {
     return left('does not say the currency', hint);
   }
-  const amount = ars ? answers.salaryArs : answers.salaryUsd;
+  const amount = own ? localAmount : answers.salaryUsd;
   if (!amount) return left('no salary saved in that currency', hint);
   if (field.options.length > 0) return left('pick the range', hint);
-  // Gross and take-home pay differ for employees in Argentina; the saved one is gross.
+  // Gross and take-home pay differ for employees; the saved one is gross.
   if (
-    ars &&
+    own &&
     /\b(net|neto|neta|bolsillo|en mano|liquid[oa])\b/.test(label) &&
     !/\bbrut[oa]\b/.test(label)
   ) {
@@ -257,9 +283,10 @@ function salary(
     return left('asks for an hourly or daily rate', hint);
   }
   if (/\b(annual\w*|year\w*|anual\w*|por ano|yr)\b/.test(label)) {
-    // Argentine salaries have 13 payments, so only dollars are multiplied.
+    // Many countries pay 13 or 14 salaries a year; English-speaking ones pay 12.
+    const twelve = !own || country?.languages[0] === 'en';
     const year = Number(amount) * 12;
-    return ars || !Number.isFinite(year)
+    return !twelve || !Number.isFinite(year)
       ? left('asks for a yearly amount', hint)
       : { value: String(year), source: 'answer', check: true };
   }
@@ -269,8 +296,8 @@ function salary(
     value:
       clear || field.kind === 'number'
         ? amount
-        : ars
-          ? `ARS ${amount} ${SPANISH_PAY.test(label) ? 'por mes' : 'per month'}`
+        : own
+          ? `${local ?? ''} ${amount} ${SPANISH_PAY.test(label) ? 'por mes' : 'per month'}`.trim()
           : `USD ${amount} per month`,
     source: 'answer',
     check: true,

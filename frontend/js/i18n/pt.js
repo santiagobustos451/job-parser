@@ -49,6 +49,12 @@ export const pt = {
   'Search running': 'Busca em andamento',
   'Last search: {when}': 'Última busca: {when}',
   'It failed': 'Falhou',
+  'Say where you live': 'Diga onde você mora',
+  'It decides which job boards and offices are within reach, and the currency you are paid in. You say which places you want to work in later.':
+    'Define quais sites e escritórios estão ao seu alcance e em que moeda você recebe. Os lugares onde quer trabalhar você diz depois.',
+  'Choose a country': 'Escolha um país',
+  Continue: 'Continuar',
+  'Your country is saved.': 'Seu país foi salvo.',
   'Connect an AI model': 'Conecte um modelo de IA',
   'Connect a model': 'Conectar um modelo',
   'Your AI model is connected.': 'Seu modelo de IA está conectado.',
@@ -901,8 +907,9 @@ export const pt = {
   'Job boards': 'Sites de vagas',
   '{board} (unavailable: {reason})': '{board} (indisponível: {reason})',
   Country: 'País',
-  'Used by job boards that need a country, such as Indeed.':
-    'Usado pelos sites que precisam de um país, como o Indeed.',
+  'Where you live. Decides which job boards can be used, which offices are near you and your currency.':
+    'Onde você mora. Define quais sites podem ser usados, quais escritórios ficam perto e a sua moeda.',
+  'no jobs in {country}': 'sem vagas em {country}',
   'Results per query': 'Resultados por consulta',
   'Only jobs from the last (hours)': 'Só vagas das últimas (horas)',
   'Jobs to rate with AI per target': 'Vagas a avaliar com IA por alvo',
@@ -966,9 +973,9 @@ export const pt = {
   'Expected monthly pay in US dollars': 'Pretensão salarial mensal em dólares americanos',
   'Digits only, for example 1500. Questions about pay count as monthly unless they say otherwise':
     'Apenas dígitos, por exemplo 1500. As perguntas sobre salário contam como mensais, a menos que digam outra coisa',
-  'Expected monthly pay in Argentine pesos': 'Pretensão salarial mensal em pesos argentinos',
-  'Gross (en bruto), digits only. Used when a form in Spanish names no currency':
-    'Bruto (en bruto), apenas dígitos. Usado quando um formulário em espanhol não indica a moeda',
+  'Expected monthly pay in your currency ({currency})': 'Pretensão salarial mensal na sua moeda ({currency})',
+  'Gross, digits only. Used when a form from your country names no currency':
+    'Bruto, apenas dígitos. Usado quando um formulário do seu país não indica a moeda',
   'When you can start': 'Quando você pode começar',
   'For example: Immediately': 'Por exemplo: Immediately',
   'EU citizenship': 'Cidadania da UE',
@@ -1473,8 +1480,8 @@ export const pt = {
     'Responda ao que está em "Needs you", e pressione "Save this answer" nas que vão aparecer de novo.',
   'If a field was read wrongly or not at all, click into it, press "Answer one field…" in the panel and paste its question.':
     'Se um campo foi lido errado ou não foi lido, clique dentro dele, pressione "Answer one field…" no painel e cole a pergunta dele.',
-  'Pay counts as monthly, and in gross pesos when a Spanish form names no currency.':
-    'O salário conta como mensal, e em pesos brutos quando um formulário em espanhol não cita uma moeda.',
+  'Pay counts as monthly, and in your own currency, gross, when a form from your country names none.':
+    'O salário conta como mensal, e bruto na sua moeda quando um formulário do seu país não cita nenhuma.',
   'If the form asks open questions, such as "Why do you want to work here?", have the AI answer them.':
     'Se o formulário faz perguntas abertas, como "Por que você quer trabalhar aqui?", peça à IA que as responda.',
   'The answers are true and sound like you.': 'As respostas são verdadeiras e soam como você.',

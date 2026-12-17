@@ -3,6 +3,7 @@ import { getArg } from './cli/lib/helpers.ts';
 import { DB_PATH } from './db/client.ts';
 import { runMigrations } from './db/migrate.ts';
 import { backfillApplyInfo, backfillDuplicates } from './db/repos/jobs.ts';
+import { loadHomeCountry } from './db/repos/settings.ts';
 import { htmlToPdf } from './browser/session.ts';
 import { startBot } from './runs/telegram-bot.ts';
 import { failStaleSearches } from './db/repos/searches.ts';
@@ -21,6 +22,7 @@ async function main() {
     : DEFAULT_ORIGINS;
 
   await runMigrations(DB_PATH);
+  loadHomeCountry();
   failStaleSearches();
   backfillDuplicates();
   backfillApplyInfo();

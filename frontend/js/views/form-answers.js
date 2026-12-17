@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { currencyName } from '../countries.js';
 import { errorNotice, fill, h, tabStrip, toast } from '../dom.js';
 import { mark, t, tParts } from '../i18n.js';
 
@@ -16,9 +17,9 @@ const FIELDS = [
     'pay',
   ],
   [
-    'salaryArs',
-    mark('Expected monthly pay in Argentine pesos'),
-    mark('Gross (en bruto), digits only. Used when a form in Spanish names no currency'),
+    'salaryLocal',
+    mark('Expected monthly pay in your currency ({currency})'),
+    mark('Gross, digits only. Used when a form from your country names no currency'),
     'pay',
   ],
   ['noticePeriod', mark('When you can start'), mark('For example: Immediately'), 'pay'],
@@ -114,8 +115,11 @@ export async function render(root) {
   const page = h('div', { class: 'page wide' });
   root.append(page);
   let saved;
+  let currency;
   try {
-    saved = await api.getFormAnswers();
+    const [answers, { countries, search }] = await Promise.all([api.getFormAnswers(), api.getSettings()]);
+    saved = answers;
+    currency = countries.find((c) => c.name === search.country)?.currency ?? saved.salaryCurrency;
   } catch (error) {
     fill(page, h('h1', null, t('Form answers')), errorNotice(error));
     return;
@@ -137,6 +141,13 @@ export async function render(root) {
     saveButton.disabled = !dirty;
   }
 
+  /** Whoever is paid in US dollars has one amount, and an old one in another currency is asked again. */
+  const fields = FIELDS.filter(([name]) => name !== 'salaryLocal' || (currency && currency !== 'USD'));
+  const before = () =>
+    saved.salaryLocal && saved.salaryCurrency && saved.salaryCurrency !== currency
+      ? `${saved.salaryCurrency} ${saved.salaryLocal}`
+      : '';
+
   /** Builds every section from the saved answers. */
   function draw() {
     const inputs = new Map();
@@ -151,19 +162,21 @@ export async function render(root) {
     const field = (label, help, input) =>
       h('label', { class: 'field' }, h('span', null, label), input, help ? h('p', { class: 'help' }, help) : null);
     const text = ([name, label, help]) => {
-      const input = h('input', { type: 'text', value: saved[name] });
+      const old = name === 'salaryLocal' ? before() : '';
+      const input = h('input', { type: 'text', value: old ? '' : saved[name], placeholder: old });
       inputs.set(name, input);
-      return field(t(label), help && t(help), input);
+      return field(t(label, { currency: currency && currencyName(currency) }), help && t(help), input);
     };
     const countries = h('input', { type: 'text', value: saved.workCountries.join(', ') });
     /** The boxes of each group, to count the filled ones. */
     const boxes = {};
     const filled = {};
     const group = ([id, title]) => {
-      const fields = FIELDS.filter((entry) => entry[3] === id).map(text);
-      boxes[id] = FIELDS.filter((entry) => entry[3] === id).map(([name]) => inputs.get(name));
+      const mine = fields.filter((entry) => entry[3] === id);
+      const shown = mine.map(text);
+      boxes[id] = mine.map(([name]) => inputs.get(name));
       if (id === 'where') {
-        fields.unshift(field(t('Countries where you can work without a visa'), t('Separated by commas'), countries));
+        shown.unshift(field(t('Countries where you can work without a visa'), t('Separated by commas'), countries));
         boxes[id].unshift(countries);
       }
       filled[id] = h('span', { class: 'count' });
@@ -171,7 +184,7 @@ export async function render(root) {
         'section',
         { class: 'group' },
         h('div', { class: 'grouphead' }, h('h3', null, t(title)), filled[id]),
-        fields,
+        shown,
       );
     };
 
@@ -268,6 +281,9 @@ export async function render(root) {
 
     save = async function save() {
       const body = Object.fromEntries([...inputs].map(([name, input]) => [name, input.value]));
+      if (body.salaryLocal) body.salaryCurrency = currency;
+      // Nothing typed over an old amount in another currency: it stays.
+      else if (before()) delete body.salaryLocal;
       body.workCountries = countries.value.split(',').map((c) => c.trim());
       const written = common.map(({ question, input }) => ({ question, answer: input.value.trim() }));
       body.custom = rows

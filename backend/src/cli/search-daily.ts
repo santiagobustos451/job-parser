@@ -7,10 +7,12 @@ import { DB_PATH, close } from '../db/client.ts';
 import { getSearchRun } from '../db/repos/searches.ts';
 import type { SearchRun } from '../db/repos/searches.ts';
 import { sendDigest } from '../runs/digest-run.ts';
+import { loadHomeCountry } from '../db/repos/settings.ts';
 import { executeSearch, prepareSearch } from '../runs/search-run.ts';
 
 async function main() {
   await runMigrations(DB_PATH);
+  loadHomeCountry();
 
   let run: SearchRun | null = null;
   if (!process.argv.includes('--no-search')) {

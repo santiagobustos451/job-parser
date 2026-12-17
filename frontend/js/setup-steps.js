@@ -2,10 +2,20 @@
 
 import { t } from './i18n.js';
 
-/** @param {{setup: {llmCheapConfigured: boolean, profileLoaded: boolean, targetCount: number}}} health */
+/** @param {{setup: {countryChosen: boolean, llmCheapConfigured: boolean, profileLoaded: boolean, targetCount: number}}} health */
 export function setupSteps(health) {
   const s = health.setup;
   return [
+    {
+      done: s.countryChosen,
+      what: t('Say where you live'),
+      why: t(
+        'It decides which job boards and offices are within reach, and the currency you are paid in. You say which places you want to work in later.',
+      ),
+      href: '#/settings',
+      form: 'country',
+      finished: t('Your country is saved.'),
+    },
     {
       done: s.llmCheapConfigured,
       what: t('Connect an AI model'),
@@ -14,7 +24,7 @@ export function setupSteps(health) {
       ),
       href: '#/settings',
       cta: t('Connect a model'),
-      model: true,
+      form: 'model',
       finished: t('Your AI model is connected.'),
     },
     {

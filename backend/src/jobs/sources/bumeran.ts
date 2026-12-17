@@ -101,14 +101,12 @@ export function createBumeranSource(
     label: 'Bumeran',
     needsBrowser: true,
     queryLanguages: ['es'],
+    countries: ['AR'],
     async availability() {
       const browser = await browserAvailability();
       return browser.ok ? { ok: true } : { ok: false, reason: browser.reason };
     },
     async fetch(request, ctx) {
-      if (ctx.settings.country.toLowerCase() !== 'argentina') {
-        return { jobs: [], errors: ['Bumeran: only Argentina is supported'] };
-      }
       const page = await ctx.browser.getPage();
       const jobs: Job[] = [];
       const errors: string[] = [];

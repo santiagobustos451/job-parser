@@ -1,5 +1,6 @@
 // Facts read from a job for display and sorting: how it is worked and how it pays.
 import type { Job } from '../jobs/types.ts';
+import { currenciesIn, homeCountry } from './countries.ts';
 import { normalizeText } from './text.ts';
 
 export type WorkMode = 'remote' | 'hybrid' | 'onsite';
@@ -29,7 +30,7 @@ export function workMode(
   return null;
 }
 
-/** Currencies paid from abroad, as opposed to pesos. */
+/** Currencies that count as paid from abroad, except in a country that uses them. */
 const FOREIGN = new Set(['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'CHF']);
 
 const PER_MONTH: Record<string, number> = {
@@ -51,7 +52,13 @@ function currencyInText(text: string): string | null {
   if (/\b(usd|u\$s|us\$|dolares|dollars?)\b/i.test(normalizeText(text)))
     return 'USD';
   if (/\b(eur|euros?)\b|€/i.test(text)) return 'EUR';
-  if (/\b(ars|pesos)\b/i.test(normalizeText(text))) return 'ARS';
+  if (/\b(ars|pesos)\b/i.test(normalizeText(text))) {
+    return (
+      currenciesIn(normalizeText(text), homeCountry()?.currency ?? null).at(
+        -1,
+      ) ?? null
+    );
+  }
   return null;
 }
 
@@ -77,7 +84,11 @@ export function payFacts(job: Pick<Job, 'salary' | 'description'>): PayFacts {
       : '';
     text = `${code ?? ''} ${amounts.join('-')}${per}`.trim();
   }
-  return { currency: code, foreign: code !== null && FOREIGN.has(code), text };
+  const foreign =
+    code !== null &&
+    FOREIGN.has(code) &&
+    code !== (homeCountry()?.currency ?? null);
+  return { currency: code, foreign, text };
 }
 
 /** Monthly equivalent of the highest stated amount, or null. */

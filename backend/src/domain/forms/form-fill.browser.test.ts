@@ -29,7 +29,7 @@ const cv = {
 const answers = {
   ...EMPTY_ANSWERS,
   salaryUsd: '2000',
-  salaryArs: '900000',
+  salaryLocal: '900000',
   noticePeriod: '2 weeks',
   englishLevel: 'C2',
   workCountries: ['Argentina'],

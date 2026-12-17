@@ -146,7 +146,7 @@ test('forms: pay is filled only when currency and period are clear', () => {
 });
 
 test('forms: pay in Spanish is monthly gross pesos unless it says otherwise', () => {
-  const both = { ...answers, salaryArs: '900000' };
+  const both = { ...answers, salaryLocal: '900000' };
   const cases: [FormField, string | RegExp][] = [
     [field('Remuneración pretendida en bruto', 'number'), '900000'],
     [field('Sueldo pretendido'), 'ARS 900000 por mes'],
@@ -679,7 +679,7 @@ test('forms: a past job is described within its limit and in the form language',
 });
 
 test('forms: pay in the local currency, and English on other scales', () => {
-  const saved = { ...answers, salaryArs: '900000', englishLevel: 'C2' };
+  const saved = { ...answers, salaryLocal: '900000', englishLevel: 'C2' };
   assert.equal(
     outcome(
       field('In your LOCAL CURRENCY, what is your desired gross salary?'),

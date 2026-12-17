@@ -22,6 +22,7 @@ import { restartNeeded } from './stale.ts';
 import { captureJobs, parseCapture } from '../runs/capture.ts';
 import { addJob, readJobLink } from '../runs/add-job.ts';
 import { buildTurn, readMaterial } from '../runs/profile-build.ts';
+import { COUNTRIES, findCountry } from '../domain/countries.ts';
 import { launchLinks } from '../domain/launchpad.ts';
 import {
   browserAvailability,
@@ -42,6 +43,7 @@ import {
   setPrivacySettings,
   setSearchSettings,
   getLearnedWeights,
+  chosenCountry,
   getFormAnswers,
   setFormAnswers,
   setLearnedWeights,
@@ -324,6 +326,8 @@ async function settingsResponse() {
         id: source.id,
         label: source.label,
         needsBrowser: source.needsBrowser,
+        /** Codes of the only countries it has jobs in; null = any. */
+        countries: source.countries ?? null,
         available: availability.ok,
         ...(availability.ok ? {} : { reason: availability.reason }),
       };
@@ -339,6 +343,11 @@ async function settingsResponse() {
     notify: publicNotify(settings.notify),
     privacy: settings.privacy,
     supportedPlatforms,
+    countries: COUNTRIES.map(({ name, code, currency }) => ({
+      name,
+      code,
+      currency,
+    })),
   };
 }
 
@@ -370,7 +379,7 @@ function parseSearchSettings(value: unknown): SearchSettings {
         'search.country must be a non-empty string',
       );
     }
-    next.country = o.country.trim();
+    next.country = findCountry(o.country)?.name ?? o.country.trim();
   }
   if (o.companyBoards !== undefined) {
     if (
@@ -463,6 +472,7 @@ export const routes: Route[] = [
       status: 'ok',
       restartNeeded: restartNeeded(),
       setup: {
+        countryChosen: chosenCountry() !== null,
         llmCheapConfigured: getSettings().llmCheap !== null,
         llmStrongConfigured: getSettings().llmStrong !== null,
         profileLoaded: getProfile() !== null,

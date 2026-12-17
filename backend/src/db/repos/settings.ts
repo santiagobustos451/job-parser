@@ -1,4 +1,5 @@
 import { EMPTY_ANSWERS } from '../../domain/forms/match.ts';
+import { setHomeCountry } from '../../domain/countries.ts';
 import type { FormAnswers } from '../../domain/forms/match.ts';
 import { getDb, transaction } from '../client.ts';
 import { modelLabel } from '../../llm/label.ts';
@@ -196,6 +197,17 @@ export function getSettings(): Settings {
 
 export function setSearchSettings(search: SearchSettings): void {
   writeKey('search', search);
+  loadHomeCountry();
+}
+
+/** The country the user chose, or null before they did. */
+export function chosenCountry(): string | null {
+  return readKey<Partial<SearchSettings>>('search')?.country ?? null;
+}
+
+/** Tells the rules where the user lives. Call it when a program starts. */
+export function loadHomeCountry(): void {
+  setHomeCountry(chosenCountry());
 }
 
 export function setBrowserSettings(browser: BrowserSettings): void {
@@ -222,7 +234,12 @@ export function setClaudePath(path: string | null): void {
 
 /** Answers for application forms. */
 export function getFormAnswers(): FormAnswers {
-  return { ...EMPTY_ANSWERS, ...readKey<Partial<FormAnswers>>('form.answers') };
+  const { salaryArs, ...saved } =
+    readKey<Partial<FormAnswers> & { salaryArs?: string }>('form.answers') ??
+    {};
+  // Until 1.1.0 the local amount was always in Argentine pesos.
+  const pesos = salaryArs && { salaryLocal: salaryArs, salaryCurrency: 'ARS' };
+  return { ...EMPTY_ANSWERS, ...pesos, ...saved };
 }
 
 export function setFormAnswers(answers: FormAnswers): void {

@@ -3,7 +3,8 @@ import { parseJsonObject } from '../../llm/json.ts';
 import type { LLMProvider, Message } from '../../llm/provider.ts';
 import type { StoredJob } from '../../jobs/types.ts';
 import type { Target } from '../../types/target.ts';
-import { homeWords } from '../filters/regions.ts';
+import { homeCountry } from '../countries.ts';
+import { homeWords, isAwayRegion } from '../filters/regions.ts';
 import { payFacts } from '../job-facts.ts';
 import { DESCRIPTION_CHARS_FOR_LLM } from './weights.ts';
 
@@ -38,10 +39,17 @@ export function fitHash(cvHash: string, target: Target): string {
     .slice(0, 16);
 }
 
+/** Spanish and English, which the app searches in, and those of the user's country. */
+function spoken(): string {
+  const names = new Intl.DisplayNames('en', { type: 'language' });
+  const codes = new Set(['es', 'en', ...(homeCountry()?.languages ?? [])]);
+  return [...codes].map((code) => names.of(code)).join(' and ');
+}
+
 /** The target's location rules in words, so the model can catch what the filters miss. */
 function whereText(target: Target): string {
-  const away = target.remoteRegions.filter((r) => homeWords([r]).length === 0);
-  const home = target.remoteRegions.filter((r) => !away.includes(r));
+  const away = target.remoteRegions.filter(isAwayRegion);
+  const home = target.remoteRegions.filter((r) => homeWords([r]).length > 0);
   return [
     target.onsiteCities.length
       ? `Office or hybrid: ${away.length ? '' : 'only '}in ${target.onsiteCities.join(', ')}${away.length ? `, or after moving to ${away.join(' or ')} for a strong match` : ''}.`
@@ -50,7 +58,7 @@ function whereText(target: Target): string {
       ? 'No remote work.'
       : `Remote: yes${home.length ? `, living in ${target.onsiteCities[0] ?? home[0]} (${home.join(', ')})` : ''}.`,
     away.length
-      ? `Would not move anywhere else. Speaks only Spanish and English.`
+      ? `Would not move anywhere else. Speaks only ${spoken()}.`
       : 'Will not move.',
   ].join(' ');
 }

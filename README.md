@@ -14,8 +14,9 @@ that fit what you want, ranks them against your CV, and helps you write each app
 - **Stays yours:** your CV, answers and jobs are kept in a file on your computer. The only
   things that leave it are what you send to the AI model you choose and the searches themselves.
 
-It was built for one person looking for work from Argentina, so the job boards and defaults lean
-that way; targets, regions and languages are yours to set.
+It was built for one person looking for work from Argentina, and that is where it has been tried.
+It asks for your country and adapts to it, but Computrabajo is untested elsewhere, Bumeran only
+covers Argentina, and the search words are in English and Spanish.
 
 ## Set it up
 
@@ -57,9 +58,10 @@ icons, closing the window stops the app.)
 
 ### 3. Follow the first steps
 
-The app opens in your browser and guides you through four steps:
+The app opens in your browser and guides you through five steps:
 
-1. **Connect an AI model.** It reads your CV, rates the jobs and writes your applications.
+1. **Say where you live.** It decides which job boards can be used and the currency you are paid in.
+2. **Connect an AI model.** It reads your CV, rates the jobs and writes your applications.
    - *With an API key:* pick a provider, paste a key and type the name of a model. The page links
      to where each provider gives them. Free tiers work, only slower on large searches. Any
      provider that speaks the OpenAI format works, and so does a model on your own computer.
@@ -67,9 +69,9 @@ The app opens in your browser and guides you through four steps:
      Claude bridge**. Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in to
      it once; the app looks for it, and asks where it is if it cannot find it. Start the app from
      its own window, which runs the bridge.
-2. **Build your profile** from an old CV, a link or a few notes.
-3. **Say what jobs you want** and where you can work.
-4. **Run your first search.** It takes a while; the jobs then appear on the Matches page.
+3. **Build your profile** from an old CV, a link or a few notes.
+4. **Say what jobs you want** and where you can work.
+5. **Run your first search.** It takes a while; the jobs then appear on the Matches page.
 
 The language (English, Spanish or Portuguese) is under **Settings > Appearance**.
 

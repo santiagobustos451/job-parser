@@ -2635,16 +2635,16 @@ label.field > .fieldhead {
 .setup .steps .help {
   max-width: 62ch;
 }
-/* The first step is a form, so it takes the whole row. */
+/* A step with a form takes the whole row. */
 .setup .steps li.withform {
   grid-template-columns: 32px minmax(0, 1fr);
   align-items: start;
 }
-.setupmodel {
+.setupform {
   margin-top: 16px;
   max-width: 560px;
 }
-.setupmodel [hidden] {
+.setupform [hidden] {
   display: none;
 }
 .claudeoffer {

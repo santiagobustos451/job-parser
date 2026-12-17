@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { countrySelect, covers } from '../countries.js';
 import { claudeLocator } from '../claude-locator.js';
 import { CLAUDE_CODE } from '../claude-plan.js';
 import { fill, errorNotice, h, toast } from '../dom.js';
@@ -304,17 +305,32 @@ export async function render(root) {
 
   const s = data.search;
   const platforms = data.supportedPlatforms.map((p) => ({
+    ...p,
     name: p.id,
-    label: p.label,
-    available: p.available,
-    reason: p.reason,
     box: h('input', {
       type: 'checkbox',
       checked: s.platforms.includes(p.id),
-      disabled: !p.available,
     }),
+    text: h('span'),
   }));
-  const country = h('input', { type: 'text', value: s.country });
+  const country = countrySelect(data.countries, s.country);
+  /** A board can be chosen when it works on this computer and has jobs in the country. */
+  function drawBoards() {
+    for (const p of platforms) {
+      const here = covers(p, data.countries, country.value);
+      const reason = !p.available
+        ? p.reason
+        : here
+          ? ''
+          : t('no jobs in {country}', { country: country.selectedOptions[0].textContent });
+      p.usable = !reason;
+      p.box.disabled = !p.usable;
+      p.text.title = reason;
+      p.text.textContent = p.usable ? p.label : t('{board} (unavailable: {reason})', { board: p.label, reason });
+    }
+  }
+  country.addEventListener('change', drawBoards);
+  drawBoards();
   const num = (value, min, max) => h('input', { type: 'number', min, max, value });
   const results = num(s.resultsWanted, 1, 100);
   const hours = num(s.hoursOld, 1, 1440);
@@ -458,7 +474,9 @@ export async function render(root) {
     models: () => ({ llm: { slots: models.readSlots() } }),
     search: () => ({
       search: {
-        platforms: platforms.filter((p) => p.box.checked).map((p) => p.name),
+        platforms: platforms
+          .filter((p) => p.box.checked && covers(p, data.countries, country.value))
+          .map((p) => p.name),
         country: country.value,
         resultsWanted: Number(results.value),
         hoursOld: Number(hours.value),
@@ -504,21 +522,18 @@ export async function render(root) {
           'fieldset',
           null,
           h('span', { class: 'field-title' }, t('Job boards')),
-          platforms.map((p) =>
-            h(
-              'label',
-              { class: 'check', title: p.available ? '' : p.reason },
-              p.box,
-              p.available ? p.label : t('{board} (unavailable: {reason})', { board: p.label, reason: p.reason }),
-            ),
-          ),
+          platforms.map((p) => h('label', { class: 'check' }, p.box, p.text)),
         ),
         h(
           'label',
           { class: 'field' },
           h('span', null, t('Country')),
           country,
-          h('span', { class: 'help' }, t('Used by job boards that need a country, such as Indeed.')),
+          h(
+            'span',
+            { class: 'help' },
+            t('Where you live. Decides which job boards can be used, which offices are near you and your currency.'),
+          ),
         ),
         h(
           'div',

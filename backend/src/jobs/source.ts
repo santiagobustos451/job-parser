@@ -1,4 +1,5 @@
 import type { BrowserSession } from '../browser/session.ts';
+import { findCountry } from '../domain/countries.ts';
 import { movePlaces } from '../domain/filters/regions.ts';
 import type { SearchSettings } from '../types/settings.ts';
 import { createBumeranSource } from './sources/bumeran.ts';
@@ -115,6 +116,8 @@ export type JobSource = {
    * boards, ['base'] (English) for international ones, both for mixed ones.
    */
   queryLanguages: QueryLanguage[];
+  /** ISO codes of the only countries it has jobs in. Absent = any country. */
+  countries?: readonly string[];
   /** Cheap check for the UI and for run start. */
   availability(): Promise<SourceAvailability>;
   fetch(request: FetchRequest, ctx: SourceContext): Promise<FetchResult>;
@@ -140,6 +143,12 @@ export function listSources(): readonly JobSource[] {
 
 export function getSource(id: string): JobSource | null {
   return sources.find((s) => s.id === id) ?? null;
+}
+
+/** False when the board has no site for the country the user lives in. */
+export function coversCountry(source: JobSource, country: string): boolean {
+  const code = findCountry(country)?.code;
+  return !source.countries || (!!code && source.countries.includes(code));
 }
 
 async function runSource(
@@ -176,6 +185,12 @@ async function runSource(
 
   if (!source) {
     return done({ jobs: [], errors: ['unknown platform'] }, 'unavailable');
+  }
+  if (!coversCountry(source, ctx.settings.country)) {
+    return done(
+      { jobs: [], errors: [`has no jobs in ${ctx.settings.country}`] },
+      'unavailable',
+    );
   }
   try {
     const availability = await source.availability();

@@ -677,6 +677,10 @@ test('apply helper: exported prompt, and tailoring needs the strong LLM', async 
   });
   assert.equal(blocked.status, 409);
 
+  const statusNow = async () =>
+    (await call('GET', `/api/jobs/${jobId}`)).body.status.status;
+  await call('PATCH', `/api/jobs/${jobId}`, { status: 'new' });
+
   const big = await call('POST', '/api/models', {
     baseUrl: LLM_URL,
     model: 'big',
@@ -690,6 +694,9 @@ test('apply helper: exported prompt, and tailoring needs the strong LLM', async 
   });
   assert.equal(tailored.status, 200);
   assert.equal(tailored.body.document.content, 'TAILORED TEXT');
+  // Writing for a new job marks it interested; a job already applied to stays so.
+  assert.equal(await statusNow(), 'interested');
+  await call('PATCH', `/api/jobs/${jobId}`, { status: 'applied' });
   // The saved model is the label, so it stays meaningful if the model is removed.
   assert.equal(tailored.body.document.model, `127.0.0.1:${LLM_PORT} / big`);
 
@@ -701,6 +708,8 @@ test('apply helper: exported prompt, and tailoring needs the strong LLM', async 
     ).id,
   });
   assert.equal(other.body.document.model, `127.0.0.1:${LLM_PORT} / m`);
+  assert.equal(await statusNow(), 'applied');
+  await call('PATCH', `/api/jobs/${jobId}`, { status: 'interested' });
   assert.equal(
     (
       await call('POST', `/api/jobs/${jobId}/tailor`, {

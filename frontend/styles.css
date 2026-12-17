@@ -2518,3 +2518,48 @@ label.field > .fieldhead {
     flex-wrap: wrap;
   }
 }
+
+/* Setup: the first-run steps. The step to do now stands out; later ones wait. */
+.setupcount {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--slate);
+  font-size: 13px;
+}
+.setupcount progress {
+  width: 160px;
+  height: 6px;
+  accent-color: var(--cobalt);
+}
+.setup .steps li.waiting {
+  opacity: 0.55;
+}
+.setup .steps li.current .what {
+  font-size: 16px;
+}
+.setup .steps .help {
+  max-width: 62ch;
+}
+a.btn.primary {
+  background: var(--cobalt);
+  border-color: var(--cobalt);
+  color: var(--cobalt-ink);
+  font-weight: 600;
+}
+.rail a.setupstatus {
+  border-left-color: var(--cobalt);
+}
+@media (max-width: 800px) {
+  .rail a.setupstatus:not(.running) {
+    display: flex;
+  }
+  .setup .steps li {
+    grid-template-columns: 32px 1fr;
+  }
+  .setup .steps li > :last-child {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

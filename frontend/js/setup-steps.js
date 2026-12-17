@@ -1,0 +1,48 @@
+// The first-run steps, in order. The Setup page draws them and the menu says which one is next.
+
+/** @param {{setup: {llmCheapConfigured: boolean, profileLoaded: boolean, targetCount: number}}} health */
+export function setupSteps(health) {
+  const s = health.setup;
+  return [
+    {
+      done: s.llmCheapConfigured,
+      what: 'Connect an AI model',
+      why: 'It reads your CV, rates how well each job fits you and writes your applications. With a Claude plan it is one click and needs no key; a free key from another provider also works.',
+      href: '#/settings',
+      cta: 'Connect a model',
+      finished: 'Your AI model is connected.',
+    },
+    {
+      done: s.profileLoaded,
+      what: 'Build your profile',
+      why: 'Drop in an old CV, a link or a few notes. The AI turns them into your profile and asks about what is missing. Nothing you add is kept except the profile you save.',
+      href: '#/profile',
+      cta: 'Build my profile',
+      finished: 'Your profile is saved.',
+    },
+    {
+      done: s.targetCount > 0,
+      what: 'Say what jobs you want',
+      why: 'Describe a role in your own words and where you can work. The app turns it into search words and rules, and you can have several.',
+      href: '#/targets',
+      cta: 'Add a target job',
+      finished: 'Your first target job is saved.',
+    },
+    {
+      done: false,
+      last: true,
+      what: 'Run your first search',
+      why: 'The app reads the job boards, keeps what fits your targets and ranks it. The first search takes a while; you can leave it running.',
+      href: '#/search',
+      cta: 'Go to Search',
+    },
+  ];
+}
+
+/** How many of the steps that are kept track of are done, and the first one that is not. */
+export function setupProgress(health) {
+  const steps = setupSteps(health);
+  const tracked = steps.filter((step) => !step.last);
+  const done = tracked.filter((step) => step.done).length;
+  return { steps, done, total: steps.length, next: steps.find((step) => !step.done), ready: done === tracked.length };
+}

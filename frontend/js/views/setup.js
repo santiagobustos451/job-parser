@@ -1,64 +1,52 @@
 import { h } from '../dom.js';
+import { setupProgress } from '../setup-steps.js';
 
 export function render(root, { health }) {
-  const s = health.setup;
-  const steps = [
-    {
-      done: s.llmCheapConfigured,
-      what: 'Connect an AI model',
-      why: 'A low-cost model suggests search settings and rates how well each job fits you.',
-      href: '#/settings',
-      cta: 'Open settings',
-    },
-    {
-      done: s.profileLoaded,
-      what: 'Build your profile',
-      why: 'Add an old CV, links or notes, and the AI turns them into your profile with a few questions. It is used to rate jobs and to write applications.',
-      href: '#/profile',
-      cta: 'Build profile',
-    },
-    {
-      done: s.targetCount > 0,
-      what: 'Describe the jobs you want',
-      why: 'Say what roles you are after and where you can work. You can add several.',
-      href: '#/targets',
-      cta: 'Add a target job',
-    },
-    {
-      done: false,
-      what: 'Run your first search',
-      why: 'The app scrapes job boards and ranks what it finds.',
-      href: '#/search',
-      cta: 'Go to search',
-    },
-  ];
-  const ready = steps.slice(0, 3).every((step) => step.done);
+  const { steps, done, total, next, ready } = setupProgress(health);
 
   root.append(
     h(
       'div',
-      { class: 'page' },
-      h('h1', null, 'Set up in four steps'),
+      { class: 'page setup' },
+      h('h1', null, done === 0 ? 'Welcome to Job matches' : ready ? 'You are set up' : 'Almost there'),
       h(
         'p',
         { class: 'lead' },
-        ready
-          ? 'Everything is in place. Run a search to see your first matches.'
-          : 'Finish these steps once, then searching takes one click.',
+        done === 0
+          ? 'It searches the job boards for you every day, keeps the jobs that fit what you want, ranks them against your CV, and helps you write each application. Everything stays on this computer.'
+          : ready
+            ? 'Everything is in place. Run a search to see your first matches.'
+            : 'Each step is done once. After that, finding new jobs takes one click.',
+      ),
+      h(
+        'p',
+        { class: 'setupcount', role: 'status' },
+        h('progress', { value: done, max: total - 1, 'aria-label': 'Setup steps done' }),
+        ready ? 'All set. One thing left: your first search.' : `${done} of ${total} done`,
       ),
       h(
         'ol',
         { class: 'steps' },
-        steps.map((step, i) =>
-          h(
+        steps.map((step) => {
+          const current = step === next;
+          // A step waits until the ones before it are done: each one needs the last.
+          const waiting = !step.done && !current;
+          return h(
             'li',
-            { class: step.done ? 'done' : '' },
+            { class: step.done ? 'done' : current ? 'current' : 'waiting', 'aria-current': current ? 'step' : null },
             h('div', null, h('div', { class: 'what' }, step.what), h('div', { class: 'help' }, step.why)),
-            i === 3 && !ready
-              ? null
-              : h('a', { class: step.done || i === 3 ? 'btn' : 'btn', href: step.href }, step.done ? 'Edit' : step.cta),
-          ),
-        ),
+            waiting
+              ? h('span', { class: 'help' }, 'After the step before')
+              : h('a', { class: current ? 'btn primary' : 'btn', href: step.href }, step.done ? 'Change' : step.cta),
+          );
+        }),
+      ),
+      h(
+        'p',
+        { class: 'help' },
+        'Stuck? The ',
+        h('a', { href: 'practice/checklist.html' }, 'manual'),
+        ' explains every page.',
       ),
     ),
   );

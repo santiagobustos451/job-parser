@@ -65,6 +65,12 @@ class Launcher {
 
   public readonly Window Window;
   readonly string root = AppDomain.CurrentDomain.BaseDirectory;
+
+  /** The Node that came in the download (runtime\node.exe), or the one installed on this computer. */
+  string Node() {
+    var own = System.IO.Path.Combine(root, "runtime", "node.exe");
+    return File.Exists(own) ? own : "node";
+  }
   readonly Part api = new Part { Name = "App", Folder = "backend", Args = "src/server.ts", Port = 3001 };
   readonly Part pages = new Part { Name = "Pages", Folder = "frontend", Args = "serve.js", Port = 5173 };
   readonly Part bridge = new Part { Name = "AI models", Folder = "backend", Args = "src/cli/claude-bridge.ts", Port = 3099 };
@@ -179,7 +185,9 @@ class Launcher {
       return;
     }
     if (!Directory.Exists(System.IO.Path.Combine(root, "backend", "node_modules"))) {
-      Write("The app is not set up yet. Right-click setup.ps1 and choose \"Run with PowerShell\", then press Start.", true);
+      Write(File.Exists(System.IO.Path.Combine(root, "setup.ps1"))
+        ? "The app is not set up yet. Right-click setup.ps1 and choose \"Run with PowerShell\", then press Start."
+        : "Part of the app is missing. Unpack the whole download again, into an empty folder, then open this program from there.", true);
       Draw();
       return;
     }
@@ -198,7 +206,7 @@ class Launcher {
       Write(part.Name + ": already running outside this window, so it was left as it is. Close it there to see its log here.", false);
       return;
     }
-    var info = new ProcessStartInfo("node", part.Args) {
+    var info = new ProcessStartInfo(Node(), part.Args) {
       WorkingDirectory = System.IO.Path.Combine(root, part.Folder),
       UseShellExecute = false,
       CreateNoWindow = true,

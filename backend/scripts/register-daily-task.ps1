@@ -10,7 +10,9 @@ param(
 )
 
 $backend = Split-Path -Parent $PSScriptRoot
-$node = (Get-Command node -ErrorAction Stop).Source
+# The Node that came in the download, or the one installed on this computer.
+$node = Join-Path (Split-Path -Parent $backend) 'runtime\node.exe'
+if (-not (Test-Path $node)) { $node = (Get-Command node -ErrorAction Stop).Source }
 $log = Join-Path $backend 'data\daily.log'
 
 # cmd is used only to send the output to a log file.

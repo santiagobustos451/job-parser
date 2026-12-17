@@ -29,6 +29,8 @@ The frontend never imports backend code or touches the DB. To run the app: `npm 
 
 Frontend rules: no dependencies or build step; build DOM with `h()` from `js/dom.js` (text nodes only, never `innerHTML` with API data); use `fill()` rather than `replaceChildren`; views live in `js/views/`; API calls go only through `js/api.js`; colors and fonts are CSS variables at the top of `styles.css`. `glass.css` adds the frosted panels, the light behind them and the motion on top of that layout; `html[data-fx]` (`full` / `calm` / `off`, chosen under Settings > Appearance and kept in `localStorage` by `js/effects.js`) turns the costly parts off, so put any new blur, glow or animation in `glass.css` and make sure `off` removes it. No web fonts or other outside files. Format from `frontend/` with `../backend/node_modules/.bin/prettier --single-quote --print-width 120 --write .`.
 
+Releases: `node backend/scripts/make-release.ts` packages the app for people who only use it (tracked files minus developer ones, runtime packages, the launcher, and Node itself in `runtime/`); the launchers and start scripts use that Node when it is there. `.github/workflows/release.yml` runs it for Windows and Linux when a `v*` tag is pushed and drafts the GitHub release. A new developer-only file that must not ship goes in `LEFT_OUT` in that script. The first-run steps are in `frontend/js/setup-steps.js` (Setup page and the menu).
+
 ## Stack (backend)
 
 - Node >= 24 (Node 26 installed). Native TypeScript: files run with `node file.ts`. No tsx, no build step.

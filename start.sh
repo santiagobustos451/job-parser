@@ -9,9 +9,13 @@ if [ ! -d "$root/backend/node_modules" ]; then
   exit 1
 fi
 
-(cd "$root/backend" && exec node src/server.ts) &
+# The Node that came in the download, or the one installed on this computer.
+node=node
+if [ -x "$root/runtime/node" ]; then node="$root/runtime/node"; fi
+
+(cd "$root/backend" && exec "$node" src/server.ts) &
 api=$!
 trap 'kill "$api" 2> /dev/null || true' EXIT
 echo "Open http://localhost:5173"
 cd "$root/frontend"
-node serve.js
+"$node" serve.js

@@ -4,14 +4,18 @@
 $ErrorActionPreference = 'Stop'
 $backend = Join-Path $PSScriptRoot 'backend'
 if (-not (Test-Path (Join-Path $backend 'node_modules'))) {
-  Write-Error 'Run setup.ps1 first.'
+  Write-Error 'The app''s packages are missing. From the source, run setup.ps1 first; from a download, unpack it again.'
 }
 
-$api = Start-Process node -ArgumentList 'src/server.ts' -WorkingDirectory $backend -NoNewWindow -PassThru
+# The Node that came in the download, or the one installed on this computer.
+$node = Join-Path $PSScriptRoot 'runtime\node.exe'
+if (-not (Test-Path $node)) { $node = 'node' }
+
+$api = Start-Process $node -ArgumentList 'src/server.ts' -WorkingDirectory $backend -NoNewWindow -PassThru
 try {
   Write-Output 'Open http://localhost:5173'
   Push-Location (Join-Path $PSScriptRoot 'frontend')
-  node serve.js
+  & $node serve.js
 } finally {
   Pop-Location
   if (-not $api.HasExited) { Stop-Process -Id $api.Id -Force }

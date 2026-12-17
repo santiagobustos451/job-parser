@@ -78,6 +78,12 @@ def get(path):
         return None
 
 
+def node():
+    """The Node that came in the download (runtime/node), or the one installed on this computer."""
+    own = os.path.join(ROOT, "runtime", "node")
+    return own if os.path.isfile(own) else "node"
+
+
 class Part:
     """One program the launcher runs."""
 
@@ -199,7 +205,7 @@ class Launcher(Gtk.Application):
             return
         try:
             process = subprocess.Popen(
-                ["node", part.script], cwd=os.path.join(ROOT, part.folder), stdin=subprocess.DEVNULL,
+                [node(), part.script], cwd=os.path.join(ROOT, part.folder), stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
                 env={**os.environ, "NO_COLOR": "1", "NODE_NO_WARNINGS": "1"},
                 start_new_session=True, preexec_fn=end_with_launcher)

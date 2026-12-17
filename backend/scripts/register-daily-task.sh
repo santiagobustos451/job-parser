@@ -33,6 +33,8 @@ if ! [[ "$time" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then
 fi
 
 node="$(command -v node)"
+# The Node that came in the download wins over the one installed on this computer.
+if [ -x "$(dirname "$backend")/runtime/node" ]; then node="$(dirname "$backend")/runtime/node"; fi
 mkdir -p "$units" "$backend/data"
 
 # The browser window needs to know which screen session to open on.

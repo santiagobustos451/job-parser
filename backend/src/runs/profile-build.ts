@@ -1,5 +1,6 @@
 // The profile builder: reads what the user adds (text, a PDF, a picture, a link)
-// and asks the writing model (the everyday one when none is set) for the next draft. Nothing here is saved.
+// and asks the writing model (the everyday one when none is set) for the next draft. When the person
+// says what job they want, the everyday model drafts a target for it. Nothing here is saved.
 import { ApiError } from '../api/errors.ts';
 import { readRenderedPage } from '../browser/session.ts';
 import { getSettings, setModelImages } from '../db/repos/settings.ts';
@@ -7,6 +8,9 @@ import { pdfText } from '../documents/pdf.ts';
 import { buildProfile, normalizeProfile } from '../domain/cv/build.ts';
 import type { BuildResult, ChatTurn, Material } from '../domain/cv/build.ts';
 import { emptyContacts, mergeContacts } from '../domain/cv/redact.ts';
+import { cvSkills } from '../domain/cv/summary.ts';
+import { draftTarget } from '../domain/target-draft.ts';
+import type { TargetDraft } from '../domain/target-draft.ts';
 import { MIN_PAGE_TEXT, pageText } from '../domain/posting.ts';
 import type { LLMProvider } from '../llm/provider.ts';
 import { providerFor } from '../llm/slots.ts';
@@ -208,11 +212,18 @@ function parseTurns(value: unknown): ChatTurn[] {
   });
 }
 
+export type TurnResult = Omit<BuildResult, 'jobsWanted'> & {
+  /** Target drafts for the jobs the person said they want. Not saved. */
+  targets: (TargetDraft & { description: string })[];
+  /** Why a target could not be drafted, in words; the profile draft still stands. */
+  targetsProblem: string | null;
+};
+
 /** One turn of the builder: the draft so far, anything new, and the conversation. */
 export async function buildTurn(
   body: unknown,
   provide: typeof providerFor = providerFor,
-): Promise<BuildResult> {
+): Promise<TurnResult> {
   const o = asObject(body);
   const materials = parseMaterials(o.materials);
   const messages = parseTurns(o.messages);
@@ -261,7 +272,24 @@ export async function buildTurn(
       shareContacts: share,
     });
     if (pictures && model.images !== true) setModelImages(model.id, true);
-    return result;
+    const { jobsWanted, ...turn } = result;
+    // Targets are drafted the same way as on the Target jobs page.
+    const targets: TurnResult['targets'] = [];
+    let targetsProblem: string | null = null;
+    const drafter = provide(settings.llmCheap ?? model);
+    for (const description of jobsWanted) {
+      console.log('Profile builder: drafting a target for a job you described');
+      try {
+        targets.push({
+          ...(await draftTarget(drafter, description, cvSkills(turn.draft))),
+          description,
+        });
+      } catch (error) {
+        targetsProblem =
+          error instanceof Error ? error.message : 'LLM request failed';
+      }
+    }
+    return { ...turn, targets, targetsProblem };
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'LLM request failed';

@@ -100,6 +100,9 @@ before(async () => {
             languages: [{ language: 'English', level: 'C1' }],
           },
           reply: JSON.stringify(sent),
+          jobsWanted: raw.includes('I am looking for frontend work')
+            ? ['Frontend developer with React, mid level', 'short']
+            : [],
         });
       } else if (raw.includes('What colour is this square')) {
         content = 'Red';
@@ -373,6 +376,34 @@ test('browser: settings validation, screens, and open refuses bad input', async 
   await call('PUT', '/api/settings', {
     browser: { screen: 'secondary', keepOpen: false, executablePath: null },
   });
+});
+
+test('targets: a draft through an AI chat outside the app', async () => {
+  const description = 'I want frontend React jobs';
+  const prompt = await call('POST', '/api/targets/draft/prompt', {
+    description,
+  });
+  assert.equal(prompt.status, 200);
+  assert.match(prompt.body.prompt, /Return only JSON/);
+  assert.match(prompt.body.prompt, /I want frontend React jobs/);
+
+  const draft = await call('POST', '/api/targets/draft/answer', {
+    description,
+    answer:
+      'Here it is:\n{"name":"Frontend","searchTerms":["frontend"],"queries":["developer","Developer"],"queriesEs":["desarrollador"],"excludedTitleKeywords":["Senior","nurse"]}',
+  });
+  assert.equal(draft.status, 200);
+  assert.deepEqual(draft.body.queries, ['developer']);
+  // Level words never come in from a model's answer.
+  assert.deepEqual(draft.body.excludedTitleKeywords, ['nurse']);
+  assert.equal(draft.body.description, description);
+
+  const bad = await call('POST', '/api/targets/draft/answer', {
+    description,
+    answer: 'I cannot help with that.',
+  });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.error.code, 'invalid_answer');
 });
 
 test('targets: draft via cheap LLM, then CRUD', async () => {
@@ -998,6 +1029,28 @@ test('profile builder: material is read, contact details stay private unless all
     (await call('PUT', '/api/profile', built.body.draft)).status,
     200,
   );
+
+  // Saying what job you want in the chat drafts a target, saved only when asked.
+  assert.deepEqual(built.body.targets, []);
+  const wanted = await call('POST', '/api/profile/build', {
+    draft: built.body.draft,
+    materials: [],
+    messages: [{ role: 'user', content: 'I am looking for frontend work' }],
+  });
+  assert.equal(wanted.status, 200);
+  assert.equal(wanted.body.targetsProblem, null);
+  assert.equal(wanted.body.jobsWanted, undefined);
+  assert.deepEqual(
+    wanted.body.targets.map((t: { name: string; description: string }) => [
+      t.name,
+      t.description,
+    ]),
+    [['Frontend Developer', 'Frontend developer with React, mid level']],
+  );
+  assert.deepEqual(wanted.body.targets[0].queries, [
+    'frontend developer',
+    'react developer',
+  ]);
 
   const picture = await call('POST', '/api/profile/material', {
     kind: 'image',

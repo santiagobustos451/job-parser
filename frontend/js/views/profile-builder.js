@@ -382,6 +382,7 @@ export async function builder({ current, savedAt, onReplaced }) {
             'Tighten my descriptions',
             () => prefill('Make the descriptions of my experience shorter and more concrete.'),
           ],
+          ['Set up a job search', () => prefill('I am looking for ')],
         ]
       : [
           ['Add a CV as PDF', () => picker.click()],
@@ -393,6 +394,72 @@ export async function builder({ current, savedAt, onReplaced }) {
     grow();
     drawSend();
     say.focus();
+  }
+
+  /** Saves a target the chat drafted, for the same places as the user's other targets. */
+  async function saveTarget(target) {
+    target.saving = true;
+    target.problem = '';
+    drawThread();
+    try {
+      const others = await api.targets();
+      const like = others.find((t) => t.enabled) ?? others[0];
+      const { name, description, searchTerms, preferredKeywords, excludedTitleKeywords, queries, queriesEs } = target;
+      await api.createTarget({
+        name,
+        description,
+        searchTerms,
+        preferredKeywords,
+        excludedTitleKeywords,
+        queries,
+        queriesEs,
+        remotePolicy: like?.remotePolicy ?? 'remote_ok',
+        remoteRegions: like?.remoteRegions ?? [],
+        onsiteCities: like?.onsiteCities ?? [],
+        allowUnspecifiedRemote: like?.allowUnspecifiedRemote ?? true,
+        enabled: true,
+      });
+      target.saved = like ? `It looks in the same places as "${like.name}".` : 'It has no places set yet.';
+    } catch (error) {
+      target.problem = error.message;
+    }
+    target.saving = false;
+    drawThread();
+  }
+
+  /** A job search the chat drafted from what the person said they want. Saved only when they press the button. */
+  function targetCard(target) {
+    const some = (list) =>
+      list.length > 8 ? `${list.slice(0, 8).join(', ')} and ${list.length - 8} more` : list.join(', ');
+    const line = (label, list) => (list.length ? h('p', null, h('b', null, label), ' ', some(list)) : null);
+    return h(
+      'div',
+      { class: 'notice wanted' },
+      h('p', { class: 'field-title' }, `Job search: ${target.name}`),
+      line('Keeps jobs whose title has:', target.searchTerms),
+      line('Searches the boards for:', [...new Set([...target.queries, ...target.queriesEs])]),
+      line('Good signs in a posting:', target.preferredKeywords),
+      line('Drops titles with:', target.excludedTitleKeywords),
+      target.problem ? h('p', { class: 'problem', role: 'alert' }, target.problem) : null,
+      target.saved
+        ? h(
+            'p',
+            { role: 'status' },
+            `Saved. ${target.saved} `,
+            h('a', { href: '#/targets' }, 'Review it in Target jobs'),
+            '.',
+          )
+        : h(
+            'div',
+            { class: 'row' },
+            h(
+              'button',
+              { type: 'button', class: 'primary', disabled: !!target.saving, onclick: () => saveTarget(target) },
+              target.saving ? 'Saving...' : 'Save this job search',
+            ),
+            h('span', { class: 'help' }, 'Nothing is searched until you run a search.'),
+          ),
+    );
   }
 
   function drawThread() {
@@ -452,6 +519,14 @@ export async function builder({ current, savedAt, onReplaced }) {
                 )
               : null,
             !m.text ? null : mine ? h('p', { class: 'said' }, m.text) : h('div', { class: 'prose' }, prose(m.text)),
+            (m.targets ?? []).map(targetCard),
+            m.targetsProblem
+              ? h(
+                  'div',
+                  { class: 'notice error', role: 'alert' },
+                  `A job search could not be drafted: ${m.targetsProblem}`,
+                )
+              : null,
           ),
         );
       }
@@ -518,7 +593,13 @@ export async function builder({ current, savedAt, onReplaced }) {
       contacts = result.contacts;
       issues = result.issues;
       dirty = true;
-      messages.push({ role: 'assistant', text: result.reply, content: result.reply });
+      messages.push({
+        role: 'assistant',
+        text: result.reply,
+        content: result.reply,
+        targets: result.targets ?? [],
+        targetsProblem: result.targetsProblem ?? null,
+      });
       root.classList.add('changed');
       drawPanel();
     } catch (error) {

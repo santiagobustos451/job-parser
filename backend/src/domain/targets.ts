@@ -56,6 +56,12 @@ export function safeExclusions(excluded: string[], titles: string[]): string[] {
     .slice(0, MAX_EXCLUDED);
 }
 
+/** Whether a title exclusion shares a word with the target's own titles or search words, and so would drop its own jobs. */
+export function excludesOwnJobs(keyword: string, titles: string[]): boolean {
+  const own = new Set(titles.flatMap(words));
+  return words(keyword).some((w) => own.has(w));
+}
+
 /** Locations sent to the job boards. Remote regions are only used for filtering. */
 export function searchLocations(target: Target): string[] {
   const locations: string[] = [];

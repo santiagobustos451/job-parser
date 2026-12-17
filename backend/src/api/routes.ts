@@ -64,7 +64,7 @@ import {
 import { validateMasterProfile } from '../domain/cv/validate.ts';
 import { remoteEligibility } from '../domain/filters/eligibility.ts';
 import { findTelegramChat, sendTelegram } from '../notify/telegram.ts';
-import { cvSkills } from '../domain/cv/summary.ts';
+import { cvSkills, cvSummary } from '../domain/cv/summary.ts';
 import { buildApplicationPrompt } from '../domain/prompts/application.ts';
 import { draftDocument } from '../runs/draft-document.ts';
 import {
@@ -82,7 +82,11 @@ import {
 } from '../runs/form-fill.ts';
 import { withBotPaused } from '../runs/telegram-bot.ts';
 import type { ApplicationKind } from '../domain/prompts/application.ts';
-import { draftTarget } from '../domain/target-draft.ts';
+import {
+  draftPrompt,
+  draftTarget,
+  parseDraft,
+} from '../domain/target-draft.ts';
 import {
   MAX_INSTRUCTION_LENGTH,
   MIN_INSTRUCTION_LENGTH,
@@ -112,6 +116,21 @@ import { route } from './http.ts';
 import type { Route } from './http.ts';
 
 type Obj = Record<string, unknown>;
+
+/** The job the person described, for drafting a target from it. */
+function targetDescription(body: unknown): string {
+  const o = asObject(body);
+  const description =
+    typeof o.description === 'string' ? o.description.trim() : '';
+  if (description.length < 10) {
+    throw new ApiError(
+      400,
+      'invalid_body',
+      '"description" must be at least 10 characters',
+    );
+  }
+  return description;
+}
 
 function asObject(body: unknown, what = 'Body'): Obj {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -569,16 +588,7 @@ export const routes: Route[] = [
   // Targets
   route('GET', '/api/targets', () => ({ body: listTargets() })),
   route('POST', '/api/targets/draft', async ({ body }) => {
-    const o = asObject(body);
-    const description =
-      typeof o.description === 'string' ? o.description.trim() : '';
-    if (description.length < 10) {
-      throw new ApiError(
-        400,
-        'invalid_body',
-        '"description" must be at least 10 characters',
-      );
-    }
+    const description = targetDescription(body);
     const profile = getProfile();
     const llm = getLLM('cheap');
     try {
@@ -594,6 +604,34 @@ export const routes: Route[] = [
         502,
         'llm_failed',
         error instanceof Error ? error.message : 'LLM request failed',
+      );
+    }
+  }),
+  route('POST', '/api/targets/draft/prompt', ({ body }) => {
+    const profile = getProfile();
+    return {
+      body: {
+        prompt: draftPrompt(
+          targetDescription(body),
+          profile ? cvSkills(profile.masterCv) : [],
+          profile ? cvSummary(profile.masterCv) : null,
+        ),
+      },
+    };
+  }),
+  route('POST', '/api/targets/draft/answer', ({ body }) => {
+    const description = targetDescription(body);
+    const answer = asObject(body).answer;
+    if (typeof answer !== 'string' || answer.trim() === '') {
+      throw new ApiError(400, 'invalid_body', '"answer" must be text');
+    }
+    try {
+      return { body: { ...parseDraft(answer), description } };
+    } catch {
+      throw new ApiError(
+        400,
+        'invalid_answer',
+        'That answer is not a usable target draft. Copy the whole answer, from the first brace to the last.',
       );
     }
   }),
@@ -614,7 +652,15 @@ export const routes: Route[] = [
     const current = parseEditableTarget(o.target);
     const llm = getLLM('cheap');
     try {
-      return { body: await reviseTarget(llm, current, instruction) };
+      const profile = getProfile();
+      return {
+        body: await reviseTarget(
+          llm,
+          current,
+          instruction,
+          profile ? cvSkills(profile.masterCv) : [],
+        ),
+      };
     } catch (error) {
       if (error instanceof ApiError) throw error;
       throw new ApiError(

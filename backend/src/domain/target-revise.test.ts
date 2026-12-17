@@ -69,3 +69,21 @@ test('reviseTarget rejects unusable output', async () => {
     /without job titles or queries/,
   );
 });
+
+test('reviseTarget drops a new exclusion that would drop the target own jobs', async () => {
+  const result = await reviseTarget(
+    fakeLlm(
+      JSON.stringify({
+        excludedTitleKeywords: ['intern', 'Senior', 'Program Manager', 'nurse'],
+      }),
+    ),
+    current,
+    'skip senior and nursing jobs',
+  );
+  // "Manager" is one of the target's own title words; a level the person named stays.
+  assert.deepEqual(result.target.excludedTitleKeywords, [
+    'intern',
+    'Senior',
+    'nurse',
+  ]);
+});

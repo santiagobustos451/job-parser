@@ -73,6 +73,36 @@ before(async () => {
           firstWords: 'We look for a gardener',
           lastWords: 'good pay and free plants.',
         });
+      } else if (system.includes('build their master profile')) {
+        // What the model was sent comes back in the reply, so tests can check it.
+        const sent = JSON.parse(raw).messages[1].content;
+        content = JSON.stringify({
+          profile: {
+            identity: {
+              name: 'Ana Example',
+              location: 'Testville',
+              headline: 'Tester',
+              email: '[email]',
+              phone: '',
+            },
+            experience: [
+              {
+                type: 'employment',
+                organization: 'Acme',
+                role: 'Tester',
+                startDate: '2021-02',
+                endDate: null,
+                description: ['Tested apps'],
+              },
+            ],
+            education: [],
+            skills: [{ category: 'Tools', items: ['Jira'] }],
+            languages: [{ language: 'English', level: 'C1' }],
+          },
+          reply: JSON.stringify(sent),
+        });
+      } else if (raw.includes('What colour is this square')) {
+        content = 'Red';
       } else if (system.includes('rate how well')) {
         content = '```json\n{"score": 90, "reason": "Strong React match"}\n```';
       }
@@ -168,6 +198,7 @@ test('models: saved library, write-only keys, slots, and an empty slot is allowe
     baseUrl: LLM_URL,
     model: 'm',
     hasKey: true,
+    images: null,
   });
   const id = created.body.id;
 
@@ -227,6 +258,14 @@ test('models: saved library, write-only keys, slots, and an empty slot is allowe
   const tested = await call('POST', `/api/models/${id}/test`);
   assert.equal(tested.status, 200);
   assert.equal(tested.body.ok, true);
+  // The test also learns whether the model reads pictures, and keeps it.
+  assert.equal(tested.body.images, true);
+  assert.equal(
+    (await call('GET', '/api/settings')).body.llm.models.find(
+      (m: { id: string }) => m.id === id,
+    ).images,
+    true,
+  );
   assert.equal((await call('POST', '/api/models/missing/test')).status, 404);
 
   // No model at all is allowed: the slot is just empty.
@@ -912,4 +951,106 @@ test('jobs from a link: the page is fetched first, then opened in the browser', 
   );
   assert.equal(blocked.draft, null);
   assert.match(blocked.problem ?? '', /paste it here/);
+});
+
+test('profile builder: material is read, contact details stay private unless allowed', async () => {
+  const model = await call('POST', '/api/models', {
+    baseUrl: `http://127.0.0.1:${LLM_PORT}/v1`,
+    model: 'builder-model',
+  });
+  assert.equal(model.body.images, null);
+  await call('PUT', '/api/settings', {
+    llm: { slots: { cheap: model.body.id } },
+  });
+  assert.equal(
+    (await call('GET', '/api/settings')).body.privacy.shareContactDetails,
+    false,
+  );
+
+  const read = await call('POST', '/api/profile/material', {
+    kind: 'text',
+    name: 'Old CV',
+    text: 'Ana Example, ana@example.com, +54 9 351 555-0101. Tester at Acme since 2021.',
+  });
+  assert.equal(read.status, 200);
+  assert.equal(read.body.problem, null);
+  assert.equal(
+    (await call('POST', '/api/profile/material', { kind: 'audio' })).status,
+    400,
+  );
+
+  const built = await call('POST', '/api/profile/build', {
+    draft: null,
+    materials: [read.body],
+    messages: [],
+  });
+  assert.equal(built.status, 200);
+  assert.ok(!built.body.reply.includes('ana@example.com'));
+  assert.ok(!built.body.reply.includes('555-0101'));
+  assert.match(built.body.reply, /\[email\]/);
+  assert.equal(built.body.draft.identity.email, 'ana@example.com');
+  assert.equal(built.body.draft.identity.phone, '+54 9 351 555-0101');
+  assert.deepEqual(built.body.issues, []);
+  // The draft is good enough to save as it is.
+  assert.equal(
+    (await call('PUT', '/api/profile', built.body.draft)).status,
+    200,
+  );
+
+  const picture = await call('POST', '/api/profile/material', {
+    kind: 'image',
+    name: 'diploma.png',
+    type: 'image/png',
+    base64: 'iVBORw0KGgo=',
+  });
+  assert.match(picture.body.image, /^data:image\/png;base64,/);
+  const refused = await call('POST', '/api/profile/build', {
+    draft: built.body.draft,
+    materials: [picture.body],
+    messages: [],
+  });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error.code, 'pictures_not_private');
+
+  assert.equal(
+    (
+      await call('PUT', '/api/settings', {
+        privacy: { shareContactDetails: 'yes' },
+      })
+    ).status,
+    400,
+  );
+  const allowed = await call('PUT', '/api/settings', {
+    privacy: { shareContactDetails: true },
+  });
+  assert.equal(allowed.body.privacy.shareContactDetails, true);
+  const shared = await call('POST', '/api/profile/build', {
+    draft: built.body.draft,
+    materials: [read.body, picture.body],
+    messages: [{ role: 'user', content: 'Add this' }],
+  });
+  assert.equal(shared.status, 200);
+  assert.ok(shared.body.reply.includes('ana@example.com'));
+  assert.ok(shared.body.reply.includes('image_url'));
+  // The first picture that goes through is remembered for the model.
+  assert.equal(
+    (await call('GET', '/api/settings')).body.llm.models.find(
+      (m: { id: string }) => m.id === model.body.id,
+    ).images,
+    true,
+  );
+
+  assert.equal(
+    (
+      await call('POST', '/api/profile/build', {
+        draft: null,
+        materials: [],
+        messages: [],
+      })
+    ).status,
+    400,
+  );
+  await call('PUT', '/api/settings', {
+    privacy: { shareContactDetails: false },
+  });
 });

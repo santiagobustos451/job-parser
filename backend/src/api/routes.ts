@@ -21,6 +21,7 @@ import { payFacts, workMode } from '../domain/job-facts.ts';
 import { restartNeeded } from './stale.ts';
 import { captureJobs, parseCapture } from '../runs/capture.ts';
 import { addJob, readJobLink } from '../runs/add-job.ts';
+import { buildTurn, readMaterial } from '../runs/profile-build.ts';
 import { launchLinks } from '../domain/launchpad.ts';
 import {
   browserAvailability,
@@ -35,6 +36,7 @@ import {
   getSettings,
   setBrowserSettings,
   setNotifySettings,
+  setPrivacySettings,
   setSearchSettings,
   getLearnedWeights,
   getFormAnswers,
@@ -184,6 +186,7 @@ function publicModel(model: LlmModel) {
     baseUrl: model.baseUrl,
     model: model.model,
     hasKey: model.apiKey !== '',
+    images: model.images,
   };
 }
 
@@ -273,6 +276,7 @@ async function settingsResponse() {
     search: settings.search,
     browser: settings.browser,
     notify: publicNotify(settings.notify),
+    privacy: settings.privacy,
     supportedPlatforms,
   };
 }
@@ -426,6 +430,13 @@ export const routes: Route[] = [
     }
     return { body: saveProfile(result.value) };
   }),
+  // Profile builder: read what the user adds, then draft with the everyday model. Neither saves.
+  route('POST', '/api/profile/material', async ({ body }) => ({
+    body: await readMaterial(body),
+  })),
+  route('POST', '/api/profile/build', async ({ body }) => ({
+    body: await buildTurn(body),
+  })),
 
   // Settings
   route('GET', '/api/settings', async () => ({
@@ -441,6 +452,17 @@ export const routes: Route[] = [
       o.browser === undefined ? undefined : parseBrowserSettings(o.browser);
     const notify =
       o.notify === undefined ? undefined : parseNotifySettings(o.notify);
+    const privacy = o.privacy === undefined ? undefined : asObject(o.privacy);
+    if (
+      privacy !== undefined &&
+      typeof privacy.shareContactDetails !== 'boolean'
+    ) {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        'privacy.shareContactDetails must be true or false',
+      );
+    }
 
     // Slots are validated and saved together, so they go first: if they are
     // invalid nothing else is written.
@@ -448,6 +470,11 @@ export const routes: Route[] = [
     if (search !== undefined) setSearchSettings(search);
     if (browser !== undefined) setBrowserSettings(browser);
     if (notify !== undefined) setNotifySettings(notify);
+    if (privacy !== undefined) {
+      setPrivacySettings({
+        shareContactDetails: privacy.shareContactDetails === true,
+      });
+    }
     return { body: await settingsResponse() };
   }),
 

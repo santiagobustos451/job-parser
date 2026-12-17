@@ -1,22 +1,31 @@
-// TEMPORARY dev tool: an OpenAI-compatible endpoint that answers through the
-// Claude Code CLI (`claude -p`), so the app can be tested with a model before
-// a real API key is set up. Each request runs one headless Claude Code call
-// with no tools, so it uses the signed-in Claude Code account.
+// An OpenAI-compatible endpoint that answers through the Claude Code CLI
+// (`claude -p`), for people who have a Claude plan and no API key. Each
+// request runs one headless Claude Code call with no tools, on the signed-in
+// Claude Code account. Pictures in a request are passed on to it.
 //
 //   node src/cli/claude-bridge.ts [--port 3099]
 //
-// Then add a model in Settings with address http://127.0.0.1:3099/v1, no key,
-// and a model name Claude Code accepts ("haiku", "sonnet", "opus" or a full id).
-// Remove that model when a real one is set up.
+// In Settings, "Claude Code (your Claude plan)" adds its models: address
+// http://127.0.0.1:3099/v1, no key, and a model name Claude Code accepts
+// ("haiku", "sonnet", "opus" or a full id). The launcher starts this bridge
+// when a saved model uses it.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve as fullPath } from 'node:path';
 import { getArg } from './lib/helpers.ts';
 
-type ChatMessage = { role: string; content: string };
+type Part =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+type ChatMessage = { role: string; content: string | Part[] };
+/** A picture the way Claude Code takes it. */
+type Picture = {
+  type: 'image';
+  source: { type: 'base64'; media_type: string; data: string };
+};
 
 const PORT = Number(getArg('--port') ?? 3099);
 const TIMEOUT_MS = 5 * 60 * 1000;
@@ -75,11 +84,26 @@ type ClaudeResult = {
   };
 };
 
-/** One headless Claude Code call: system prompt from a file, the conversation on stdin. */
+/** The last "result" line of a stream of JSON lines. */
+export function streamResult(out: string): ClaudeResult {
+  const lines = out.split('\n').filter((line) => line.trim().startsWith('{'));
+  for (const line of lines.reverse()) {
+    const parsed = JSON.parse(line) as ClaudeResult & { type?: string };
+    if (parsed.type === 'result') return parsed;
+  }
+  throw new Error('no result');
+}
+
+/**
+ * One headless Claude Code call: system prompt from a file, the conversation on
+ * stdin. With pictures, the conversation goes in as one JSON message that
+ * carries them, and the answer comes back as JSON lines.
+ */
 function runClaude(
   model: string,
   system: string,
   prompt: string,
+  pictures: Picture[] = [],
 ): Promise<ClaudeResult> {
   const systemFile = join(
     WORK_DIR,
@@ -88,8 +112,15 @@ function runClaude(
   writeFileSync(systemFile, system || 'You are a helpful assistant.');
   const args = [
     '-p',
-    '--output-format',
-    'json',
+    ...(pictures.length
+      ? [
+          '--input-format',
+          'stream-json',
+          '--output-format',
+          'stream-json',
+          '--verbose',
+        ]
+      : ['--output-format', 'json']),
     '--model',
     model,
     '--tools',
@@ -121,7 +152,11 @@ function runClaude(
       clearTimeout(timer);
       rmSync(systemFile, { force: true });
       try {
-        resolve(JSON.parse(out) as ClaudeResult);
+        resolve(
+          pictures.length
+            ? streamResult(out)
+            : (JSON.parse(out) as ClaudeResult),
+        );
       } catch {
         reject(
           new Error(
@@ -130,24 +165,71 @@ function runClaude(
         );
       }
     });
-    child.stdin.end(prompt);
+    child.stdin.end(
+      pictures.length
+        ? `${JSON.stringify({
+            type: 'user',
+            message: {
+              role: 'user',
+              content: [{ type: 'text', text: prompt }, ...pictures],
+            },
+          })}\n`
+        : prompt,
+    );
   });
 }
 
+const textOf = (content: ChatMessage['content']) =>
+  typeof content === 'string'
+    ? content
+    : content
+        .map((part) => (part.type === 'text' ? part.text : ''))
+        .filter(Boolean)
+        .join('\n');
+
+/** Pictures sent as data URLs, in the order they appear. */
+export function picturesOf(messages: ChatMessage[]): Picture[] {
+  return messages.flatMap((m) =>
+    typeof m.content === 'string'
+      ? []
+      : m.content.flatMap((part): Picture[] => {
+          const found =
+            part.type === 'image_url'
+              ? /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(part.image_url.url)
+              : null;
+          return found
+            ? [
+                {
+                  type: 'image',
+                  source: {
+                    type: 'base64',
+                    media_type: found[1] as string,
+                    data: found[2] as string,
+                  },
+                },
+              ]
+            : [];
+        }),
+  );
+}
+
 /** System messages become the system prompt; the rest is sent as one prompt. */
-function toPrompt(messages: ChatMessage[]): { system: string; prompt: string } {
+export function toPrompt(messages: ChatMessage[]): {
+  system: string;
+  prompt: string;
+} {
   const system = messages
     .filter((m) => m.role === 'system')
-    .map((m) => m.content)
+    .map((m) => textOf(m.content))
     .join('\n\n');
   const turns = messages.filter((m) => m.role !== 'system');
   const prompt =
     turns.length === 1 && turns[0]!.role === 'user'
-      ? turns[0]!.content
+      ? textOf(turns[0]!.content)
       : turns
           .map(
             (m) =>
-              `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${m.content}`,
+              `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${textOf(m.content)}`,
           )
           .join('\n\n');
   return { system, prompt };
@@ -175,7 +257,10 @@ async function chat(req: IncomingMessage, res: ServerResponse): Promise<void> {
   }
   const { system, prompt } = toPrompt(body.messages);
   const started = Date.now();
-  const result = await withSlot(() => runClaude(body.model!, system, prompt));
+  const pictures = picturesOf(body.messages);
+  const result = await withSlot(() =>
+    runClaude(body.model!, system, prompt, pictures),
+  );
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   if (result.is_error || typeof result.result !== 'string') {
     const message = result.result ?? 'Claude Code returned an error';
@@ -234,8 +319,14 @@ const server = createServer((req, res) => {
   send(res, 404, { error: { message: 'Not found' } });
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(
-    `Claude Code bridge on http://127.0.0.1:${PORT}/v1 (using ${BINARY})`,
-  );
-});
+// Started as a program, not loaded by a test.
+if (
+  process.argv[1] &&
+  fullPath(process.argv[1]).toLowerCase() === import.meta.filename.toLowerCase()
+) {
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(
+      `Claude Code bridge on http://127.0.0.1:${PORT}/v1 (using ${BINARY})`,
+    );
+  });
+}

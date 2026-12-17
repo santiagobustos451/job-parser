@@ -486,7 +486,7 @@ test('application prompt: EU citizenship is stated for jobs in Europe only', () 
       { ...fakeJob(overrides), id: 1, createdAt: '' } as StoredJob,
       'cover_letter',
       { euCitizenship },
-    ).system.content;
+    ).system.content as string;
   const stated = /EU citizen \(Italian passport\)/;
   assert.match(prompt({ location: 'Remote (Germany)' }), stated);
   assert.match(prompt({ location: 'Madrid, Spain', isRemote: false }), stated);

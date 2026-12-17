@@ -83,6 +83,16 @@ export const MANUAL = {
     ],
     tip: 'To pause a target, press Pause beside it in the list; paused ones wait under "Paused" with their settings kept, and Resume brings one back. Each target shows how many of its jobs wait in your lists. Delete is at the bottom of the Edit page. To start a new one, press Add a target job, describe it, and press Suggest search settings.',
   },
+  profile: {
+    how: [
+      'Open Your CV and press Update it with AI. With no CV saved yet, the builder is already open.',
+      'Add what you have: a PDF, pasted text or a link. Each one shows how much was read, or what went wrong.',
+      'Press Build my profile (or Add it to the profile). The AI answers on the left and the profile appears on the right.',
+      'Answer its questions one at a time, or write "skip". You can also ask for changes, such as "add my new job at…".',
+      'Correct any field on the right by hand, then press Save profile. Nothing replaces your CV before that.',
+    ],
+    tip: 'The app reads PDFs, links and text itself, and what you add is not kept. By default the AI never sees your email, phone or links: the app takes them out and fills those fields itself, and pictures cannot be used. Settings, Privacy changes that. A scanned PDF has no text to read: add its pages as pictures or paste the text. "Upload a JSON file instead" is still there for a ready-made file.',
+  },
   settings: {
     how: [
       'Open Settings.',
@@ -90,7 +100,7 @@ export const MANUAL = {
       'Tick the job boards to search.',
       'Press Save at the end of that section. Each section of Settings saves by itself.',
     ],
-    tip: 'If searches take too long, lower "Search words per board, per search". If you want older jobs, raise "Only jobs from the last (hours)".',
+    tip: 'If searches take too long, lower "Search words per board, per search". If you want older jobs, raise "Only jobs from the last (hours)". With a Claude plan and no API key, press Add a model, then "Claude Code (your Claude plan)". Test also tells you whether a model reads pictures. Privacy decides whether the profile builder may show the AI your contact details.',
   },
   answers: {
     how: [

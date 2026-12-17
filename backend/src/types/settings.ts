@@ -5,7 +5,12 @@ export type LlmConfig = {
 };
 
 /** A saved model. The label is derived from the address and model name. */
-export type LlmModel = LlmConfig & { id: string; label: string };
+export type LlmModel = LlmConfig & {
+  id: string;
+  label: string;
+  /** Whether it reads pictures: found out by its test or its first use. Null = not known yet. */
+  images: boolean | null;
+};
 
 export type LlmSlots = { cheap: string | null; strong: string | null };
 
@@ -43,6 +48,11 @@ export type NotifySettings = {
   minScore: number;
 };
 
+export type PrivacySettings = {
+  /** Let the profile builder send emails, phone numbers and links to the model. */
+  shareContactDetails: boolean;
+};
+
 export type Settings = {
   llmModels: LlmModel[];
   llmSlots: LlmSlots;
@@ -52,4 +62,5 @@ export type Settings = {
   search: SearchSettings;
   browser: BrowserSettings;
   notify: NotifySettings;
+  privacy: PrivacySettings;
 };

@@ -1,6 +1,12 @@
+/** One piece of a message that mixes text and pictures (the OpenAI format). */
+export type ContentPart =
+  | { type: 'text'; text: string }
+  /** A picture as a data URL. */
+  | { type: 'image_url'; image_url: { url: string } };
+
 export type Message = {
   role: 'system' | 'user' | 'assistant';
-  content: string;
+  content: string | ContentPart[];
 };
 
 export type LLMResponse = {

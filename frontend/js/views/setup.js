@@ -12,10 +12,10 @@ export function render(root, { health }) {
     },
     {
       done: s.profileLoaded,
-      what: 'Load your CV',
-      why: 'Upload your CV as a structured JSON file. It is used to rate jobs and to write applications.',
+      what: 'Build your profile',
+      why: 'Add an old CV, links or notes, and the AI turns them into your profile with a few questions. It is used to rate jobs and to write applications.',
       href: '#/profile',
-      cta: 'Load CV',
+      cta: 'Build profile',
     },
     {
       done: s.targetCount > 0,

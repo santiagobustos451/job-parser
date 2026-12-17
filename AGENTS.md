@@ -34,7 +34,7 @@ Frontend rules: no dependencies or build step; build DOM with `h()` from `js/dom
 - Node >= 24 (Node 26 installed). Native TypeScript: files run with `node file.ts`. No tsx, no build step.
 - ESM (`"type": "module"`). Relative imports MUST include the `.ts` extension. Use `import type` for type-only imports/exports (`verbatimModuleSyntax`). No enums, no constructor parameter properties (`erasableSyntaxOnly`). Use `import.meta.dirname`, not `__dirname`.
 - SQLite via built-in `node:sqlite` (`DatabaseSync`, experimental in Node; keep it wrapped in `src/db/client.ts`). HTTP via `fetch` / `node:http`.
-- Runtime dependencies: `ts-jobspy` (JobSpy boards) and `playwright-core` (visible Chromium for boards that block scripts; no bundled browser, uses an installed Chromium/Chrome). Dev: `typescript`, `@types/node`, `prettier`.
+- Runtime dependencies: `ts-jobspy` (JobSpy boards), `playwright-core` (visible Chromium for boards that block scripts; no bundled browser, uses an installed Chromium/Chrome) and `unpdf` (text of PDFs for the profile builder). Dev: `typescript`, `@types/node`, `prettier`.
 - **Do not add dependencies.** Prefer Node built-ins; ask if you think one is truly needed.
 - Tests use built-in `node:test` (`*.test.ts`). No ESLint. Prettier with `singleQuote`.
 
@@ -51,7 +51,7 @@ npm run seed:dev       # dev only: loads the author's CV + sample targets, and t
 npm run search -- [--target <id>] [--no-scrape]   # testing CLI, same code path as POST /api/searches
 npm run search:daily -- [--no-search] [--dry-run]  # search all enabled targets, then send the Telegram digest of new jobs
 npm run extension:sign -- [--pack-only]  # sign the browser extension with Mozilla (asks for the API key) and save extension/dist/*.xpi
-npm run llm:claude-bridge -- [--port 3099]  # TEMPORARY dev model: OpenAI-compatible endpoint answered by the Claude Code CLI (`claude -p`); add http://127.0.0.1:3099/v1 with model "haiku"/"sonnet" in Settings
+npm run llm:claude-bridge -- [--port 3099]  # OpenAI-compatible endpoint answered by the Claude Code CLI (`claude -p`), for a Claude plan without an API key; Settings has a one-click "Claude Code" preset (http://127.0.0.1:3099/v1, model "haiku"/"sonnet"); takes pictures too
 node path/to/file.ts   # run one file
 ```
 
@@ -72,7 +72,9 @@ src/domain/target-draft.ts    cheap LLM: free text -> target draft (bilingual te
 src/domain/target-revise.ts   cheap LLM: edit a target from an instruction; proposal + deterministic diff, never saved, never location rules
 src/domain/filters/           location.ts (remote policy/regions/cities), title.ts, index.ts
 src/domain/scoring/           deterministic.ts, llm-fit.ts, score-target.ts, weights.ts (all tunable weights)
-src/domain/cv/                validate.ts (master CV validator), summary.ts (PII-free CV text for scoring)
+src/domain/cv/                validate.ts (master CV validator), summary.ts (PII-free CV text for scoring), build.ts (everyday model: profile draft from material and chat, lenient normalizer), redact.ts (contact details out of text before a model sees it)
+src/documents/pdf.ts          ONLY file importing unpdf: the text of a PDF
+src/runs/profile-build.ts     profile builder: readMaterial (text / PDF / picture / link, no model, saves nothing) and buildTurn (one model call per turn; honours `privacy.shareContactDetails` and the model's `images` flag)
 src/domain/prompts/application.ts   resume / cover-letter prompt (export or API)
 src/domain/apply.ts           how to apply for a job (email / company form / board), from links and text; saved in jobs.apply_*
 src/domain/posting.ts         one posting from any page: link -> board id, JSON-LD JobPosting, page text through the cheap LLM, repost detection
@@ -97,6 +99,8 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 
 - All LLM calls go through `LLMProvider.complete()`. Two slots, each pointing at a saved model (`settings` keys `llm.models` and `llm.slots`; either slot may be empty): `cheap` = everyday model (target drafting/revising, job fit scoring) and `strong` = writing model (tailored CV/cover letter). The model that rated a job is saved in `job_targets.llm_model`; ratings are only redone on an explicit `rerate`.
 - ts-jobspy types stay inside `src/jobs/jobspy.ts`. Everything else uses the internal `Job` type.
+- `unpdf` is imported only in `src/documents/pdf.ts`.
+- The profile builder keeps nothing the user uploads. With `privacy.shareContactDetails` off (the default), emails, phone numbers and links are removed by code before the model sees any text, pictures are refused, and code fills those fields itself.
 - `playwright-core` is imported only in `src/browser/session.ts` (production code). Sources get a `BrowserSession` through `SourceContext`. The LinkedIn source (`jobs/sources/linkedin.ts`) reads LinkedIn's signed-out job pages with plain `fetch`: it paces its requests, retries a throttled (429) request a few times, and pauses for 30 minutes when a request stays refused or a sign-in wall appears.
 - Signed-in automation, such as automated clicks or scrolling, is permitted whenever it is meant to accelerate the user's own browsing. The user is behind the screen, so it is no different from accessibility options like voice-assisted browsing.
 - Adding a job site = one file in `src/jobs/sources/` + one line in `src/jobs/source.ts`. Do not touch `search-run.ts` for that.
@@ -134,7 +138,7 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 - Cross-source duplicates are matched on normalized company + title within 30 days (`dedupeKey` in `db/repos/jobs.ts`); the later rows get `duplicate_of` and are hidden from lists, scoring and the digest. Confidential or unknown companies are never matched.
 - The LLM scorer is rate-limited on free tiers (Groq: 8000 tokens/min). The provider retries 429s, so large runs are slow; lower `search.llmTopN`.
 - `node:sqlite` is experimental in Node; keep it behind `db/client.ts`.
-- No CV import beyond pre-structured JSON. Learning from ratings only reweights the keyword score (`domain/scoring/learn.ts`).
+- The profile builder reads PDFs with text, pictures (models that take them), pasted text and links; scanned PDFs have to be added as pictures. Learning from ratings only reweights the keyword score (`domain/scoring/learn.ts`).
 - `backend/.env` holds an old LLM key. It is gitignored; the product does not use it.
 
 ## Never

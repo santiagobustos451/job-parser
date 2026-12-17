@@ -8,6 +8,9 @@ const BASE_URLS = [
   ['http://localhost:11434/v1', 'Ollama (local)'],
 ];
 
+/** The Claude Code bridge the launcher starts (npm run llm:claude-bridge). */
+const CLAUDE_CODE = 'http://127.0.0.1:3099/v1';
+
 function modelsSection(initial) {
   let state = initial;
   const listHost = h('div');
@@ -62,7 +65,7 @@ function modelsSection(initial) {
                   h(
                     'div',
                     { class: 'help' },
-                    `${m.baseUrl}${m.hasKey ? ', key saved' : ''}${uses.length ? `. Used as ${uses.join(' and ')}.` : ''}`,
+                    `${m.baseUrl}${m.hasKey ? ', key saved' : ''}${m.images === true ? ', reads pictures' : m.images === false ? ', no pictures' : ''}${uses.length ? `. Used as ${uses.join(' and ')}.` : ''}`,
                   ),
                 ),
                 h(
@@ -91,7 +94,10 @@ function modelsSection(initial) {
     button.textContent = 'Testing...';
     try {
       const result = await api.testModel(model.id);
-      toast(`${result.label} works (${result.ms} ms)`);
+      const pictures =
+        result.images === true ? ' It reads pictures.' : result.images === false ? ' It does not read pictures.' : '';
+      toast(`${result.label} works (${result.ms} ms).${pictures}`);
+      await refresh();
     } catch (error) {
       toast(error.message, 'error');
     } finally {
@@ -150,6 +156,33 @@ function modelsSection(initial) {
         'div',
         { class: 'block' },
         h('h3', null, model ? `Edit ${model.label}` : 'Add a model'),
+        model
+          ? null
+          : h(
+              'div',
+              { class: 'stack' },
+              h(
+                'div',
+                { class: 'row' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    onclick: () => {
+                      baseUrl.value = CLAUDE_CODE;
+                      name.value = 'haiku';
+                      apiKey.value = '';
+                    },
+                  },
+                  'Claude Code (your Claude plan)',
+                ),
+              ),
+              h(
+                'span',
+                { class: 'help' },
+                "For a Claude plan without an API key: it answers through the Claude Code program signed in on this computer. No key is needed. Model can be haiku (fast), sonnet or opus. The app's window starts the connection by itself once the model is saved.",
+              ),
+            ),
         h(
           'div',
           { class: 'two' },
@@ -345,6 +378,8 @@ export async function render(root) {
     }
   }
 
+  const shareContacts = h('input', { type: 'checkbox', checked: data.privacy.shareContactDetails });
+
   /** One Save button per section: it sends only that section. */
   function saveButton(name, body) {
     const error = h('div');
@@ -396,6 +431,7 @@ export async function render(root) {
       },
     }),
     notify: () => ({ notify: notifyBody() }),
+    privacy: () => ({ privacy: { shareContactDetails: shareContacts.checked } }),
   };
   models.el.append(saveButton('Models', sectionBody.models));
 
@@ -542,6 +578,27 @@ export async function render(root) {
           h('span', { class: 'help' }, 'Jobs that score below this stay in the app and are not sent.'),
         ),
         saveButton('Daily digest', sectionBody.notify),
+      ),
+      h(
+        'section',
+        { class: 'block' },
+        h(
+          'div',
+          null,
+          h('h2', null, 'Privacy'),
+          h(
+            'p',
+            { class: 'help' },
+            'When the AI builds your profile from what you add, the app first removes emails, phone numbers and links, and fills in those fields itself. The model still sees your name, city and work history.',
+          ),
+        ),
+        h('label', { class: 'check' }, shareContacts, h('span', null, 'Let the model see my contact details')),
+        h(
+          'p',
+          { class: 'help' },
+          'Leaving this off means more typing for you: pictures cannot be used, because the app cannot check them, and any contact detail the app misses you fill in by hand. Turn it on if you do not mind the model seeing them.',
+        ),
+        saveButton('Privacy', sectionBody.privacy),
       ),
       h(
         'datalist',

@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { fill, errorNotice, formatDate, h, toast } from '../dom.js';
+import { builder } from './profile-builder.js';
 
 const EXAMPLE = `{
   "identity": { "name": "", "location": "", "headline": "", "email": "", "phone": "", "linkedin": "" },
@@ -17,7 +18,7 @@ export async function render(root) {
   const page = h('div', { class: 'page' });
   root.append(page);
 
-  async function draw() {
+  async function draw(building = false) {
     let stored = null;
     try {
       stored = await api.getProfile();
@@ -68,6 +69,9 @@ export async function render(root) {
     });
 
     const cv = stored?.masterCv;
+    // Without a CV the builder is the page; with one it opens on request.
+    const open = building || !cv;
+    page.classList.toggle('wide', open);
     fill(
       page,
       h('h1', null, 'Your CV'),
@@ -82,21 +86,32 @@ export async function render(root) {
               `${cv.experience.length} roles, ${cv.education.length} education entries, ${cv.skills.flatMap((g) => g.items).length} skills, ${cv.languages.length} languages. Last saved ${formatDate(stored.updatedAt)}.`,
             ),
           )
-        : h('p', { class: 'lead' }, 'Upload your CV as a structured JSON file. PDF import is not available yet.'),
-      h(
-        'section',
-        { class: 'block' },
-        h('h2', null, cv ? 'Replace your CV' : 'Upload your CV'),
-        h('label', { class: 'field' }, h('span', null, 'JSON file'), file),
-        text,
-        h(
-          'div',
-          { class: 'row' },
-          h('button', { class: 'primary', onclick: () => save(text.value) }, 'Save pasted CV'),
-        ),
-        feedback,
-      ),
-      cv
+        : h(
+            'p',
+            { class: 'lead' },
+            'Build your profile with AI: add an old CV, links or notes, answer a few questions, and check the result. It is what jobs are rated against and what your applications are written from.',
+          ),
+      open
+        ? h(
+            'section',
+            { class: 'block' },
+            cv
+              ? h(
+                  'div',
+                  { class: 'row' },
+                  h('h2', null, 'Update it with AI'),
+                  h('button', { type: 'button', onclick: () => draw() }, 'Close without saving'),
+                )
+              : null,
+            await builder({ current: cv ?? null, onSaved: () => draw() }),
+          )
+        : h(
+            'div',
+            { class: 'row' },
+            h('button', { type: 'button', class: 'primary', onclick: () => draw(true) }, 'Update it with AI'),
+            h('span', { class: 'help' }, 'Add a new job, a course or a document, or correct any field.'),
+          ),
+      cv && !open
         ? h(
             'p',
             { class: 'help' },
@@ -107,13 +122,26 @@ export async function render(root) {
         : null,
       h(
         'details',
-        null,
-        h('summary', null, 'Expected format'),
-        h('pre', { class: 'desc' }, EXAMPLE),
+        { class: 'options' },
+        h('summary', null, 'Upload a JSON file instead'),
         h(
-          'p',
-          { class: 'help' },
-          'Experience type: employment, freelance, project, teaching, internship or other. Education status: completed, paused or in_progress. Use null as endDate for current roles.',
+          'div',
+          { class: 'stack' },
+          h('label', { class: 'field' }, h('span', null, 'JSON file'), file),
+          text,
+          h(
+            'div',
+            { class: 'row' },
+            h('button', { type: 'button', onclick: () => save(text.value) }, 'Save pasted CV'),
+          ),
+          feedback,
+          h('p', { class: 'field-title' }, 'Expected format'),
+          h('pre', { class: 'desc' }, EXAMPLE),
+          h(
+            'p',
+            { class: 'help' },
+            'Experience type: employment, freelance, project, teaching, internship or other. Education status: completed, paused or in_progress. Use null as endDate for current roles.',
+          ),
         ),
       ),
     );

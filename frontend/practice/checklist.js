@@ -66,6 +66,13 @@ const SECTIONS = [
         link: ['Open Target jobs', '/#/targets'],
       },
       {
+        id: 'profile',
+        do: 'Add something new to your CV with AI: paste a few lines about a course or a project, answer one question, and check the result.',
+        expect:
+          'Only what you gave it was added, your other entries are unchanged, and your email and phone are still right. Close without saving if you were only trying it.',
+        link: ['Open Your CV', '/#/profile'],
+      },
+      {
         id: 'settings',
         do: 'Check your models and job boards.',
         expect: 'Both models answer when you press Test, and the boards you want are ticked.',

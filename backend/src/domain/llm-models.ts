@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from 'node:zlib';
 import { ApiError } from '../api/errors.ts';
 import {
   getLlmSlots,
@@ -5,6 +6,7 @@ import {
   newModelId,
   saveModels,
   setLlmSlots,
+  setModelImages,
 } from '../db/repos/settings.ts';
 import { hasRunningSearch } from '../db/repos/searches.ts';
 import { modelLabel } from '../llm/label.ts';
@@ -118,14 +120,45 @@ export function applySlots(value: unknown): void {
   setLlmSlots(next);
 }
 
-/** One tiny completion, so the user can check address, model and key. */
+/** A plain red square as a PNG data URL: enough to see whether a model reads pictures. */
+export function redSquare(size = 32): string {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8 bits, RGB
+  const row = Buffer.concat([
+    Buffer.from([0]),
+    Buffer.alloc(size * 3, Buffer.from([255, 0, 0])),
+  ]);
+  const png = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array(size).fill(row)))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+  return `data:image/png;base64,${png.toString('base64')}`;
+}
+
+/**
+ * One tiny completion, so the user can check address, model and key, and one
+ * with a picture, to learn whether the model reads them.
+ */
 export async function testModel(
   id: string,
-): Promise<{ ok: true; label: string; ms: number }> {
+): Promise<{ ok: true; label: string; ms: number; images: boolean | null }> {
   const model = findModel(id);
+  const provider = new OpenAICompatibleProvider(model);
   const started = Date.now();
   try {
-    await new OpenAICompatibleProvider(model).complete([
+    await provider.complete([
       { role: 'user', content: 'Reply with the single word OK.' },
     ]);
   } catch (error) {
@@ -135,5 +168,27 @@ export async function testModel(
       error instanceof Error ? error.message : 'LLM request failed',
     );
   }
-  return { ok: true, label: model.label, ms: Date.now() - started };
+  const ms = Date.now() - started;
+  let images: boolean | null = model.images;
+  try {
+    const seen = await provider.complete([
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text: 'What colour is this square? Answer with one word in English.',
+          },
+          { type: 'image_url', image_url: { url: redSquare() } },
+        ],
+      },
+    ]);
+    // A model that ignores the picture cannot name its colour.
+    images = /\bred\b/i.test(seen.content ?? '');
+  } catch (error) {
+    // Refusing the request means no pictures; anything else leaves it unknown.
+    if (/\((400|404|415|422)\)/.test(String(error))) images = false;
+  }
+  if (images !== null && images !== model.images) setModelImages(id, images);
+  return { ok: true, label: model.label, ms, images };
 }

@@ -79,7 +79,9 @@ export type PageReaders = {
   renderPage: typeof readRenderedPage;
 };
 
-async function fetchPage(url: string): Promise<{ html: string; url: string }> {
+export async function fetchPage(
+  url: string,
+): Promise<{ html: string; url: string }> {
   const res = await fetch(url, {
     headers: {
       'User-Agent': BROWSER_UA,

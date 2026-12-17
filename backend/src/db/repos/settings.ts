@@ -8,6 +8,7 @@ import type {
   LlmModel,
   LlmSlots,
   NotifySettings,
+  PrivacySettings,
   SearchSettings,
   Settings,
 } from '../../types/settings.ts';
@@ -36,6 +37,10 @@ export const defaultNotifySettings: NotifySettings = {
   minScore: 50,
 };
 
+export const defaultPrivacySettings: PrivacySettings = {
+  shareContactDetails: false,
+};
+
 function readKey<T>(key: string): T | null {
   const row = getDb()
     .prepare('SELECT value FROM settings WHERE key = ?')
@@ -55,7 +60,7 @@ function deleteKey(key: string): void {
   getDb().prepare('DELETE FROM settings WHERE key = ?').run(key);
 }
 
-type StoredModel = LlmConfig & { id: string };
+type StoredModel = LlmConfig & { id: string; images?: boolean | null };
 
 const EMPTY_SLOTS: LlmSlots = { cheap: null, strong: null };
 
@@ -120,6 +125,7 @@ function toModel(stored: StoredModel): LlmModel {
   return {
     ...stored,
     label: modelLabel(stored.baseUrl, stored.model),
+    images: stored.images ?? null,
   };
 }
 
@@ -144,6 +150,15 @@ export function saveModels(models: StoredModel[]): void {
       strong: slots.strong && ids.has(slots.strong) ? slots.strong : null,
     });
   });
+}
+
+/** Remembers whether a saved model reads pictures. */
+export function setModelImages(id: string, images: boolean): void {
+  const models = readKey<StoredModel[]>('llm.models') ?? [];
+  writeKey(
+    'llm.models',
+    models.map((m) => (m.id === id ? { ...m, images } : m)),
+  );
 }
 
 export function setLlmSlots(slots: LlmSlots): void {
@@ -172,6 +187,10 @@ export function getSettings(): Settings {
       ...defaultNotifySettings,
       ...readKey<Partial<NotifySettings>>('notify'),
     },
+    privacy: {
+      ...defaultPrivacySettings,
+      ...readKey<Partial<PrivacySettings>>('privacy'),
+    },
   };
 }
 
@@ -185,6 +204,10 @@ export function setBrowserSettings(browser: BrowserSettings): void {
 
 export function setNotifySettings(notify: NotifySettings): void {
   writeKey('notify', notify);
+}
+
+export function setPrivacySettings(privacy: PrivacySettings): void {
+  writeKey('privacy', privacy);
 }
 
 /** Answers for application forms. */

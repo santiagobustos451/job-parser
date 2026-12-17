@@ -16,7 +16,8 @@ export type Route = {
   handler: (ctx: RouteContext) => Promise<RouteResult> | RouteResult;
 };
 
-const MAX_BODY_BYTES = 2 * 1024 * 1024;
+// Room for a PDF or a few pictures sent to the profile builder.
+const MAX_BODY_BYTES = 12 * 1024 * 1024;
 
 export function route(
   method: string,

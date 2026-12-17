@@ -917,3 +917,57 @@ th.num {
     display: none;
   }
 }
+
+/* Profile builder: material and chat on the left, the profile to check on the right */
+.builder {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 32px;
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .builder {
+    grid-template-columns: 1fr;
+  }
+}
+.builder h3 {
+  margin-top: 8px;
+}
+.builder .entry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0 12px 12px;
+  border-left: 2px solid var(--rule);
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.chat p {
+  margin: 0;
+  padding: 8px 12px;
+  max-width: 85%;
+  white-space: pre-wrap;
+  background: var(--wash);
+}
+.chat .mine {
+  align-self: flex-end;
+  border-right: 3px solid var(--cobalt);
+}
+.chat .theirs {
+  align-self: flex-start;
+  border-left: 3px solid var(--rule);
+}
+button.linklike {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--cobalt);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}

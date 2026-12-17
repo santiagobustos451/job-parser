@@ -267,8 +267,6 @@ export async function render(root) {
   const keepOpen = h('input', { type: 'checkbox', checked: b.keepOpen });
   const screensHelp = h('span', { class: 'help' });
   const openUrl = h('input', { type: 'url', placeholder: 'https://... (optional)', 'aria-label': 'Address to open' });
-  const feedback = h('div');
-
   api
     .browserScreens()
     .then(({ screens }) => {
@@ -347,39 +345,59 @@ export async function render(root) {
     }
   }
 
-  async function save() {
-    try {
-      await api.putSettings({
-        llm: { slots: models.readSlots() },
-        search: {
-          platforms: platforms.filter((p) => p.box.checked).map((p) => p.name),
-          country: country.value,
-          resultsWanted: Number(results.value),
-          hoursOld: Number(hours.value),
-          llmTopN: Number(topN.value),
-          maxPagesPerQuery: Number(maxPages.value),
-          maxQueries: Number(maxQueries.value),
-          companyBoards: companyBoards.value
-            .split('\n')
-            .map((line) => line.trim())
-            .filter(Boolean),
+  /** One Save button per section: it sends only that section. */
+  function saveButton(name, body) {
+    const error = h('div');
+    const button = h(
+      'button',
+      {
+        class: 'primary',
+        type: 'button',
+        onclick: async () => {
+          button.disabled = true;
+          try {
+            await api.putSettings(body());
+            if (name === 'Daily digest') botToken.value = '';
+            fill(error);
+            toast(`${name} saved`);
+          } catch (problem) {
+            fill(error, errorNotice(problem));
+          }
+          button.disabled = false;
         },
-        browser: {
-          screen: ['secondary', 'primary'].includes(screenSelect.value)
-            ? screenSelect.value
-            : Number(screenSelect.value),
-          executablePath: chromePath.value.trim() || null,
-          keepOpen: keepOpen.checked,
-        },
-        notify: notifyBody(),
-      });
-      botToken.value = '';
-      fill(feedback);
-      toast('Settings saved');
-    } catch (error) {
-      fill(feedback, errorNotice(error));
-    }
+      },
+      'Save',
+    );
+    return h('div', { class: 'stack' }, error, h('div', { class: 'row' }, button));
   }
+
+  const sectionBody = {
+    models: () => ({ llm: { slots: models.readSlots() } }),
+    search: () => ({
+      search: {
+        platforms: platforms.filter((p) => p.box.checked).map((p) => p.name),
+        country: country.value,
+        resultsWanted: Number(results.value),
+        hoursOld: Number(hours.value),
+        llmTopN: Number(topN.value),
+        maxPagesPerQuery: Number(maxPages.value),
+        maxQueries: Number(maxQueries.value),
+        companyBoards: companyBoards.value
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean),
+      },
+    }),
+    browser: () => ({
+      browser: {
+        screen: ['secondary', 'primary'].includes(screenSelect.value) ? screenSelect.value : Number(screenSelect.value),
+        executablePath: chromePath.value.trim() || null,
+        keepOpen: keepOpen.checked,
+      },
+    }),
+    notify: () => ({ notify: notifyBody() }),
+  };
+  models.el.append(saveButton('Models', sectionBody.models));
 
   root.append(
     h(
@@ -461,6 +479,7 @@ export async function render(root) {
             'One per line, for the "Company job boards" source: greenhouse:, lever: or ashby: followed by the company name in the address of its jobs page (job-boards.greenhouse.io/gitlab is greenhouse:gitlab). Every open job there is read, not only new ones.',
           ),
         ),
+        saveButton('Search settings', sectionBody.search),
       ),
       h(
         'section',
@@ -485,6 +504,7 @@ export async function render(root) {
           h('button', { type: 'button', onclick: openWindow }, 'Open browser window'),
         ),
         h('span', { class: 'help' }, 'Use this to look at a site yourself, or to log in or accept cookies once.'),
+        saveButton('Browser window', sectionBody.browser),
       ),
       h(
         'section',
@@ -521,9 +541,8 @@ export async function render(root) {
           minScore,
           h('span', { class: 'help' }, 'Jobs that score below this stay in the app and are not sent.'),
         ),
+        saveButton('Daily digest', sectionBody.notify),
       ),
-      feedback,
-      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: save }, 'Save settings')),
       h(
         'datalist',
         { id: 'base-urls' },

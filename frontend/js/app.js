@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { fill, errorNotice, h, toast } from './dom.js';
 import { menuText, resultText } from './search-status.js';
+import * as answers from './views/form-answers.js';
 import * as launchpad from './views/launchpad.js';
 import * as matches from './views/matches.js';
 import * as profile from './views/profile.js';
@@ -17,6 +18,7 @@ const ROUTES = {
   stats: { label: 'Stats', view: stats },
   launchpad: { label: 'Launch pad', view: launchpad },
   profile: { label: 'Your CV', view: profile },
+  answers: { label: 'Form answers', view: answers },
   settings: { label: 'Settings', view: settings },
   setup: { label: 'Setup', view: setup },
 };
@@ -69,9 +71,16 @@ function setupDone(health) {
 }
 
 function renderNav(current, health) {
-  const links = ['matches', 'search', 'launchpad', 'targets', 'stats', 'profile', 'settings'].map((key) =>
-    h('a', { href: `#/${key}`, 'aria-current': key === current ? 'page' : null }, ROUTES[key].label),
-  );
+  const link = (key) =>
+    h('a', { href: `#/${key}`, 'aria-current': key === current ? 'page' : null }, ROUTES[key].label);
+  // What you do every day first, then finding jobs, then what you set up once.
+  const links = [
+    link('matches'),
+    h('div', { class: 'group' }, 'Find jobs'),
+    ...['search', 'launchpad'].map(link),
+    h('div', { class: 'group' }, 'Set up'),
+    ...['targets', 'profile', 'answers', 'settings', 'stats'].map(link),
+  ];
   const incomplete = health && !setupDone(health);
   fill(
     nav,

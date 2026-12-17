@@ -35,6 +35,64 @@ export async function render(root) {
       fill(page, errorNotice(error));
       return;
     }
+    // How many jobs each target has waiting; the list works without them.
+    const counts = new Map(
+      await Promise.all(targets.map(async (t) => [t.id, await api.jobCounts(t.id).catch(() => null)])),
+    );
+
+    async function setEnabled(t, enabled) {
+      try {
+        await api.updateTarget(t.id, { ...t, enabled });
+        toast(enabled ? `"${t.name}" is back in your searches` : `"${t.name}" paused`);
+        showList();
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+    }
+
+    const item = (t) => {
+      const n = counts.get(t.id);
+      return h(
+        'li',
+        null,
+        h(
+          'div',
+          null,
+          h('div', { class: 'name' }, t.name),
+          h(
+            'div',
+            { class: 'help' },
+            `${policyLabel(t.remotePolicy)}${t.onsiteCities.length ? `, ${t.onsiteCities.join(', ')}` : ''}. ${t.queries.length} search words${t.queriesEs?.length ? `, ${t.queriesEs.length} in Spanish` : ''}.`,
+          ),
+          n
+            ? h(
+                'div',
+                { class: 'help' },
+                `${n.new} to review, ${n.interested} on your shortlist, ${n.applied} applied.`,
+              )
+            : null,
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { onclick: () => showForm(t) }, 'Edit'),
+          h(
+            'button',
+            {
+              class: 'quiet',
+              title: t.enabled
+                ? 'Leave it out of searches. Its jobs and settings are kept.'
+                : 'Include it in searches again',
+              onclick: () => setEnabled(t, !t.enabled),
+            },
+            t.enabled ? 'Pause' : 'Resume',
+          ),
+        ),
+      );
+    };
+    const active = targets.filter((t) => t.enabled);
+    const paused = targets.filter((t) => !t.enabled);
+
     fill(
       page,
       h(
@@ -55,50 +113,33 @@ export async function render(root) {
             h('h2', null, 'No target jobs yet'),
             h('p', null, 'Describe the job you want and the app will suggest what to search for.'),
           )
-        : h(
-            'ul',
-            { class: 'targets-list' },
-            targets.map((t) =>
-              h(
-                'li',
-                null,
-                h(
-                  'div',
-                  null,
-                  h('div', { class: 'name' }, t.name, t.enabled ? null : h('span', { class: 'tag' }, 'Paused')),
-                  h(
-                    'div',
-                    { class: 'help' },
-                    `${policyLabel(t.remotePolicy)}${t.onsiteCities.length ? `, ${t.onsiteCities.join(', ')}` : ''}. ${t.queries.length} search words${t.queriesEs?.length ? `, ${t.queriesEs.length} in Spanish` : ''}.`,
-                  ),
-                ),
-                h(
-                  'div',
-                  { class: 'row' },
-                  h('button', { onclick: () => showForm(t) }, 'Edit'),
-                  h(
-                    'button',
-                    {
-                      class: 'danger',
-                      onclick: async () => {
-                        if (
-                          !confirm(
-                            `Delete "${t.name}"? Jobs already found are kept but lose their ranking for this target.`,
-                          )
-                        )
-                          return;
-                        await api.deleteTarget(t.id);
-                        toast('Target deleted');
-                        showList();
-                      },
-                    },
-                    'Delete',
-                  ),
-                ),
-              ),
-            ),
-          ),
+        : [
+            active.length
+              ? h('ul', { class: 'targets-list' }, active.map(item))
+              : h('div', { class: 'notice' }, 'Every target is paused, so searches have nothing to look for.'),
+            paused.length
+              ? h(
+                  'details',
+                  { class: 'options' },
+                  h('summary', null, `Paused (${paused.length})`),
+                  h('ul', { class: 'targets-list' }, paused.map(item)),
+                )
+              : null,
+          ],
     );
+  }
+
+  async function remove(target) {
+    if (!confirm(`Delete "${target.name}"? Jobs already found are kept but lose their ranking for this target.`)) {
+      return;
+    }
+    try {
+      await api.deleteTarget(target.id);
+      toast('Target deleted');
+      showList();
+    } catch (error) {
+      toast(error.message, 'error');
+    }
   }
 
   function showForm(target) {
@@ -354,6 +395,19 @@ export async function render(root) {
         h('button', { class: 'primary', onclick: save }, 'Save target'),
         h('button', { onclick: showList }, 'Cancel'),
       ),
+      target
+        ? h(
+            'section',
+            { class: 'block' },
+            h('h2', null, 'Delete this target'),
+            h(
+              'p',
+              { class: 'help' },
+              'To stop searching for it for a while, pause it in the list instead: that keeps its settings.',
+            ),
+            h('div', { class: 'row' }, h('button', { class: 'danger', onclick: () => remove(target) }, 'Delete')),
+          )
+        : null,
     );
   }
 

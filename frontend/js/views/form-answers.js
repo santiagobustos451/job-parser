@@ -68,7 +68,7 @@ const plain = (text) =>
 
 /** Editor for the answers the extension uses in application forms. */
 export async function formAnswers() {
-  const section = h('section', { class: 'block' });
+  const section = h('div', { class: 'stack' });
   let saved;
   try {
     saved = await api.getFormAnswers();
@@ -147,10 +147,9 @@ export async function formAnswers() {
 
   fill(
     section,
-    h('h2', null, 'Answers for application forms'),
     h(
       'p',
-      { class: 'help' },
+      { class: 'lead' },
       "The browser extension fills forms with your CV's contact details and these answers. Anything left empty here is left for you to fill in. Try it on a practice form: ",
       h('a', { href: '/practice/english.html', target: '_blank' }, 'English'),
       ', ',
@@ -185,13 +184,16 @@ export async function formAnswers() {
       'Includes the ones you save from a form. The everyday model recognizes other wordings of the same question.',
     ),
     list,
-    h(
-      'div',
-      { class: 'row' },
-      h('button', { onclick: () => addRow() }, 'Add a question'),
-      h('button', { class: 'primary', onclick: save }, 'Save answers'),
-    ),
+    h('div', { class: 'row' }, h('button', { onclick: () => addRow() }, 'Add a question')),
     feedback,
+    // Stays in view: the page is long.
+    h('div', { class: 'savebar' }, h('button', { class: 'primary', onclick: save }, 'Save answers')),
   );
   return section;
+}
+
+export async function render(root) {
+  const page = h('div', { class: 'page' }, h('h1', null, 'Form answers'));
+  root.append(page);
+  page.append(await formAnswers());
 }

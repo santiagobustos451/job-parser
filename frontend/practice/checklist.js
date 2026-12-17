@@ -75,7 +75,7 @@ const SECTIONS = [
         id: 'answers',
         do: 'Read your saved form answers once and correct any that are wrong.',
         expect: 'Every answer is true. Claude filled in several from your CV.',
-        link: ['Open Your CV', '/#/profile'],
+        link: ['Open Form answers', '/#/answers'],
       },
     ],
   },

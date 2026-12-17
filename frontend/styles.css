@@ -874,3 +874,27 @@ th.num {
     grid-template-columns: 1fr;
   }
 }
+
+/* Menu groups, a Save button that stays in view */
+.rail .group {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--slate);
+  padding: 16px 10px 4px;
+}
+.savebar {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: var(--chalk);
+  border-top: 1px solid var(--rule);
+}
+.options > .targets-list {
+  margin-top: 10px;
+}
+@media (max-width: 900px) {
+  .rail .group {
+    display: none;
+  }
+}

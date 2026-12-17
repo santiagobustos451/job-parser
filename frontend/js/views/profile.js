@@ -1,5 +1,4 @@
 import { api } from '../api.js';
-import { formAnswers } from './form-answers.js';
 import { fill, errorNotice, formatDate, h, toast } from '../dom.js';
 
 const EXAMPLE = `{
@@ -97,7 +96,15 @@ export async function render(root) {
         ),
         feedback,
       ),
-      cv ? await formAnswers() : null,
+      cv
+        ? h(
+            'p',
+            { class: 'help' },
+            'Answers for application forms, such as expected pay, are on their own page: ',
+            h('a', { href: '#/answers' }, 'Form answers'),
+            '.',
+          )
+        : null,
       h(
         'details',
         null,

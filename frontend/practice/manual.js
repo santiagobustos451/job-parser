@@ -80,20 +80,20 @@ export const MANUAL = {
       'Or write what you want in "What should change?", press Suggest changes, and review the result.',
       'Press Save target. Nothing changes before that.',
     ],
-    tip: 'To pause a target, untick "Include this target in searches". To start a new one, press Add a target job, describe it, and press Suggest search settings.',
+    tip: 'To pause a target, press Pause beside it in the list; paused ones wait under "Paused" with their settings kept, and Resume brings one back. Each target shows how many of its jobs wait in your lists. Delete is at the bottom of the Edit page. To start a new one, press Add a target job, describe it, and press Suggest search settings.',
   },
   settings: {
     how: [
       'Open Settings.',
       'Under the models, choose the everyday model (rates jobs, reads forms) and the writing model (CVs, letters, open answers). Test checks that one answers.',
       'Tick the job boards to search.',
-      'Press Save settings at the bottom.',
+      'Press Save at the end of that section. Each section of Settings saves by itself.',
     ],
     tip: 'If searches take too long, lower "Search words per board, per search". If you want older jobs, raise "Only jobs from the last (hours)".',
   },
   answers: {
     how: [
-      'Open Your CV and go down to "Answers for application forms".',
+      'Open Form answers in the side menu.',
       'Fill in pay (per month), when you can start, and the countries where you can work without a visa.',
       'Answer the common questions you can. Use Add a question for others, such as DNI.',
       'Press Save answers.',
@@ -128,7 +128,7 @@ export const MANUAL = {
   },
   passport: {
     how: [
-      'Check that Your CV has Italian under "EU citizenship".',
+      'Check that Form answers has Italian under "EU citizenship".',
       'Open a European job in Matches, go down to "Apply", choose Cover letter only, and press Write with API.',
     ],
     tip: 'CVs get it too, under your name. Applications outside Europe never mention it.',

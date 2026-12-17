@@ -422,7 +422,12 @@ test(
         return {
           ok: true,
           answers: Object.fromEntries(
-            message.questions!.map((q) => [q.key, 'Texto nuevo.']),
+            message.questions!.map((q) => [
+              q.key,
+              (q as { instruction?: string }).instruction
+                ? 'Texto con otro proyecto.'
+                : 'Texto nuevo.',
+            ]),
           ),
         };
       }
@@ -474,6 +479,20 @@ test(
       ]),
       [['Descripción', 400]],
     );
+    // One answer is written again with the user's pointer.
+    await page.getByRole('button', { name: 'Change it…' }).click();
+    await page
+      .getByLabel('What should change in this answer')
+      .fill('Habla del otro proyecto');
+    await page.getByRole('button', { name: 'Write it again' }).click();
+    await idle(page);
+    assert.deepEqual(await texts(), ['Texto con otro proyecto.', '']);
+    const redo = sent.at(-1)!.questions![0] as {
+      instruction?: string;
+      current?: string;
+    };
+    assert.equal(redo.instruction, 'Habla del otro proyecto');
+    assert.equal(redo.current, 'Texto nuevo.');
     // The box that only takes pictures is not offered for the CV.
     await page.getByRole('button', { name: 'Attach CV' }).waitFor();
     await page.close();

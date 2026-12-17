@@ -92,6 +92,12 @@ export function parseQuestions(value: unknown): OpenQuestion[] {
     label: text(o.label, MAX_LABEL),
     maxLength: length(o.maxLength),
     ...(text(o.about, 300) ? { about: text(o.about, 300) } : {}),
+    ...(text(o.instruction, 500)
+      ? {
+          instruction: text(o.instruction, 500),
+          current: text(o.current, 6000),
+        }
+      : {}),
   }));
 }
 

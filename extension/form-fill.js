@@ -769,14 +769,20 @@
   }
 
   /** Drafts for empty questions, or new texts in place of the ones in `chosenKeys`. */
-  async function writeDrafts(chosenKeys = null) {
+  async function writeDrafts(chosenKeys = null, pointer = '') {
     const questions = [...(chosenKeys ?? state.open.keys())]
       .filter((key) => fields.has(key))
       .slice(0, 10)
       .map((key) => {
         const field = fields.get(key);
-        return { ...describe(key, field), about: field.note };
+        return {
+          ...describe(key, field),
+          about: field.note,
+          // A rewrite the user asked for: what to change, and the text it is about.
+          ...(pointer ? { instruction: pointer, current: answerOf(field).slice(0, 6000) } : {}),
+        };
       });
+    state.redo = null;
     state.busy = 'Writing your answers. This can take a minute…';
     state.error = '';
     draw();
@@ -797,7 +803,9 @@
       }
       await apply(drafts, !!chosenKeys);
       if (chosenKeys && drafts.length < questions.length) {
-        state.error = 'Some texts were left as they were: your CV does not cover them';
+        state.error = pointer
+          ? 'The text was left as it was: your CV does not cover what you asked for'
+          : 'Some texts were left as they were: your CV does not cover them';
       }
       // Anything still open was answered by the user meanwhile.
       for (const { key } of drafts) state.open.delete(key);
@@ -879,9 +887,50 @@
     el?.focus({ preventScroll: true });
   }
 
+  /** The box where the user says what a written answer should change. */
+  function redoBox(key) {
+    const pointer = make('textarea', {
+      rows: 3,
+      maxLength: 500,
+      placeholder: 'For example: talk about my other project instead',
+    });
+    pointer.setAttribute('aria-label', 'What should change in this answer');
+    const send = () => {
+      const text = pointer.value.trim();
+      if (text) writeDrafts([key], text);
+      else pointer.focus();
+    };
+    // Keys typed here are not for the page's own shortcuts.
+    pointer.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && event.isTrusted) send();
+    });
+    setTimeout(() => pointer.focus(), 0);
+    return make(
+      'div',
+      { className: 'redo' },
+      pointer,
+      make(
+        'div',
+        { className: 'row' },
+        button('Write it again', send, 'main'),
+        button('Cancel', () => {
+          state.redo = null;
+          draw();
+        }),
+      ),
+    );
+  }
+
   function list(title, color, entries, savable = false) {
     if (entries.size === 0) return null;
-    const rows = [...entries].map(([key, { label, reason, hint }]) => {
+    const rows = [...entries].map(([key, { label, reason, hint, source }]) => {
+      // Texts the model wrote, or that it may rewrite, can be changed with a pointer.
+      const redoable =
+        !!state.jobId &&
+        (source === 'draft' || entries === state.written) &&
+        fields.has(key) &&
+        !!answerOf(fields.get(key));
       const short = label.length > 90 ? `${label.slice(0, 88)}…` : label || 'Field without a label';
       return make(
         'li',
@@ -893,6 +942,18 @@
           ? make('small', { textContent: 'Saved for next time' })
           : savable && state.reusable.has(key) && answerOf(fields.get(key))
             ? button('Save this answer', () => saveAnswer(key), 'save')
+            : null,
+        state.redo === key
+          ? redoBox(key)
+          : redoable
+            ? button(
+                'Change it…',
+                () => {
+                  state.redo = key;
+                  draw();
+                },
+                'save',
+              )
             : null,
       );
     });
@@ -914,6 +975,9 @@
     button:disabled { opacity: .55; cursor: default; }
     button.main { background: #2b4bd6; border-color: #2b4bd6; color: #fff; }
     button.save { font-size: 12px; padding: 2px 8px; margin: 2px 0; }
+    textarea { font: inherit; color: inherit; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 5px 7px;
+      border: 1px solid #c4cad3; border-radius: 6px; background: #fff; resize: vertical; }
+    .redo .row { margin: 4px 0 8px; }
     button.link { border: 0; padding: 0; background: none; text-align: left; text-decoration: underline; }
   `;
 

@@ -449,6 +449,21 @@ test('forms: drafts go without contact details and respect the limit', async () 
   for (const secret of [cv.identity.email, cv.identity.phone, 'Ana Example']) {
     assert.ok(!asked[0]!.includes(secret), secret);
   }
+  // A rewrite carries the user's pointer and the text it is about.
+  const again = model('{"answers":{"q1":"I built a bot."}}');
+  await draftAnswers(again.llm, cv, job, null, [
+    {
+      key: 'a',
+      label: 'What did you build?',
+      maxLength: null,
+      instruction: 'Talk about the bot instead',
+      current: 'I built an app.',
+    },
+  ]);
+  assert.match(
+    again.asked[0]!,
+    /"instruction":"Talk about the bot instead","current":"I built an app\."/,
+  );
   assert.equal(fitSentences('One long sentence without an end', 10), null);
   await assert.rejects(
     draftAnswers(model('sorry').llm, cv, job, null, [

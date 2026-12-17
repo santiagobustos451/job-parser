@@ -112,3 +112,7 @@ For changing the code. Needs Node 24 or newer.
 
 To try a package first, on your own computer: `node backend/scripts/make-release.ts` writes it
 to `release/`.
+
+## Licence
+
+[MIT](LICENSE): use it, change it and share it freely; it comes with no warranty.

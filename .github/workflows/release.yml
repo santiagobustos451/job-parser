@@ -69,7 +69,24 @@ jobs:
         with:
           path: packages
           merge-multiple: true
+      # The same tag pushed again refreshes its draft (keeping files added by hand, such as the
+      # extension). A published release is never changed.
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" packages/* --repo "${{ github.repository }}" --draft --notes-file .github/release-notes.md --title "Job matches ${{ github.ref_name }}"
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          case "$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || echo none)" in
+            true)
+              gh release upload "$TAG" packages/* --clobber
+              gh release edit "$TAG" --draft --notes-file .github/release-notes.md
+              ;;
+            false)
+              echo "$TAG is already published. Push a new tag instead."
+              exit 1
+              ;;
+            *)
+              gh release create "$TAG" packages/* --draft --notes-file .github/release-notes.md --title "Job matches $TAG"
+              ;;
+          esac

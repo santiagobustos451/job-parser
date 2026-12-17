@@ -112,6 +112,40 @@ export const browserSession: BrowserSession = {
   },
 };
 
+/**
+ * Opens a page in a tab of its own in the shared window and returns its HTML
+ * once it stops growing and `ready` accepts it (or after `timeoutMs`, whatever is there by then).
+ * Works beside a running search; closes the window if nothing else uses it.
+ */
+export async function readRenderedPage(
+  url: string,
+  ready: (html: string) => boolean,
+  timeoutMs = 25_000,
+): Promise<{ html: string; url: string }> {
+  const opened = context === null;
+  const ctx = await ensureContext();
+  const page = await ctx.newPage();
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+    const until = Date.now() + timeoutMs;
+    let html = '';
+    let settled = false;
+    while (!settled && Date.now() < until) {
+      await page.waitForTimeout(700);
+      const before = html;
+      // Content is not readable in the middle of a redirect.
+      html = await page.content().catch(() => before);
+      // Still growing: the part that matters may be on its way.
+      settled = Math.abs(html.length - before.length) < 500 && ready(html);
+    }
+    return { html, url: page.url() };
+  } finally {
+    await page.close().catch(() => undefined);
+    const idle = ctx.pages().every((p) => p.url() === 'about:blank');
+    if (opened && idle) await releaseBrowser();
+  }
+}
+
 /** Prints a page to PDF in a separate hidden browser, with scripts and network off. */
 export async function htmlToPdf(html: string): Promise<Uint8Array> {
   const availability = await browserAvailability();

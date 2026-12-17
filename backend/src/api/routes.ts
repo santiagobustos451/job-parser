@@ -18,6 +18,7 @@ import {
 import type { Stage } from '../db/repos/applications.ts';
 import { payFacts, workMode } from '../domain/job-facts.ts';
 import { captureJobs, parseCapture } from '../runs/capture.ts';
+import { addJob, readJobLink } from '../runs/add-job.ts';
 import { launchLinks } from '../domain/launchpad.ts';
 import {
   browserAvailability,
@@ -694,7 +695,10 @@ export const routes: Route[] = [
         targets: outcomesByTarget(),
         words: wordStats(),
         boardRuns: { runs: runs.length, boards },
-        labels: Object.fromEntries(listSources().map((s) => [s.id, s.label])),
+        labels: {
+          ...Object.fromEntries(listSources().map((s) => [s.id, s.label])),
+          link: 'Added from a link',
+        },
         scoring: {
           defaults: DET_WEIGHTS,
           learned: getLearnedWeights(),
@@ -832,6 +836,17 @@ export const routes: Route[] = [
       ),
     };
   }),
+  // A job from a link: read it, then save it once the user has checked it.
+  route('POST', '/api/jobs/read', async ({ body }) => {
+    const o = asObject(body);
+    return {
+      body: await readJobLink({ url: o.url, text: o.text }, tryGetLLM('cheap')),
+    };
+  }),
+  route('POST', '/api/jobs', async ({ body }) => ({
+    status: 201,
+    body: await addJob(asObject(body), tryGetLLM('cheap')),
+  })),
   route('GET', '/api/jobs/:id', ({ params }) => {
     const job = requireJob(parseId(params.id));
     return {

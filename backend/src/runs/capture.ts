@@ -140,21 +140,26 @@ export function parseCapture(body: unknown): {
   return { source: source as CaptureSource, cards };
 }
 
-function toJob(source: CaptureSource, card: CapturedCard): Job {
-  // The work mode is kept in the location text, where workMode() reads it.
+/** The work mode is kept in the location text, where workMode() reads it. */
+export function placeWithMode(
+  location: string | null,
+  mode: CapturedCard['workMode'],
+): string | null {
   const label = { remote: 'Remote', hybrid: 'Hybrid', onsite: null }[
-    card.workMode ?? 'onsite'
+    mode ?? 'onsite'
   ];
-  const location =
-    label && !new RegExp(label, 'i').test(card.location ?? '')
-      ? [card.location, label].filter(Boolean).join(' · ')
-      : card.location;
+  return label && !new RegExp(label, 'i').test(location ?? '')
+    ? [location, label].filter(Boolean).join(' · ')
+    : location;
+}
+
+function toJob(source: CaptureSource, card: CapturedCard): Job {
   return {
     source,
     sourceId: card.sourceId,
     title: card.title,
     company: card.company,
-    location,
+    location: placeWithMode(card.location, card.workMode),
     url: card.url,
     directUrl: null,
     datePosted: card.datePosted,

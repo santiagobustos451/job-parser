@@ -255,6 +255,33 @@ export function getJobBySource(
   return row ? toStoredJob(row) : null;
 }
 
+/** Every saved job's links and text, to recognize one the user adds by link. */
+export function listJobTexts(): {
+  id: number;
+  duplicateOf: number | null;
+  title: string;
+  company: string | null;
+  description: string;
+  createdAt: string;
+  urls: string[];
+}[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT id, duplicate_of, title, company, description, created_at, url, direct_url, apply_url
+       FROM jobs ORDER BY id DESC`,
+    )
+    .all() as (JobRow & { duplicate_of: number | null })[];
+  return rows.map((r) => ({
+    id: r.id,
+    duplicateOf: r.duplicate_of,
+    title: r.title,
+    company: r.company,
+    description: r.description,
+    createdAt: r.created_at,
+    urls: [r.url, r.direct_url, r.apply_url].filter((u) => u !== null),
+  }));
+}
+
 /**
  * Fills a saved job's description, date and remote flag from a later, fuller
  * read (assisted capture). Returns true when something changed.
@@ -372,6 +399,12 @@ export function linkJobTarget(jobId: number, targetId: string): void {
     .prepare(
       'INSERT OR IGNORE INTO job_targets (job_id, target_id) VALUES (?, ?)',
     )
+    .run(jobId, targetId);
+}
+
+export function unlinkJobTarget(jobId: number, targetId: string): void {
+  getDb()
+    .prepare('DELETE FROM job_targets WHERE job_id = ? AND target_id = ?')
     .run(jobId, targetId);
 }
 

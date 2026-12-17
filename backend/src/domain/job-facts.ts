@@ -4,7 +4,8 @@ import { normalizeText } from './text.ts';
 
 export type WorkMode = 'remote' | 'hybrid' | 'onsite';
 
-const HYBRID = /\b(hybrid|hibrido|hibrida|semipresencial|semi presencial)\b/;
+const HYBRID =
+  /\b(hybrid|hibrido|hibrida|semipresencial|semi presencial|[1-4] dias? presencial(es)?)\b/;
 const REMOTE =
   /\b(remote|remoto|remota|teletrabajo|home office|100% remoto|work from home)\b/;
 const ONSITE = /\b(on[- ]site|onsite|presencial)\b/;

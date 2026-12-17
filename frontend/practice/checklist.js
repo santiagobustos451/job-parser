@@ -36,6 +36,12 @@ const SECTIONS = [
         link: ['Open Matches', '/#/matches'],
       },
       {
+        id: 'addlink',
+        do: 'Add a job you found yourself by pasting its link.',
+        expect: 'The details are right, and after saving it opens with a score and the Interested mark.',
+        link: ['Open Matches', '/#/matches'],
+      },
+      {
         id: 'rate',
         do: 'Mark one job Good match and another Poor match, then reload the page.',
         expect: 'Both marks are still there. Rate for real: the app learns after 10 of each.',

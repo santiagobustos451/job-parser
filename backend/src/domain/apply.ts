@@ -67,6 +67,14 @@ function hostOf(url: string | null): string | null {
 const within = (host: string, domain: string) =>
   host === domain || host.endsWith(`.${domain}`);
 
+/** The form system behind a link, when recognized. */
+function systemOf(url: string | null): string | null {
+  const host = hostOf(url);
+  return (
+    (host && SYSTEMS.find(([domain]) => within(host, domain))?.[1]) || null
+  );
+}
+
 /** The address the posting asks applications to be sent to, or null. */
 export function applyEmail(description: string): string | null {
   for (const match of description.matchAll(EMAIL)) {
@@ -91,19 +99,24 @@ export function applyInfo(
   const formUrl = [
     job.directUrl,
     job.source === 'company-boards' ? job.url : null,
+    // A link the user added: the employer's page when it is on a known form system.
+    job.source === 'link' && systemOf(job.url) ? job.url : null,
   ].find((url) => {
     const host = hostOf(url);
     return host !== null && !BOARD_HOSTS.some((b) => within(host, b));
   });
-  const formHost = hostOf(formUrl ?? null);
-  const system =
-    (formHost && SYSTEMS.find(([domain]) => within(formHost, domain))?.[1]) ||
-    null;
+  const system = systemOf(formUrl ?? null);
 
   if (formUrl) return { method: 'company_form', url: formUrl, email, system };
   if (email) return { method: 'email', url: job.url, email, system: null };
   // LinkedIn says whether it takes the application itself; the other boards do.
-  const onBoard = job.source === 'linkedin' ? (job.applyOnBoard ?? null) : true;
+  // A link the user added may be on any site, so it is only known for the boards.
+  const host = hostOf(job.url);
+  const stated =
+    job.source === 'linkedin' ||
+    (job.source === 'link' &&
+      !BOARD_HOSTS.some((b) => host !== null && within(host, b)));
+  const onBoard = stated ? (job.applyOnBoard ?? null) : true;
   const method =
     onBoard === null ? 'unknown' : onBoard ? 'board' : 'company_form';
   return { method, url: job.url, email: null, system: null };

@@ -173,7 +173,7 @@ export function absoluteUrl(country: Country, href: string): string {
 }
 
 /** Employers type amounts like 2222 to get past the field: no monthly pay is this low. */
-const MIN_REAL_PAY_ARS = 200_000;
+export const MIN_REAL_PAY_ARS = 200_000;
 
 export function detailToJob(
   card: RawCard,

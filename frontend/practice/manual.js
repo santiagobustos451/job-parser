@@ -36,6 +36,15 @@ export const MANUAL = {
     ],
     tip: 'The score goes from 0 to 100. It mixes keywords from your target and CV with how well the everyday model thinks you fit. Old jobs move to Archived; choose that in the status list to see them.',
   },
+  addlink: {
+    how: [
+      'In Matches, press "Add a job from a link" at the top.',
+      'Paste the link of a job you found anywhere. You can paste several, one per line. Press Read.',
+      'Check the title, company, place and the rest, and correct what is wrong. Read any notice above them: it tells you if the job looks repeated, old or outside your places.',
+      'Press Save and rate. The job opens with its score, marked as Interested.',
+    ],
+    tip: 'Some sites, such as Indeed, block automatic reading. Then open the page, select all its text, copy it, paste it in the box and press Read this text. Jobs you add are always kept, even if no target asks for them.',
+  },
   rate: {
     how: [
       'Open a job in Matches.',

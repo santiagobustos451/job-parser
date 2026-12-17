@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { fill, copyText, downloadPdf, downloadText, errorNotice, formatDate, h, toast } from '../dom.js';
+import { addJobPanel } from './add-job.js';
 import { stageSelect } from './applications.js';
 
 const PAGE_SIZE = 50;
@@ -28,6 +29,8 @@ export async function render(root) {
   let items = [];
   // "#/matches?job=12" opens that job, even when the list below does not show it.
   const linkedId = Number(new URLSearchParams(location.hash.split('?')[1]).get('job')) || null;
+  // Stays open even when the list below does not show it.
+  let keptId = linkedId;
   let selectedId = linkedId;
   let exhausted = false;
   let health = null;
@@ -169,11 +172,7 @@ export async function render(root) {
       items = append ? items.concat(batch) : batch;
       exhausted = batch.length < PAGE_SIZE;
       drawList();
-      if (
-        !append &&
-        (linkedId === null || selectedId !== linkedId) &&
-        !visible().some((i) => i.job.id === selectedId)
-      ) {
+      if (!append && (keptId === null || selectedId !== keptId) && !visible().some((i) => i.job.id === selectedId)) {
         const first = visible()[0];
         if (first) select(first.job.id);
         else fill(detail);
@@ -424,7 +423,7 @@ export async function render(root) {
         h(
           'p',
           { class: 'help' },
-          `${job.isRemote ? 'Remote. ' : ''}${formatDate(job.datePosted)}. Found on ${job.source}.`,
+          `${job.isRemote ? 'Remote. ' : ''}${formatDate(job.datePosted)}. ${job.source === 'link' ? 'Added by you from a link' : `Found on ${job.source}`}.`,
         ),
         h(
           'div',
@@ -524,6 +523,16 @@ export async function render(root) {
     );
   }
 
+  /** Opens a job that was just added, or that a link turned out to be. */
+  async function openJob(id) {
+    keptId = id;
+    selectedId = id;
+    await load(false);
+    await select(id);
+    detail.scrollIntoView({ block: 'nearest' });
+  }
+
+  const adder = addJobPanel(openJob);
   const onFilter = () => load(false);
   targetSelect.addEventListener('change', onFilter);
   statusSelect.addEventListener('change', onFilter);
@@ -533,7 +542,8 @@ export async function render(root) {
     h(
       'div',
       { class: 'page wide' },
-      h('h1', null, 'Matches'),
+      h('div', { class: 'titlebar' }, h('h1', null, 'Matches'), adder.toggle),
+      adder.panel,
       h(
         'div',
         { class: 'matches' },

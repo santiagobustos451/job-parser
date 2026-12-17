@@ -48,6 +48,31 @@ const NAMED_ENTITIES: Record<string, string> = {
   quot: '"',
   apos: "'",
   nbsp: ' ',
+  aacute: 'á',
+  eacute: 'é',
+  iacute: 'í',
+  oacute: 'ó',
+  uacute: 'ú',
+  ntilde: 'ñ',
+  uuml: 'ü',
+  Aacute: 'Á',
+  Eacute: 'É',
+  Iacute: 'Í',
+  Oacute: 'Ó',
+  Uacute: 'Ú',
+  Ntilde: 'Ñ',
+  iquest: '¿',
+  iexcl: '¡',
+  ndash: '–',
+  mdash: '—',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  bull: '•',
+  middot: '·',
+  hellip: '…',
+  euro: '€',
 };
 
 export function decodeEntities(text: string): string {
@@ -63,7 +88,9 @@ export function decodeEntities(text: string): string {
           ? String.fromCodePoint(code)
           : whole;
       }
-      return NAMED_ENTITIES[body.toLowerCase()] ?? whole;
+      return (
+        NAMED_ENTITIES[body] ?? NAMED_ENTITIES[body.toLowerCase()] ?? whole
+      );
     },
   );
 }
@@ -178,7 +205,24 @@ export function parseDetail(html: string): Detail | null {
     : { description, directUrl };
 }
 
-/** True when a response body is LinkedIn's sign-in wall instead of job data. */
+/** Title, company and place from the top of one job posting fragment. */
+export function parseTopCard(html: string):
+  | (Pick<SearchCard, 'title' | 'company' | 'location'> & {
+      /** "2 days ago" */
+      age: string | null;
+    })
+  | null {
+  const title = classText(html, 'topcard__title');
+  return title
+    ? {
+        title,
+        company: classText(html, 'topcard__org-name-link'),
+        location: classText(html, 'topcard__flavor--bullet'),
+        age: classText(html, 'posted-time-ago__text'),
+      }
+    : null;
+}
+
 /**
  * Past the last page of results the endpoint answers with nothing, or (since late
  * 2026) with an empty document: a doctype and an empty comment.
@@ -192,6 +236,7 @@ export function isEmptyPage(html: string): boolean {
   );
 }
 
+/** True when a response body is LinkedIn's sign-in wall instead of job data. */
 export function isAuthWall(html: string): boolean {
   return /authwall|uas\/login|sign in to (view|see)|inicia sesi[oó]n para/i.test(
     html.slice(0, 4000),

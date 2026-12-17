@@ -26,6 +26,8 @@ export type ScoreTargetOptions = {
   /** Null skips LLM scoring; ranks fall back to the deterministic score. */
   llm: LLMProvider | null;
   llmTopN: number;
+  /** Score only this job. */
+  jobId?: number;
   /** Rate again even jobs that already have a fresh score. */
   force?: boolean;
 };
@@ -50,7 +52,11 @@ export async function scoreTarget(
   const hash = fitHash(profile.hash, target);
   const weights = getLearnedWeights()?.weights ?? DET_WEIGHTS;
 
-  const active = listTargetJobs(target.id).filter((row) => !row.archived);
+  const active = listTargetJobs(target.id).filter(
+    (row) =>
+      !row.archived &&
+      (options.jobId === undefined || row.job.id === options.jobId),
+  );
   const rows = active.map((row) => {
     const det = scoreJob(row.job, target, skills, Date.now(), weights).score;
     const freshLlm = row.scoredWithHash === hash ? row.llmScore : null;

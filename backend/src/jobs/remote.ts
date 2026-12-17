@@ -1,6 +1,7 @@
 import { normalizeText } from '../domain/text.ts';
 
-const HYBRID = /\bhibrid[oa]\b|\bhybrid\b|\bpresencial y remoto\b/;
+const HYBRID =
+  /\bhibrid[oa]\b|\bhybrid\b|\bpresencial y remoto\b|\b[1-4] dias? presencial(es)?\b/;
 const REMOTE_TITLE =
   /\b(remot[oae]|home ?office|teletrabajo|work from home|wfh)\b/;
 const REMOTE_BODY =

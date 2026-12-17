@@ -62,6 +62,10 @@ test('remoteFromText: title words, explicit phrases, hybrid, unknown', () => {
   );
   assert.equal(remoteFromText('Analista (híbrido)', 'trabajo remoto'), false);
   assert.equal(remoteFromText('Analista', 'Esquema híbrido en Córdoba'), false);
+  assert.equal(
+    remoteFromText('Analista', 'Modalidad: 2 días presenciales 3 remoto.'),
+    false,
+  );
   assert.equal(remoteFromText('Analista', 'Control remoto de equipos'), null);
 });
 

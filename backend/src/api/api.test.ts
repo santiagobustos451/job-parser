@@ -62,6 +62,17 @@ before(async () => {
         content = '{"fields":{"f1":{"about":"x","use":"a1","sure":true}}}';
       } else if (system.includes('open questions of a job application')) {
         content = '{"answers":{"q1":"I enjoy it."}}';
+      } else if (system.includes('read the text of a web page')) {
+        content = JSON.stringify({
+          isPosting: !raw.includes('Sign in to continue'),
+          title: 'Gardener',
+          company: 'Green Co',
+          location: 'Remote (Argentina)',
+          workMode: 'remote',
+          datePosted: null,
+          firstWords: 'We look for a gardener',
+          lastWords: 'good pay and free plants.',
+        });
       } else if (system.includes('rate how well')) {
         content = '```json\n{"score": 90, "reason": "Strong React match"}\n```';
       }
@@ -754,4 +765,103 @@ test('forms: a page is matched to its own job only', async () => {
   assert.equal(await find('https://example.org/viewjob?jk=zzz'), null);
   assert.equal(await find('https://nowhere.example/'), null);
   assert.equal(await find('about:blank'), null);
+});
+
+test('jobs from a link: pasted text is read, saved whatever the filters say, and rated', async () => {
+  const url = 'https://jobs.greenhouse.io/green/jobs/77?utm_source=mail';
+  const filler = 'You will look after plants all day. '.repeat(6);
+  const text = `Menu Home\nWe look for a gardener today. ${filler}\nWe offer good pay and free plants.\nCookie notice`;
+  const read = await call('POST', '/api/jobs/read', { url, text });
+  assert.equal(read.status, 200);
+  assert.equal(read.body.known, null);
+  const { draft } = read.body;
+  assert.equal(draft.title, 'Gardener');
+  assert.match(draft.description, /^We look for[\s\S]*free plants\.$/);
+
+  // Nothing was saved yet.
+  const before = await call('POST', '/api/jobs/read', { url, text });
+  assert.equal(before.body.known, null);
+
+  const added = await call('POST', '/api/jobs', {
+    ...draft,
+    title: 'Head Gardener',
+  });
+  assert.equal(added.status, 201);
+  assert.equal(added.body.state, 'new');
+  assert.equal(added.body.rated, true);
+  const saved = (await call('GET', `/api/jobs/${added.body.jobId}`)).body;
+  assert.equal(saved.job.title, 'Head Gardener');
+  assert.equal(saved.status.status, 'interested');
+  assert.equal(saved.scores.length, 1);
+  assert.equal(saved.job.apply.system, 'Greenhouse');
+
+  // The same page again, with other tracking, is recognized.
+  const again = await call('POST', '/api/jobs/read', {
+    url: 'http://www.jobs.greenhouse.io/green/jobs/77/?utm_source=chat#apply',
+  });
+  assert.equal(again.body.known.jobId, added.body.jobId);
+  assert.equal(again.body.known.title, 'Head Gardener');
+
+  // Another site, same text: pointed out, not blocked.
+  const copy = await call('POST', '/api/jobs/read', {
+    url: 'https://other.example/job/1',
+    text: text.replaceAll('plants all day', 'plants, trees and roses all day'),
+  });
+  assert.ok(copy.body.draft);
+
+  const wall = await call('POST', '/api/jobs/read', {
+    url: 'https://other.example/job/2',
+    text: 'Sign in to continue',
+  });
+  assert.equal(wall.body.draft, null);
+  assert.ok(wall.body.problem);
+
+  for (const bad of ['nonsense', 'javascript:alert(1)', 'file:///etc/x', '']) {
+    const res = await call('POST', '/api/jobs/read', { url: bad });
+    assert.equal(res.status, 400, bad);
+  }
+  for (const bad of [
+    { ...draft, title: '' },
+    { ...draft, workMode: 'moon' },
+    { ...draft, datePosted: '3 days ago' },
+    { ...draft, directUrl: 'javascript:alert(1)' },
+  ]) {
+    assert.equal((await call('POST', '/api/jobs', bad)).status, 400);
+  }
+});
+
+test('jobs from a link: the page is fetched first, then opened in the browser', async () => {
+  const { readJobLink } = await import('../runs/add-job.ts');
+  const page = (title: string) =>
+    `<html><script type="application/ld+json">${JSON.stringify({
+      '@type': 'JobPosting',
+      title,
+      description: `<p>${'Work with people and code. '.repeat(8)}</p>`,
+      validThrough: '2020-01-01',
+    })}</script></html>`;
+  const opened: string[] = [];
+  const result = await readJobLink({ url: 'https://careers.example/a' }, null, {
+    fetchPage: async () => {
+      opened.push('fetch');
+      throw new Error('HTTP 403');
+    },
+    renderPage: async (url) => {
+      opened.push('browser');
+      return { html: page('Frontend Developer'), url };
+    },
+  });
+  assert.deepEqual(opened, ['fetch', 'browser']);
+  assert.equal(result.draft?.title, 'Frontend Developer');
+  assert.match(result.warnings.join(' '), /closed on 2020-01-01/);
+
+  const blocked = await readJobLink(
+    { url: 'https://careers.example/b' },
+    null,
+    {
+      fetchPage: async (url) => ({ html: '<p>Just a moment</p>', url }),
+      renderPage: async (url) => ({ html: '<p>Just a moment</p>', url }),
+    },
+  );
+  assert.equal(blocked.draft, null);
+  assert.match(blocked.problem ?? '', /paste it here/);
 });

@@ -85,3 +85,4 @@ Until then the computer's own dictation works in the answer box (Windows: Win+H)
 2. Feedback at the end, with *hint* for when someone is stuck.
 3. No practice without a job in the first version.
 4. Hints are written with the questions, so they show at once. Feedback is in the language of the interface; questions and improved answers are in the language of the interview.
+5. It is a conversation, laid out like the CV chat: hint, why, skip and finish are small buttons under the question. The review opens beside it, one answer at a time, and trying an answer again uses the same message box.

@@ -9,6 +9,8 @@ that fit what you want, ranks them against your CV, and helps you write each app
   fits your CV, with a short reason for every score.
 - **Helps you apply:** a tailored CV and cover letter per job, a browser extension that fills
   application forms, and a list of what you sent and when.
+- **Gets you ready:** practice interviews for one job, with likely questions and a review of your
+  answers.
 - **Stays yours:** your CV, answers and jobs are kept in a file on your computer. The only
   things that leave it are what you send to the AI model you choose and the searches themselves.
 

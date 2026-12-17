@@ -2832,3 +2832,185 @@ a.btn.primary {
     bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* ---- Interview practice ---- */
+.interview {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.page:has(> .interview .reviewcard) {
+  max-width: 1080px;
+}
+.interview .card {
+  padding: 20px 24px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius, 12px);
+}
+.interview .card.stack {
+  gap: 16px;
+}
+.interview .grow {
+  flex: 1;
+}
+.interview .choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.interview .asking {
+  max-width: 60ch;
+  text-wrap: pretty;
+}
+.interview textarea {
+  width: 100%;
+  resize: vertical;
+}
+.interview .progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.interview .dots {
+  display: flex;
+  gap: 6px;
+}
+.interview .dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--slate);
+}
+.interview .dots .done {
+  background: var(--slate);
+}
+.interview .dots .here {
+  background: var(--cobalt);
+  border-color: var(--cobalt);
+}
+.interview .dots .skipped {
+  opacity: 0.4;
+}
+.interview .said,
+.interview .hintbox {
+  border-left: 2px solid var(--rule);
+  padding-left: 12px;
+  max-width: 68ch;
+}
+.interview .said > p + p,
+.interview .quote {
+  white-space: pre-wrap;
+}
+.interview .hintbox {
+  border-color: var(--cobalt);
+}
+.interview .past {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.interview .past li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+}
+.interview .past li:last-child {
+  padding-bottom: 0;
+}
+.reviewgrid {
+  display: grid;
+  grid-template-columns: minmax(200px, 300px) minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 16px;
+}
+.reviewgrid nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.reviewgrid nav button {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  text-align: left;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  padding: 8px 10px;
+  font-weight: 400;
+}
+.reviewgrid nav button[aria-current='true'] {
+  background: color-mix(in srgb, var(--cobalt) 14%, transparent);
+}
+.reviewgrid nav .n {
+  flex: none;
+  min-width: 16px;
+  color: var(--slate);
+  font-variant-numeric: tabular-nums;
+}
+.reviewgrid nav .label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.reviewgrid nav .skipped .label {
+  color: var(--slate);
+}
+.reviewgrid nav .kept .n {
+  color: var(--high);
+  font-weight: 600;
+}
+.reviewed {
+  gap: 16px;
+}
+.reviewed .part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 68ch;
+}
+.reviewed details.part {
+  display: block;
+}
+.reviewed details.part > :not(summary) {
+  margin-top: 8px;
+}
+.reviewed .part ol,
+.reviewed .part ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.reviewed .part li + li {
+  margin-top: 8px;
+}
+@media (max-width: 800px) {
+  .interview .card {
+    padding: 16px;
+  }
+  .interview .choices,
+  .reviewgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The questions become a row of numbers; the chosen one is written in full below. */
+  .reviewgrid nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .reviewgrid nav .label {
+    display: none;
+  }
+  .reviewgrid nav button {
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+    align-items: center;
+    border-color: var(--rule);
+  }
+}

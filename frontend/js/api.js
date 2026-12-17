@@ -22,6 +22,8 @@ const BY_CODE = {
   target_not_found: mark('That target job no longer exists.'),
   job_not_found: mark('That job no longer exists.'),
   model_not_found: mark('That model is no longer saved.'),
+  interview_not_found: mark('That practice no longer exists.'),
+  already_answered: mark('That question was already answered. Reload the page.'),
 };
 
 export class ApiError extends Error {
@@ -107,6 +109,14 @@ export const api = {
   patchApplication: (id, patch) => request('PATCH', `/api/jobs/${id}/application`, patch),
   promptFor: (id, kind, asFile) => request('POST', `/api/jobs/${id}/prompt`, { kind, asFile }),
   tailor: (id, kind, modelId) => request('POST', `/api/jobs/${id}/tailor`, { kind, modelId }),
+  interviews: (jobId) => request('GET', `/api/jobs/${jobId}/interviews`),
+  startInterview: (jobId, options) => request('POST', `/api/jobs/${jobId}/interviews`, options),
+  interview: (id) => request('GET', `/api/interviews/${id}`),
+  answerInterview: (id, answer) => request('POST', `/api/interviews/${id}/answers`, answer),
+  finishInterview: (id) => request('POST', `/api/interviews/${id}/finish`),
+  retryInterview: (id, answer) => request('POST', `/api/interviews/${id}/retry`, answer),
+  keepInterviewAnswer: (id, answer) => request('PUT', `/api/interviews/${id}/kept`, answer),
+  deleteInterview: (id) => request('DELETE', `/api/interviews/${id}`),
   documentPdf: (id, documentId) => request('POST', `/api/jobs/${id}/documents/${documentId}/pdf`),
   addModel: (model) => request('POST', '/api/models', model),
   updateModel: (id, model) => request('PUT', `/api/models/${encodeURIComponent(id)}`, model),

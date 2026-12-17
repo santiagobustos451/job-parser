@@ -106,6 +106,35 @@ before(async () => {
         });
       } else if (raw.includes('What colour is this square')) {
         content = 'Red';
+      } else if (system.includes('prepare practice questions')) {
+        content = JSON.stringify({
+          questions: ['One?', 'Two?', 'Three?', 'Four?', 'Five?', 'Six?'].map(
+            (question) => ({ question, why: 'w', hint: 'h' }),
+          ),
+        });
+      } else if (system.includes('just heard an answer')) {
+        // An unusable reply stands for a model that fails here.
+        content = raw.includes('BREAK')
+          ? 'sorry'
+          : JSON.stringify({
+              followUp: raw.includes('so vague') ? 'Such as?' : null,
+            });
+      } else if (system.includes('review a practice job interview')) {
+        const sent = JSON.parse(raw).messages[1].content as string;
+        content = raw.includes('UNREADABLE')
+          ? 'no json here'
+          : JSON.stringify({
+              answers: [
+                { n: 1, good: 'g', fix: 'f', better: sent.slice(-900) },
+              ],
+              workOn: ['a', 'b', 'c', 'd'],
+              gaps: [{ gap: 'x', say: 'y' }, { gap: 'no way out' }],
+            });
+        if (
+          raw.includes(fakeCv.identity.name) ||
+          raw.includes(fakeCv.identity.email)
+        )
+          content = 'the model saw contact details';
       } else if (system.includes('rate how well')) {
         content = '```json\n{"score": 90, "reason": "Strong React match"}\n```';
       }
@@ -1162,4 +1191,77 @@ test('profile builder: material is read, contact details stay private unless all
     privacy: { shareContactDetails: false },
     llm: { slots: { strong: before.strong } },
   });
+});
+
+test('interview practice: answers, follow-up, review, another try, kept answer', async () => {
+  const url = `/api/jobs/${jobId}/interviews`;
+  const options = { kind: 'hr', count: 5, language: 'en' };
+  assert.equal((await call('POST', url, { kind: 'x' })).status, 400);
+  assert.equal((await call('POST', url, { ...options, count: 7 })).status, 400);
+  const started = await call('POST', url, options);
+  assert.equal(started.status, 201);
+  assert.equal(started.body.questions.length, 5);
+  assert.equal(started.body.current, 0);
+
+  const path = `/api/interviews/${started.body.id}`;
+  const answer = (index: number, text: string) =>
+    call('POST', `${path}/answers`, { index, answer: text });
+  const skip = (index: number) =>
+    call('POST', `${path}/answers`, { index, skip: true });
+  assert.equal(
+    (await call('POST', `${path}/finish`)).body.error.code,
+    'nothing_answered',
+  );
+
+  // A vague answer gets one follow-up, and only one.
+  const first = await answer(0, 'this is so vague');
+  assert.equal(first.body.current, 0);
+  assert.equal(first.body.questions[0].followUp.question, 'Such as?');
+  assert.equal((await answer(0, 'still so vague')).body.current, 1);
+  assert.equal((await answer(0, 'late')).body.error.code, 'already_answered');
+  assert.equal((await answer(1, '  ')).status, 400);
+  // The interview goes on when the follow-up fails, and the answer is kept.
+  const second = await answer(1, 'BREAK');
+  assert.equal(second.body.current, 2);
+  assert.equal(second.body.questions[1].answer, 'BREAK');
+  assert.equal((await skip(2)).body.current, 3);
+  // Skipping a follow-up keeps the answer.
+  await answer(3, 'so vague again');
+  const skipped = await skip(3);
+  assert.equal(skipped.body.current, 4);
+  assert.equal(skipped.body.questions[3].answer, 'so vague again');
+
+  const done = await call('POST', `${path}/finish`);
+  assert.equal(done.status, 200);
+  assert.equal(done.body.current, null);
+  assert.deepEqual(done.body.review, {
+    workOn: ['a', 'b', 'c'],
+    gaps: [{ gap: 'x', say: 'y' }],
+  });
+  assert.ok(done.body.questions[0].review.better.includes('still so vague'));
+  assert.equal(done.body.questions[1].review, null);
+  assert.equal(done.body.questions[4].skipped, true);
+  assert.equal((await answer(4, 'x')).body.error.code, 'interview_finished');
+
+  const kept = await call('PUT', `${path}/kept`, { index: 0, text: 'mine' });
+  assert.equal(kept.body.questions[0].kept, 'mine');
+  // A try that cannot be reviewed changes nothing.
+  const failed = await call('POST', `${path}/retry`, {
+    index: 0,
+    answer: 'UNREADABLE',
+  });
+  assert.equal(failed.body.error.code, 'llm_bad_output');
+  const retried = await call('POST', `${path}/retry`, {
+    index: 0,
+    answer: 'now concrete',
+  });
+  assert.equal(retried.body.questions[0].answer, 'now concrete');
+  assert.equal(retried.body.questions[0].followUp, null);
+  assert.equal(retried.body.questions[0].kept, 'mine');
+
+  const listed = await call('GET', url);
+  assert.equal(listed.body[0].answered, 3);
+  assert.equal(listed.body[0].kept, 1);
+  assert.equal((await call('DELETE', path)).status, 204);
+  assert.equal((await call('GET', path)).status, 404);
 });

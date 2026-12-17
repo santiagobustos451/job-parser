@@ -790,6 +790,23 @@ export async function render(root) {
             ),
           ),
           stepItem(sent, sent ? t('Keep track of it') : t('Mark it as applied'), applicationHost),
+          stepItem(
+            false,
+            t('Get ready for the interview'),
+            h('p', { class: 'help' }, t('Answer likely questions for this job and see how to answer them better.')),
+            h(
+              'div',
+              { class: 'row' },
+              h(
+                'a',
+                {
+                  class: sent && ['replied', 'interview'].includes(application?.stage) ? 'btn primary' : 'btn',
+                  href: `#/interview?job=${job.id}`,
+                },
+                t('Practice the interview'),
+              ),
+            ),
+          ),
         ),
       );
     }

@@ -30,6 +30,7 @@ import {
 } from '../browser/session.ts';
 import { listScreens } from '../browser/screens.ts';
 import { insertDocument, listDocuments } from '../db/repos/documents.ts';
+import { deleteInterview, listInterviews } from '../db/repos/interviews.ts';
 import { getProfile, saveProfile } from '../db/repos/profile.ts';
 import { getSearchRun, listSearchRuns } from '../db/repos/searches.ts';
 import {
@@ -71,6 +72,14 @@ import { findTelegramChat, sendTelegram } from '../notify/telegram.ts';
 import { cvSkills, cvSummary } from '../domain/cv/summary.ts';
 import { buildApplicationPrompt } from '../domain/prompts/application.ts';
 import { draftDocument } from '../runs/draft-document.ts';
+import {
+  answerInterview,
+  finishInterview,
+  keepAnswer,
+  retryAnswer,
+  startInterview,
+  viewInterview,
+} from '../runs/interview.ts';
 import {
   applicationFiles,
   documentFile,
@@ -1267,6 +1276,48 @@ export const routes: Route[] = [
         error instanceof Error ? error.message : 'LLM request failed',
       );
     }
+  }),
+
+  // Interview practice
+  route('GET', '/api/jobs/:id/interviews', ({ params }) => ({
+    body: listInterviews(requireJob(parseId(params.id)).id).map((i) => ({
+      id: i.id,
+      kind: i.kind,
+      questions: i.questions.length,
+      answered: i.questions.filter((q) => q.answer !== null).length,
+      kept: i.questions.filter((q) => q.kept !== null).length,
+      createdAt: i.createdAt,
+      finishedAt: i.finishedAt,
+    })),
+  })),
+  route('POST', '/api/jobs/:id/interviews', async ({ params, body }) => ({
+    status: 201,
+    body: await startInterview(parseId(params.id), asObject(body)),
+  })),
+  route('GET', '/api/interviews/:id', ({ params }) => ({
+    body: viewInterview(parseId(params.id)),
+  })),
+  route('POST', '/api/interviews/:id/answers', async ({ params, body }) => ({
+    body: await answerInterview(parseId(params.id), asObject(body)),
+  })),
+  route('POST', '/api/interviews/:id/finish', async ({ params }) => ({
+    body: await finishInterview(parseId(params.id)),
+  })),
+  route('POST', '/api/interviews/:id/retry', async ({ params, body }) => ({
+    body: await retryAnswer(parseId(params.id), asObject(body)),
+  })),
+  route('PUT', '/api/interviews/:id/kept', ({ params, body }) => ({
+    body: keepAnswer(parseId(params.id), asObject(body)),
+  })),
+  route('DELETE', '/api/interviews/:id', ({ params }) => {
+    if (!deleteInterview(parseId(params.id))) {
+      throw new ApiError(
+        404,
+        'interview_not_found',
+        'That practice no longer exists',
+      );
+    }
+    return { status: 204, body: null };
   }),
 ];
 

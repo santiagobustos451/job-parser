@@ -5,6 +5,7 @@ import { menuText, resultText } from './search-status.js';
 import { startSelectMenus } from './select-menu.js';
 import { setupProgress } from './setup-steps.js';
 import * as answers from './views/form-answers.js';
+import * as interview from './views/interview.js';
 import * as launchpad from './views/launchpad.js';
 import * as matches from './views/matches.js';
 import * as profile from './views/profile.js';
@@ -24,6 +25,7 @@ const ROUTES = {
   answers: { label: mark('Form answers'), view: answers },
   settings: { label: mark('Settings'), view: settings },
   setup: { label: mark('Setup'), view: setup },
+  interview: { label: mark('Interview practice'), view: interview },
 };
 
 const nav = document.getElementById('nav');
@@ -103,6 +105,8 @@ function watchSetup(health) {
 }
 
 function renderNav(current, health) {
+  // Practice belongs to a job, so it has no entry of its own in the menu.
+  if (current === 'interview') current = 'matches';
   const link = (key) =>
     h(
       'a',

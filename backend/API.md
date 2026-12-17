@@ -49,7 +49,7 @@ Errors: `{ "error": { "code", "message", "details"? } }`. Common codes: `invalid
 
 Target body: `{name, description?, searchTerms[], preferredKeywords?[], excludedTitleKeywords?[], queries?[], queriesEs?[], remotePolicy?: remote_ok\|remote_only\|onsite_only, remoteRegions?[], onsiteCities?[], allowUnspecifiedRemote?, enabled?}`. `queries` defaults to `searchTerms`. Job boards are queried with `queries` x (`onsiteCities` and/or "Remote"); `remoteRegions` is only used to filter results.
 
-Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.6 x LLM fit when the cheap LLM has scored the job. Each run rates the best `llmTopN` jobs per target (by deterministic score) that have no fresh LLM score yet.
+Ranking: `rank` (0-100) = 0.2 x deterministic + 0.8 x LLM rating; a job not rated yet counts as rated 50 when a model is set, and without a model the rank is the deterministic score. An older rating counts until it is redone. Each run rates the best `llmTopN` jobs per target (by deterministic score) that have no fresh LLM score yet.
 
 ## Application forms (P6.4, used by the extension)
 
@@ -61,6 +61,18 @@ Ranking: `rank` (0-100) = deterministic score alone, or 0.4 x deterministic + 0.
 - `POST /api/forms/draft` `{jobId, language?, questions: [{key, label, maxLength, about?, instruction?, current?}]}` (`instruction`: what the user wants changed in the text `current`) → `{answers: {key: text|null}}`: the writing model, without contact details. 409 `llm_not_configured`, 502 `llm_failed`.
 - `POST /api/jobs/:id/files` → `{resume, coverLetter}`, each `{documentId, name, base64}` (PDF of the latest draft) or null.
 - `POST /api/jobs/:id/documents/:documentId/pdf` → `{documentId, name, base64}`: one saved CV or cover letter as a PDF (the Download PDF button). 404 for a document of another job or a prompt; 502 `pdf_failed` when no browser can print it.
+
+## Interview practice
+
+One practice is for one job. `interview` = `{id, jobId, job: {id, title, company}, kind, language, feedbackLanguage, model, questions, review, current, createdAt, finishedAt}`; `current` is the index of the question waiting for an answer (null when none), `review` is null until it is finished. A question = `{question, why, hint, answer, followUp: {question, answer}|null, skipped, review: {good, fix, better}|null, kept}`. The writing model does it, or the everyday one when none is set (409 `llm_not_configured`); it gets the CV without name, email or phone. 502 `llm_failed` / `llm_bad_output`.
+
+- `GET /api/jobs/:id/interviews` → `[{id, kind, questions, answered, kept, createdAt, finishedAt}]`, newest first.
+- `POST /api/jobs/:id/interviews` `{kind: hr|technical|manager, count?: 5|10, language?: posting|en|es|pt, feedbackLanguage?: en|es|pt}` → 201 `interview`. Writes every question and hint in one model call.
+- `GET /api/interviews/:id` → `interview`. `DELETE` → 204.
+- `POST /api/interviews/:id/answers` `{index, answer}` or `{index, skip: true}` → `interview`. The answer is saved first; then one short call may add a follow-up, answered (or skipped) the same way. 409 `already_answered` when `index` is not `current`, `interview_finished` after the review.
+- `POST /api/interviews/:id/finish` → `interview` with `review: {workOn: [], gaps: [{gap, say}]}` and a review per answer (one call). 409 `nothing_answered`.
+- `POST /api/interviews/:id/retry` `{index, answer}` → replaces one answer and its review after the practice. Changes nothing when the model fails.
+- `PUT /api/interviews/:id/kept` `{index, text|null}` → keeps an answer for the day of the interview.
 
 ## Telegram buttons (P6.3)
 

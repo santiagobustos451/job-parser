@@ -80,6 +80,7 @@ src/domain/cv/                validate.ts (master CV validator), summary.ts (PII
 src/documents/pdf.ts          ONLY file importing unpdf: the text of a PDF
 src/runs/profile-build.ts     profile builder: readMaterial (text / PDF / picture / link, no model, saves nothing) and buildTurn (one model call per turn; honours `privacy.shareContactDetails` and the model's `images` flag; when the person says what job they want, it also drafts a target through target-draft.ts, saved only from the chat's button)
 src/domain/prompts/application.ts   resume / cover-letter prompt (export or API)
+src/domain/interview.ts       interview practice: prompts and reading the answers (questions with hints, one follow-up, review); src/runs/interview.ts runs a session, db/repos/interviews.ts stores it as JSON. See interview-plan.md
 src/domain/apply.ts           how to apply for a job (email / company form / board), from links and text; saved in jobs.apply_*
 src/domain/posting.ts         one posting from any page: link -> board id, JSON-LD JobPosting, page text through the cheap LLM, repost detection
 src/runs/add-job.ts           "Add a job from a link": readJobLink (saves nothing) and addJob (always saved, marked interested, rated at once). Jobs from sites without a reader have source `link`
@@ -127,9 +128,9 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 
 ## Database
 
-- Schema = `backend/src/db/migrations/*.sql`, applied in filename order inside transactions. Next file: `012_<what>.sql`.
+- Schema = `backend/src/db/migrations/*.sql`, applied in filename order inside transactions. Next file: `013_<what>.sql`.
 - Never edit an existing migration. Not reversible. Back up first: `cp data/jobs.db data/jobs.db.bak` (gitignored).
-- Tables: `jobs` (unique `(source, source_id)`; `target_profile_ids` is a legacy unused column), `job_targets` (per-target det_score, llm_score, llm_reason, scored_with_hash, rank), `job_status`, `targets`, `profile` (single row), `settings` (key/value JSON incl. LLM keys), `searches`, `documents`, `applications` (log of sent applications: date, stage, ids of the documents sent).
+- Tables: `jobs` (unique `(source, source_id)`; `target_profile_ids` is a legacy unused column), `job_targets` (per-target det_score, llm_score, llm_reason, scored_with_hash, rank), `job_status`, `targets`, `profile` (single row), `settings` (key/value JSON incl. LLM keys), `searches`, `documents`, `applications` (log of sent applications: date, stage, ids of the documents sent), `interviews` (practice sessions per job).
 - Old jobs are archived, never deleted: `jobs.archived_at` hides them from lists, scoring and the digest. Each search archives postings over `ARCHIVE_AFTER_DAYS` old that were not found again (`archiveOldJobs`); jobs the user marked, rated or noted stay; a wanted posting found again comes back (`markFound`).
 - LLM scores are stale when `scored_with_hash` != `fitHash(cvHash, target)`; a stale score still counts in the rank until the job is rated again (never-rated jobs go first). The rank is 80% the model's rating and 20% the keyword score (`RANK_SHARES`); with a model set, a job it has not read counts as `UNRATED_FIT`, and without a model the rank is the keyword score.
 - No `sqlite3` CLI installed. Inspect with a throwaway script, read-only.

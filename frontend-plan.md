@@ -53,6 +53,6 @@ The frontend is a separate application that only consumes the backend JSON API d
 ## Saved models (added with models-plan.md)
 
 - Settings has a "Models" section: saved models (generated "Provider / model" labels) with Add, Edit, Test and Remove, plus "Everyday model" and "Writing model" selects that both accept "None". A notice appears when the everyday model is empty; removing a model asks first and says which slot becomes empty.
-- Search: a note and a disabled "Rate again with the current model" button when there is no everyday model; the button asks for confirmation because it replaces ratings.
+- Search: a note and a disabled "Replace the ratings" button (under More options) when there is no everyday model; the button asks for confirmation because it replaces ratings.
 - Matches: job detail shows which model rated it; a model picker sits next to "Write with API" (default: the writing model).
 - Targets form: the AI buttons are disabled, with a link to settings, when there is no everyday model.

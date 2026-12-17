@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { fill, errorNotice, h, toast } from '../dom.js';
+import { progressText, resultText } from '../search-status.js';
 
 const SOURCE_STATUS = {
   ok: 'Working',
@@ -18,17 +19,12 @@ export async function render(root) {
   let stopped = false;
 
   const button = h('button', { class: 'primary' }, 'Search for new jobs');
-  const rescore = h(
-    'button',
-    {
-      class: 'quiet',
-      title:
-        'Score the jobs you already have and rate the ones that have no AI rating yet, without searching the job boards',
-    },
-    'Re-rate saved jobs',
-  );
-  const rerate = h('button', { class: 'quiet' }, 'Rate again with the current model');
+  const rescore = h('button', null, 'Rate saved jobs');
+  const rerate = h('button', null, 'Replace the ratings');
   const status = h('div', { class: 'stack' });
+  // Kept between redraws, so that it stays open while the numbers change.
+  const numbers = h('div', { class: 'stack' });
+  const details = h('details', { class: 'options' }, h('summary', null, 'Details'), numbers);
   const history = h('div', { class: 'stack' });
 
   let targets = [];
@@ -50,6 +46,7 @@ export async function render(root) {
         rerate: again || undefined,
         targetIds: picker.value ? [picker.value] : undefined,
       });
+      dispatchEvent(new Event('search-changed'));
       follow(run.id);
     } catch (error) {
       setBusy(false);
@@ -92,9 +89,17 @@ export async function render(root) {
         run.state === 'running' ? 'Search in progress' : run.state === 'done' ? 'Search finished' : 'Search failed',
       ),
       run.error ? h('div', { class: 'notice error' }, run.error) : null,
+      h('p', { class: 'lead', role: 'status' }, run.state === 'running' ? `${progressText(run)}.` : resultText(run)),
       p.llm === 'not_configured'
         ? h('div', { class: 'notice' }, 'No AI model is set, so jobs are ranked by keywords only.')
         : null,
+      run.state === 'done'
+        ? h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/matches?tab=new' }, 'See matches'))
+        : null,
+      details,
+    );
+    fill(
+      numbers,
       rows.length
         ? h(
             'table',
@@ -176,19 +181,14 @@ export async function render(root) {
           )
         : null,
       errors.length
-        ? h(
-            'details',
-            null,
-            h('summary', null, `${errors.length} problem${errors.length === 1 ? '' : 's'}`),
+        ? [
+            h('h3', null, `${errors.length} problem${errors.length === 1 ? '' : 's'}`),
             h(
               'ul',
               null,
               errors.map((e) => h('li', { class: 'help' }, e)),
             ),
-          )
-        : null,
-      run.state === 'done'
-        ? h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/matches' }, 'See matches'))
+          ]
         : null,
     );
   }
@@ -203,6 +203,7 @@ export async function render(root) {
       } else {
         setBusy(false);
         loadHistory();
+        dispatchEvent(new Event('search-changed'));
       }
     } catch (error) {
       fill(status, errorNotice(error));
@@ -229,7 +230,7 @@ export async function render(root) {
                     null,
                     h('td', null, new Date(r.startedAt.replace(' ', 'T') + 'Z').toLocaleString()),
                     h('td', null, STATE[r.state] ?? r.state),
-                    h('td', null, r.progress.scrape === false ? 'Re-rated saved jobs' : 'Searched job boards'),
+                    h('td', null, r.progress.scrape === false ? 'Rated saved jobs' : 'Searched job boards'),
                   ),
                 ),
               ),
@@ -274,7 +275,36 @@ export async function render(root) {
           h('a', { href: '#/settings' }, 'Add one in settings'),
           '.',
         ),
-    h('div', { class: 'row' }, picker, button, rescore, rerate),
+    h('div', { class: 'row' }, picker, button),
+    h(
+      'details',
+      { class: 'options' },
+      h('summary', null, 'More options'),
+      h(
+        'div',
+        { class: 'stack' },
+        h(
+          'div',
+          { class: 'option' },
+          rescore,
+          h(
+            'p',
+            { class: 'help' },
+            'Scores the jobs you already have and rates the ones with no AI rating yet. It does not visit the job boards, so it takes a minute or two.',
+          ),
+        ),
+        h(
+          'div',
+          { class: 'option' },
+          rerate,
+          h(
+            'p',
+            { class: 'help' },
+            `Throws away the AI ratings of your best jobs and asks ${modelLabel} for new ones. Use it after changing your model or your CV.`,
+          ),
+        ),
+      ),
+    ),
     browserBoards.length
       ? h(
           'p',

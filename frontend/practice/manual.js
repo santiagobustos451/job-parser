@@ -107,7 +107,7 @@ export const MANUAL = {
       'Leave the browser window that opens alone. Some boards are read through it.',
       'When it finishes, look at each board’s result, then open Matches.',
     ],
-    tip: 'Re-rate saved jobs scores what you already have without asking the boards. Use it after changing a target or your CV.',
+    tip: 'The side menu shows how the search is going on every page, and a message tells you when it ends. Under More options, Rate saved jobs scores what you already have without asking the boards (use it after changing a target), and Replace the ratings asks your model to rate your best jobs again (use it after changing your model or your CV).',
   },
   place: {
     how: [

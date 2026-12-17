@@ -1,5 +1,6 @@
 import { api } from './api.js';
-import { fill, errorNotice, h } from './dom.js';
+import { fill, errorNotice, h, toast } from './dom.js';
+import { menuText, resultText } from './search-status.js';
 import * as launchpad from './views/launchpad.js';
 import * as matches from './views/matches.js';
 import * as profile from './views/profile.js';
@@ -25,6 +26,43 @@ const main = document.getElementById('main');
 let cleanup = null;
 let renderId = 0;
 
+// How the latest search is going, on every page.
+const searchStatus = h('a', { class: 'searchstatus', href: '#/search', hidden: true });
+let statusTimer = null;
+let watchedRun = null;
+
+async function watchSearch() {
+  clearTimeout(statusTimer);
+  let running = false;
+  try {
+    const [run] = await api.searches(1);
+    if (run) {
+      running = run.state === 'running';
+      const [title, text] = menuText(run);
+      fill(searchStatus, h('strong', null, title), h('span', null, text));
+      searchStatus.hidden = false;
+      searchStatus.classList.toggle('running', running);
+      // A search seen running here has finished: say so wherever the user is.
+      if (watchedRun === run.id && !running && !location.hash.startsWith('#/search')) {
+        toast(`Search finished. ${resultText(run)}`, run.state === 'failed' ? 'error' : 'info', {
+          label: 'See matches',
+          run: () => {
+            const same = location.hash === '#/matches?tab=new';
+            location.hash = '#/matches?tab=new';
+            if (same) route();
+          },
+        });
+      }
+      watchedRun = running ? run.id : null;
+    }
+  } catch {
+    // The menu keeps what it last showed.
+  }
+  statusTimer = setTimeout(watchSearch, running ? 4000 : 60000);
+}
+// The Search page says when it starts or ends one.
+addEventListener('search-changed', watchSearch);
+
 function setupDone(health) {
   const s = health.setup;
   return s.llmCheapConfigured && s.profileLoaded && s.targetCount > 0;
@@ -40,6 +78,7 @@ function renderNav(current, health) {
     h('div', { class: 'brand' }, 'Job matches'),
     ...links,
     h('div', { class: 'spacer' }),
+    health ? searchStatus : null,
     incomplete
       ? h('a', { href: '#/setup', 'aria-current': current === 'setup' ? 'page' : null }, 'Finish setup')
       : null,
@@ -87,3 +126,4 @@ async function route() {
 
 addEventListener('hashchange', route);
 route();
+watchSearch();

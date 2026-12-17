@@ -200,6 +200,9 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
       return entry;
     };
     if (options.scrape) {
+      const boards = { total: settings.search.platforms.length, done: 0 };
+      progress.boards = boards;
+      save();
       const fetched = await fetchFromSources(
         settings.search.platforms,
         sweepRequest(targets),
@@ -209,6 +212,10 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
           knownJob: getJobBySource,
           acceptTitle: (title) =>
             targets.some((target) => wantsTitle(title, target)),
+        },
+        () => {
+          boards.done++;
+          save();
         },
       );
       swept = fetched.jobs;

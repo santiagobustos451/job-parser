@@ -238,6 +238,8 @@ export async function fetchFromSources(
   platformIds: string[],
   request: SearchRequest,
   ctx: SourceContext,
+  /** Called as each board finishes, in the order they finish. */
+  onDone: (report: SourceReport) => void = () => {},
 ): Promise<FetchResult & { sources: SourceReport[] }> {
   let browserQueue: Promise<unknown> = Promise.resolve();
   const runs = platformIds.map((id) => {
@@ -255,6 +257,7 @@ export async function fetchFromSources(
   const logged = runs.map(async (run) => {
     const done = await run;
     logReport(done.report, done.result.errors);
+    onDone(done.report);
     return done;
   });
   for (const { result, report } of await Promise.all(logged)) {

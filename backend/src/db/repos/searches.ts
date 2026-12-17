@@ -24,6 +24,8 @@ export type SearchProgress = {
   fetched: number;
   /** One entry per board searched: what it returned and whether it was blocked. */
   sources: SourceReport[];
+  /** While the boards are searched: how many have answered, out of how many. */
+  boards?: { total: number; done: number };
   /** Problems reported by the boards (not tied to one target). */
   errors: string[];
   targets: Record<string, TargetProgress>;

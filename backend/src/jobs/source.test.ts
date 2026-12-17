@@ -33,11 +33,14 @@ test('registry: one source per JobSpy site, ids unique', () => {
 });
 
 test('fetchFromSources: unknown platforms add an error and do not throw', async () => {
+  const finished: string[] = [];
   const result = await fetchFromSources(
     ['nope'],
     { queries: { base: ['x'], es: [] }, locations: ['y'] },
     ctx,
+    (report) => finished.push(report.id),
   );
+  assert.deepEqual(finished, ['nope']);
   assert.deepEqual(result.jobs, []);
   assert.deepEqual(result.errors, ['nope: unknown platform']);
   assert.equal(result.sources.length, 1);

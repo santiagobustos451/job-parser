@@ -959,8 +959,10 @@ test('profile builder: material is read, contact details stay private unless all
     model: 'builder-model',
   });
   assert.equal(model.body.images, null);
+  // The chat runs on the writing model when there is one.
+  const before = (await call('GET', '/api/settings')).body.llm.slots;
   await call('PUT', '/api/settings', {
-    llm: { slots: { cheap: model.body.id } },
+    llm: { slots: { strong: model.body.id } },
   });
   assert.equal(
     (await call('GET', '/api/settings')).body.privacy.shareContactDetails,
@@ -1052,5 +1054,6 @@ test('profile builder: material is read, contact details stay private unless all
   );
   await call('PUT', '/api/settings', {
     privacy: { shareContactDetails: false },
+    llm: { slots: { strong: before.strong } },
   });
 });

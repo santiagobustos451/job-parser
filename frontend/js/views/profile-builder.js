@@ -1,4 +1,4 @@
-// The Your CV screen: a conversation with the everyday model on one side and
+// The Your CV screen: a conversation with the writing model (the everyday one when none is set) on one side and
 // the profile on the other. The user adds material (files, text, links) in the
 // message box, answers questions, corrects the profile by hand and saves.
 // Nothing replaces the saved CV until Save is pressed.
@@ -103,9 +103,9 @@ const isLink = (text) => /^https?:\/\/\S+$/i.test(text.trim());
 const period = (item) =>
   item.startDate ? `${item.startDate} – ${item.endDate || 'now'}` : item.endDate || 'No dates yet';
 
-/** What the everyday model can be given, in words. */
+/** What the model that runs the chat can be given, in words: the writing model, or the everyday one. */
 function capability(settings) {
-  const model = settings.llm.models.find((m) => m.id === settings.llm.slots.cheap);
+  const model = settings.llm.models.find((m) => m.id === (settings.llm.slots.strong ?? settings.llm.slots.cheap));
   if (!model) return { model: null, pictures: false, why: '' };
   if (!settings.privacy.shareContactDetails) {
     return {
@@ -319,7 +319,7 @@ export async function builder({ current, savedAt, onReplaced }) {
     );
     chips.hidden = !pending.length;
     say.placeholder = !can.model
-      ? 'Add an everyday model in settings to chat'
+      ? 'Add a model in settings to chat'
       : draft
         ? 'Answer, or say what to change'
         : 'Tell it about your work, or add a CV';
@@ -365,7 +365,7 @@ export async function builder({ current, savedAt, onReplaced }) {
             'p',
             { class: 'help' },
             'To build or change it by chatting, ',
-            h('a', { href: '#/settings' }, 'add an everyday model in settings'),
+            h('a', { href: '#/settings' }, 'add a model in settings'),
             '. You can still edit the profile by hand.',
           ),
         ),

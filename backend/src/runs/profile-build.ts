@@ -1,5 +1,5 @@
 // The profile builder: reads what the user adds (text, a PDF, a picture, a link)
-// and asks the everyday model for the next draft. Nothing here is saved.
+// and asks the writing model (the everyday one when none is set) for the next draft. Nothing here is saved.
 import { ApiError } from '../api/errors.ts';
 import { readRenderedPage } from '../browser/session.ts';
 import { getSettings, setModelImages } from '../db/repos/settings.ts';
@@ -220,12 +220,13 @@ export async function buildTurn(
     throw bad('Add something to read, or write a message');
   }
   const settings = getSettings();
-  const model = settings.llmCheap;
+  // The conversation is writing work: the writing model does it when there is one.
+  const model = settings.llmStrong ?? settings.llmCheap;
   if (!model) {
     throw new ApiError(
       409,
       'llm_not_configured',
-      'No everyday model is set. Add one in settings first.',
+      'No model is set. Add one in settings first.',
     );
   }
   const share = settings.privacy.shareContactDetails;
@@ -241,7 +242,7 @@ export async function buildTurn(
     throw new ApiError(
       409,
       'model_without_images',
-      `${model.label} cannot read pictures. Paste the text instead, or choose another everyday model in settings.`,
+      `${model.label} cannot read pictures. Paste the text instead, or choose another model in settings.`,
     );
   }
   const contacts = emptyContacts();
@@ -274,7 +275,7 @@ export async function buildTurn(
       throw new ApiError(
         409,
         'model_without_images',
-        `${model.label} could not read the pictures. Paste the text instead, or choose another everyday model in settings.`,
+        `${model.label} could not read the pictures. Paste the text instead, or choose another model in settings.`,
       );
     }
     throw new ApiError(502, 'llm_failed', message);

@@ -97,7 +97,7 @@ export const MANUAL = {
   settings: {
     how: [
       'Open Settings.',
-      'Under the models, choose the everyday model (rates jobs, reads forms) and the writing model (CVs, letters, open answers). Test checks that one answers.',
+      'Under the models, choose the everyday model (rates jobs, reads forms) and the writing model (CVs, letters, open answers, the Your CV chat). Test checks that one answers.',
       'Tick the job boards to search.',
       'Press Save at the end of that section. Each section of Settings saves by itself.',
     ],

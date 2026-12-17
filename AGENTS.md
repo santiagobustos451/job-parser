@@ -72,7 +72,7 @@ src/domain/target-draft.ts    cheap LLM: free text -> target draft (bilingual te
 src/domain/target-revise.ts   cheap LLM: edit a target from an instruction; proposal + deterministic diff, never saved, never location rules
 src/domain/filters/           location.ts (remote policy/regions/cities), title.ts, index.ts
 src/domain/scoring/           deterministic.ts, llm-fit.ts, score-target.ts, weights.ts (all tunable weights)
-src/domain/cv/                validate.ts (master CV validator), summary.ts (PII-free CV text for scoring), build.ts (everyday model: profile draft from material and chat, lenient normalizer), redact.ts (contact details out of text before a model sees it)
+src/domain/cv/                validate.ts (master CV validator), summary.ts (PII-free CV text for scoring), build.ts (writing model, or the everyday one when none is set: profile draft from material and chat, lenient normalizer), redact.ts (contact details out of text before a model sees it)
 src/documents/pdf.ts          ONLY file importing unpdf: the text of a PDF
 src/runs/profile-build.ts     profile builder: readMaterial (text / PDF / picture / link, no model, saves nothing) and buildTurn (one model call per turn; honours `privacy.shareContactDetails` and the model's `images` flag)
 src/domain/prompts/application.ts   resume / cover-letter prompt (export or API)
@@ -97,7 +97,7 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 
 ## Architecture boundaries (do not break)
 
-- All LLM calls go through `LLMProvider.complete()`. Two slots, each pointing at a saved model (`settings` keys `llm.models` and `llm.slots`; either slot may be empty): `cheap` = everyday model (target drafting/revising, job fit scoring) and `strong` = writing model (tailored CV/cover letter). The model that rated a job is saved in `job_targets.llm_model`; ratings are only redone on an explicit `rerate`.
+- All LLM calls go through `LLMProvider.complete()`. Two slots, each pointing at a saved model (`settings` keys `llm.models` and `llm.slots`; either slot may be empty): `cheap` = everyday model (target drafting/revising, job fit scoring) and `strong` = writing model (tailored CV/cover letter, and the profile builder's chat, which falls back to `cheap`). The model that rated a job is saved in `job_targets.llm_model`; ratings are only redone on an explicit `rerate`.
 - ts-jobspy types stay inside `src/jobs/jobspy.ts`. Everything else uses the internal `Job` type.
 - `unpdf` is imported only in `src/documents/pdf.ts`.
 - The profile builder keeps nothing the user uploads. With `privacy.shareContactDetails` off (the default), emails, phone numbers and links are removed by code before the model sees any text, pictures are refused, and code fills those fields itself.

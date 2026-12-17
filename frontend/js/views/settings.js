@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { CLAUDE_CODE } from '../claude-plan.js';
 import { fill, errorNotice, h, toast } from '../dom.js';
 import { EFFECTS, getEffects, setEffects } from '../effects.js';
 import { LANGUAGES, getLanguage, mark, setLanguage, t } from '../i18n.js';
@@ -18,9 +19,6 @@ const BASE_URLS = [
   ['https://openrouter.ai/api/v1', 'OpenRouter'],
   ['http://localhost:11434/v1', 'Ollama (local)'],
 ];
-
-/** The Claude Code bridge the launcher starts (npm run llm:claude-bridge). */
-const CLAUDE_CODE = 'http://127.0.0.1:3099/v1';
 
 function modelsSection(initial) {
   let state = initial;

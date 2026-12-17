@@ -297,8 +297,9 @@ class Launcher(Gtk.Application):
                 self.write(f"{part.name}: the copy outside this window was closed. Press Restart to run it here.", True)
         self.searching = bool(runs and re.search(r'"state":\s*"running"', runs))
         if settings and not self.bridge_decided:
-            self.bridge_decided = True
-            if BRIDGE.search(settings):
+            # Asked again until a saved model needs it: on a new install the model is added while the app runs.
+            self.bridge_decided = bool(BRIDGE.search(settings))
+            if self.bridge_decided:
                 self.launch(self.bridge)
             else:
                 self.bridge.state = "unneeded"

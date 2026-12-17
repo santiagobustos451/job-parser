@@ -35,8 +35,9 @@ delete the folder.
 
 The app needs one AI model, and works with any provider that speaks the OpenAI format.
 
-- **A Claude plan:** Settings has a one-click "Claude Code" option that uses the Claude Code
-  program signed in on your computer. No key is needed.
+- **A Claude plan:** the first step has a **Use my Claude plan** button. It works through
+  [Claude Code](https://claude.com/claude-code), which has to be installed and signed in on your
+  computer. No key is needed. Start the app from its own window, which runs the connection.
 - **A key from a provider:** paste its address, model name and key in Settings. Free tiers work,
   only slower on large searches.
 

@@ -298,8 +298,9 @@ class Launcher {
         Seen(bridge, bridgeUp);
         searching = runs != null && Regex.IsMatch(runs, "\"state\":\\s*\"running\"");
         if (models != null && !bridgeDecided) {
-          bridgeDecided = true;
-          if (models.Contains(BridgeAddress) || models.Contains("localhost:3099")) Launch(bridge);
+          // Asked again until a saved model needs it: on a new install the model is added while the app runs.
+          bridgeDecided = models.Contains(BridgeAddress) || models.Contains("localhost:3099");
+          if (bridgeDecided) Launch(bridge);
           else bridge.State = State.NotNeeded;
         }
         Draw();

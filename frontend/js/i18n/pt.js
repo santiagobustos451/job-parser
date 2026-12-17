@@ -50,8 +50,8 @@ export const pt = {
   'Last search: {when}': 'Última busca: {when}',
   'It failed': 'Falhou',
   'Connect an AI model': 'Conecte um modelo de IA',
-  'It reads your CV, rates how well each job fits you and writes your applications. With a Claude plan it is one click and needs no key; a free key from another provider also works.':
-    'Ele lê seu currículo, avalia o quanto cada vaga combina com você e escreve suas candidaturas. Com um plano do Claude é um clique e não precisa de chave; uma chave gratuita de outro provedor também funciona.',
+  'It reads your CV, rates how well each job fits you and writes your applications. Do you have a Claude plan? The app can use it through Claude Code, with no key. A key from another provider works too, and some are free.':
+    'Lê seu CV, avalia o quanto cada vaga combina com você e escreve suas candidaturas. Você tem um plano do Claude? O app pode usá-lo pelo Claude Code, sem chave. Uma chave de outro provedor também serve, e algumas são gratuitas.',
   'Connect a model': 'Conectar um modelo',
   'Your AI model is connected.': 'Seu modelo de IA está conectado.',
   'Build your profile': 'Monte seu perfil',
@@ -1616,4 +1616,16 @@ export const pt = {
     'Este chat continua no idioma em que começou, assim nada se perde. Ao recarregar a página começa um novo.',
   'Changing the language draws this page again. Changes here that are not saved yet will be lost.':
     'Ao mudar o idioma, esta página é desenhada de novo. As alterações que você ainda não salvou aqui serão perdidas.',
+  'Use another model': 'Usar outro modelo',
+  'Use my Claude plan': 'Usar meu plano do Claude',
+  'Claude Code': 'Claude Code',
+  'Connecting…': 'Conectando…',
+  'Asking Claude for a first answer. This can take half a minute.':
+    'Pedindo ao Claude uma primeira resposta. Pode levar meio minuto.',
+  '{site} is not installed on this computer. Install it, sign in with your Claude plan, then try again.':
+    'O {site} não está instalado neste computador. Instale, entre com seu plano do Claude e tente de novo.',
+  '{site} is not signed in. Open it once, sign in with your Claude plan, then try again.':
+    'O {site} não está conectado a uma conta. Abra-o uma vez, entre com seu plano do Claude e tente de novo.',
+  'The connection to Claude did not start. Open the app from its own window (Job matches), which starts it, then try again.':
+    'A conexão com o Claude não começou. Abra o app pela janela dele (Job matches), que a inicia, e tente de novo.',
 };

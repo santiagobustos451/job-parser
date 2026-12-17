@@ -10,10 +10,11 @@ export function setupSteps(health) {
       done: s.llmCheapConfigured,
       what: t('Connect an AI model'),
       why: t(
-        'It reads your CV, rates how well each job fits you and writes your applications. With a Claude plan it is one click and needs no key; a free key from another provider also works.',
+        'It reads your CV, rates how well each job fits you and writes your applications. Do you have a Claude plan? The app can use it through Claude Code, with no key. A key from another provider works too, and some are free.',
       ),
       href: '#/settings',
-      cta: t('Connect a model'),
+      cta: t('Use another model'),
+      claude: true,
       finished: t('Your AI model is connected.'),
     },
     {

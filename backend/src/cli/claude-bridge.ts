@@ -13,7 +13,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve as fullPath } from 'node:path';
 import { getArg } from './lib/helpers.ts';
 
@@ -36,7 +36,10 @@ const MAX_PARALLEL = 3;
 const WORK_DIR = join(tmpdir(), 'jp-claude-bridge');
 mkdirSync(WORK_DIR, { recursive: true });
 
-/** The CLI binary. On Windows npm installs a .cmd shim, which cannot be spawned without a shell. */
+/**
+ * The CLI binary. On Windows npm installs a .cmd shim, which cannot be spawned without a shell.
+ * Claude Code's own installer uses ~/.local/bin, which a program started from a menu may not have in its PATH.
+ */
 function claudeBinary(): string {
   if (process.env.CLAUDE_BIN) return process.env.CLAUDE_BIN;
   if (process.platform === 'win32' && process.env.APPDATA) {
@@ -51,7 +54,13 @@ function claudeBinary(): string {
     );
     if (existsSync(exe)) return exe;
   }
-  return 'claude';
+  const own = join(
+    homedir(),
+    '.local',
+    'bin',
+    process.platform === 'win32' ? 'claude.exe' : 'claude',
+  );
+  return existsSync(own) ? own : 'claude';
 }
 
 const BINARY = claudeBinary();
@@ -83,6 +92,12 @@ type ClaudeResult = {
     output_tokens?: number;
   };
 };
+
+class NotInstalled extends Error {
+  constructor() {
+    super('Claude Code is not installed on this computer.');
+  }
+}
 
 /** The last "result" line of a stream of JSON lines. */
 export function streamResult(out: string): ClaudeResult {
@@ -151,10 +166,10 @@ function runClaude(
     const timer = setTimeout(() => child.kill(), TIMEOUT_MS);
     child.stdout.on('data', (chunk) => (out += chunk));
     child.stderr.on('data', (chunk) => (err += chunk));
-    child.on('error', (error) => {
+    child.on('error', (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
       rmSync(systemFile, { force: true });
-      reject(error);
+      reject(error.code === 'ENOENT' ? new NotInstalled() : error);
     });
     child.on('close', (code) => {
       clearTimeout(timer);
@@ -273,10 +288,13 @@ async function chat(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (result.is_error || typeof result.result !== 'string') {
     const message = result.result ?? 'Claude Code returned an error';
     console.log(`${body.model}: error after ${seconds}s: ${message}`);
-    // A usage limit is worth retrying later; anything else is not.
-    send(res, /limit|overloaded|rate/i.test(message) ? 429 : 502, {
-      error: { message },
-    });
+    // The app tries 429 and 5xx again. Signing in is up to the person, so that answer is final.
+    const status = /\/login|not logged in|invalid api key/i.test(message)
+      ? 401
+      : /limit|overloaded|rate/i.test(message)
+        ? 429
+        : 502;
+    send(res, status, { error: { message } });
     return;
   }
   const u = result.usage ?? {};
@@ -308,8 +326,10 @@ const server = createServer((req, res) => {
   const path = (req.url ?? '').split('?')[0] ?? '';
   if (req.method === 'POST' && path.endsWith('/chat/completions')) {
     chat(req, res).catch((error: unknown) => {
-      console.error(error);
-      send(res, 500, {
+      if (error instanceof NotInstalled) console.error(error.message);
+      else console.error(error);
+      // 424 is not tried again: installing it is up to the person.
+      send(res, error instanceof NotInstalled ? 424 : 500, {
         error: {
           message: error instanceof Error ? error.message : String(error),
         },

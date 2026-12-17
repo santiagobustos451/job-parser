@@ -1,5 +1,15 @@
 import { api } from '../api.js';
-import { fill, copyText, downloadPdf, downloadText, errorNotice, formatDate, h, toast } from '../dom.js';
+import {
+  fill,
+  copyText,
+  downloadPdf,
+  downloadText,
+  errorNotice,
+  formatDate,
+  formatDateTime,
+  h,
+  toast,
+} from '../dom.js';
 import { addJobPanel } from './add-job.js';
 import { STAGES, stageSelect } from './applications.js';
 import { t, tn, mark } from '../i18n.js';
@@ -573,7 +583,7 @@ export async function render(root) {
           h(
             'option',
             { value: String(doc.id) },
-            t('Draft of {date}', { date: formatDate(doc.createdAt.replace(' ', 'T') + 'Z') }),
+            t('Draft of {date}', { date: formatDateTime(doc.createdAt.replace(' ', 'T') + 'Z') }),
           ),
         ),
       );
@@ -688,7 +698,7 @@ export async function render(root) {
           h(
             'summary',
             null,
-            `${t(KIND_LABEL[doc.kind])}, ${formatDate(doc.createdAt.replace(' ', 'T') + 'Z')}${doc.model ? ` (${doc.model})` : ''}`,
+            `${t(KIND_LABEL[doc.kind])}, ${formatDateTime(doc.createdAt.replace(' ', 'T') + 'Z')}${doc.model ? ` (${doc.model})` : ''}`,
           ),
           h('pre', null, doc.content),
           h(

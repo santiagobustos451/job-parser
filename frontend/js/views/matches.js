@@ -283,6 +283,33 @@ export async function render(root) {
   function row(item) {
     const rank = item.best.rank;
     const meta = [item.job.company, item.job.location].filter(Boolean).join(' · ');
+    // On a line of their own, so a long title never pushes them around.
+    const tags = [
+      tab === 'new' && lastVisit && new Date(`${item.job.createdAt.replace(' ', 'T')}Z`) > lastVisit
+        ? h('span', { class: 'tag fresh', title: 'Found since your last visit' }, 'Just in')
+        : null,
+      item.application
+        ? h(
+            'span',
+            {
+              class: `tag stage ${item.application.stage}`,
+              title: `Applied on ${formatDate(item.application.appliedOn)}`,
+            },
+            stageText(item.application),
+          )
+        : null,
+      // The archive mixes every decision.
+      tab === 'archived' && item.status.status !== 'new'
+        ? h('span', { class: 'tag' }, STATUSES.find(([v]) => v === item.status.status)[1])
+        : null,
+      ELIGIBILITY[item.notes?.eligibility]
+        ? h(
+            'span',
+            { class: 'tag', title: ELIGIBILITY[item.notes.eligibility][1] },
+            ELIGIBILITY[item.notes.eligibility][0],
+          )
+        : null,
+    ].filter(Boolean);
     const button = h(
       'button',
       {
@@ -297,36 +324,12 @@ export async function render(root) {
       h('span', { class: 'score', title: 'Fit score out of 100' }, rank === null ? '-' : Math.round(rank)),
       h(
         'span',
-        null,
+        { class: 'about' },
         h('span', { class: 'title' }, item.job.title),
-        tab === 'new' && lastVisit && new Date(`${item.job.createdAt.replace(' ', 'T')}Z`) > lastVisit
-          ? h('span', { class: 'tag fresh', title: 'Found since your last visit' }, 'Just in')
-          : null,
-        item.application
-          ? h(
-              'span',
-              {
-                class: `tag stage ${item.application.stage}`,
-                title: `Applied on ${formatDate(item.application.appliedOn)}`,
-              },
-              stageText(item.application),
-            )
-          : null,
-        // The archive mixes every decision.
-        tab === 'archived' && item.status.status !== 'new'
-          ? h('span', { class: 'tag' }, STATUSES.find(([v]) => v === item.status.status)[1])
-          : null,
-        ELIGIBILITY[item.notes?.eligibility]
-          ? h(
-              'span',
-              { class: 'tag', title: ELIGIBILITY[item.notes.eligibility][1] },
-              ELIGIBILITY[item.notes.eligibility][0],
-            )
-          : null,
-        meta ? h('span', { class: 'meta', style: 'display:block' }, meta) : null,
+        meta ? h('span', { class: 'meta' }, meta) : null,
         h(
           'span',
-          { class: 'meta', style: 'display:block' },
+          { class: 'meta' },
           [
             MODE_LABEL[item.notes?.workMode] ?? null,
             item.job.apply.method === 'email'
@@ -340,6 +343,7 @@ export async function render(root) {
             .filter(Boolean)
             .join(' · '),
         ),
+        tags.length ? h('span', { class: 'tags' }, tags) : null,
         item.best.llmReason ? h('span', { class: 'why' }, item.best.llmReason) : null,
       ),
     );
@@ -934,7 +938,7 @@ export async function render(root) {
     h(
       'div',
       { class: 'page wide' },
-      h('div', { class: 'titlebar' }, h('h1', null, 'Matches'), adder.toggle),
+      h('header', { class: 'panehead' }, h('h2', null, 'Matches'), h('span', { class: 'grow' }), adder.toggle),
       adder.panel,
       panes,
     ),

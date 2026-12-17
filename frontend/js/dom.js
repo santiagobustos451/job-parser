@@ -31,6 +31,64 @@ export function fill(el, ...children) {
   return el;
 }
 
+/**
+ * A row of tabs over panels that show one at a time. `items` is a list of
+ * `{ id, label, panel }`; `onShow(id)` runs after a panel is shown.
+ * `setCount(id, text, done)` writes the small figure beside a label.
+ */
+export function tabStrip(items, { label, start, onShow } = {}) {
+  let current = null;
+  const counts = new Map();
+  const buttons = items.map(({ id, label: text }) => {
+    const count = h('span', { class: 'count' });
+    counts.set(id, count);
+    return h('button', { type: 'button', role: 'tab', id: `tab-${id}`, onclick: () => show(id) }, text, count);
+  });
+  items.forEach(({ id, panel }) => {
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', `tab-${id}`);
+  });
+  function show(id, focus = false) {
+    current = items.some((item) => item.id === id) ? id : items[0].id;
+    items.forEach((item, i) => {
+      const on = item.id === current;
+      item.panel.hidden = !on;
+      buttons[i].setAttribute('aria-selected', String(on));
+      buttons[i].tabIndex = on ? 0 : -1;
+      if (on && focus) buttons[i].focus();
+      if (on) buttons[i].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    });
+    onShow?.(current);
+  }
+  const bar = h(
+    'div',
+    {
+      class: 'tabs',
+      role: 'tablist',
+      'aria-label': label,
+      onkeydown: (event) => {
+        const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (!by) return;
+        event.preventDefault();
+        const at = items.findIndex((item) => item.id === current);
+        show(items[(at + by + items.length) % items.length].id, true);
+      },
+    },
+    buttons,
+  );
+  show(start);
+  return {
+    bar,
+    show,
+    current: () => current,
+    setCount(id, text, done = false) {
+      const count = counts.get(id);
+      count.textContent = text;
+      count.classList.toggle('done', done);
+    },
+  };
+}
+
 /** A short message in the corner. `action` ({ label, run }) adds a button, such as Undo, and keeps it longer. */
 export function toast(message, kind = 'info', action = null) {
   const el = h(

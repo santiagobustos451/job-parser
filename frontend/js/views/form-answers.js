@@ -1,27 +1,56 @@
 import { api } from '../api.js';
-import { errorNotice, fill, h, toast } from '../dom.js';
+import { errorNotice, fill, h, tabStrip, toast } from '../dom.js';
 
+/** The fixed answers: name, label, help, and the section they show in. */
 const FIELDS = [
-  ['firstName', 'First name', 'Only needed when your full name has more than two words'],
-  ['lastName', 'Last name', ''],
-  ['github', 'GitHub link', ''],
-  ['portfolio', 'Portfolio or website', ''],
+  ['firstName', 'First name', 'Only needed when your full name has more than two words', 'you'],
+  ['lastName', 'Last name', '', 'you'],
+  ['github', 'GitHub link', '', 'you'],
+  ['portfolio', 'Portfolio or website', '', 'you'],
+  ['englishLevel', 'English level', 'For example: C2. Empty: taken from your CV', 'you'],
   [
     'salaryUsd',
     'Expected monthly pay in US dollars',
     'Digits only, for example 1500. Questions about pay count as monthly unless they say otherwise',
+    'pay',
   ],
   [
     'salaryArs',
     'Expected monthly pay in Argentine pesos',
     'Gross (en bruto), digits only. Used when a form in Spanish names no currency',
+    'pay',
   ],
-  ['noticePeriod', 'When you can start', 'For example: Immediately'],
-  ['englishLevel', 'English level', 'For example: C2. Empty: taken from your CV'],
+  ['noticePeriod', 'When you can start', 'For example: Immediately', 'pay'],
   [
     'euCitizenship',
     'EU citizenship',
     'For example: Italian. Mentioned in CVs and cover letters for jobs in Europe only',
+    'where',
+  ],
+];
+
+/** The fixed answers come in three groups, side by side when there is room. */
+const GROUPS = [
+  ['you', 'About you'],
+  ['pay', 'Pay and start'],
+  ['where', 'Where you can work'],
+];
+
+const SECTIONS = [
+  [
+    'details',
+    'Your details',
+    'The browser extension fills application forms with your CV’s contact details and these answers. Anything left empty here is left for you to fill in.',
+  ],
+  [
+    'questions',
+    'Your questions',
+    'Includes the ones you save from a form. The everyday model recognizes other wordings of the same question.',
+  ],
+  [
+    'suggested',
+    'Suggested questions',
+    'The ones that came up most in real application forms. Answer what you can; empty ones are ignored, and short answers work in both languages. Answered ones move to Your questions when you save.',
   ],
 ];
 
@@ -66,91 +95,312 @@ const plain = (text) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
-/** Editor for the answers the extension uses in application forms. */
-export async function formAnswers() {
-  const section = h('div', { class: 'stack' });
+/** A text box as tall as what is written in it. */
+function fit(area) {
+  area.style.height = 'auto';
+  area.style.height = `${area.scrollHeight + 2}px`;
+}
+
+/**
+ * The answers the extension uses in application forms: one section at a time,
+ * with how much of each is filled in, and one Save for all of them.
+ */
+export async function render(root) {
+  const page = h('div', { class: 'page wide' });
+  root.append(page);
   let saved;
   try {
     saved = await api.getFormAnswers();
   } catch (error) {
-    section.append(errorNotice(error));
-    return section;
+    fill(page, h('h1', null, 'Form answers'), errorNotice(error));
+    return;
   }
 
-  const inputs = new Map();
-  const text = (name, label, help) => {
-    const input = h('input', { type: 'text', value: saved[name] });
-    inputs.set(name, input);
-    return h('label', { class: 'field' }, h('span', null, label), input, help ? h('p', { class: 'help' }, help) : null);
-  };
+  let open = 'details';
+  let dirty = false;
+  /** Set by draw(): sends what is on the screen. */
+  let save = async () => {};
+  const status = h('span', { class: 'help savestate', role: 'status' });
+  const saveButton = h('button', { type: 'button', class: 'primary', onclick: () => save() }, 'Save answers');
+  const feedback = h('div', { class: 'workalert' });
+  const body = h('div', { class: 'workbody' });
 
-  const countries = h('input', { type: 'text', value: saved.workCountries.join(', ') });
-  const list = h('div', { class: 'stack' });
-  const rows = [];
-  function addRow(question = '', answer = '') {
-    const row = {
-      question: h('input', { type: 'text', value: question, 'aria-label': 'Question' }),
-      answer: h('textarea', { rows: 2, 'aria-label': 'Answer' }),
-    };
-    row.answer.value = answer;
-    const box = h(
-      'div',
-      { class: 'stack' },
-      h('label', { class: 'field' }, h('span', null, 'Question'), row.question),
-      h('label', { class: 'field' }, h('span', null, 'Answer'), row.answer),
+  function setDirty(value) {
+    dirty = value;
+    status.textContent = dirty ? 'Not saved' : 'Saved';
+    status.classList.toggle('unsaved', dirty);
+    saveButton.disabled = !dirty;
+  }
+
+  /** Builds every section from the saved answers. */
+  function draw() {
+    const inputs = new Map();
+    /** A label and its help on the left, the box to write in on the right. */
+    const line = (label, help, control) =>
       h(
         'div',
-        { class: 'row' },
+        { class: 'qa' },
+        h('div', { class: 'q' }, h('label', { for: control.id }, label), help ? h('p', { class: 'help' }, help) : null),
+        control,
+      );
+    const field = (label, help, input) =>
+      h('label', { class: 'field' }, h('span', null, label), input, help ? h('p', { class: 'help' }, help) : null);
+    const text = ([name, label, help]) => {
+      const input = h('input', { type: 'text', value: saved[name] });
+      inputs.set(name, input);
+      return field(label, help, input);
+    };
+    const countries = h('input', { type: 'text', value: saved.workCountries.join(', ') });
+    /** The boxes of each group, to count the filled ones. */
+    const boxes = {};
+    const filled = {};
+    const group = ([id, title]) => {
+      const fields = FIELDS.filter((entry) => entry[3] === id).map(text);
+      boxes[id] = FIELDS.filter((entry) => entry[3] === id).map(([name]) => inputs.get(name));
+      if (id === 'where') {
+        fields.unshift(field('Countries where you can work without a visa', 'Separated by commas', countries));
+        boxes[id].unshift(countries);
+      }
+      filled[id] = h('span', { class: 'count' });
+      return h(
+        'section',
+        { class: 'group' },
+        h('div', { class: 'grouphead' }, h('h3', null, title), filled[id]),
+        fields,
+      );
+    };
+
+    // ---- Your questions ----
+    const list = h('div', { class: 'qalist' });
+    const none = h(
+      'p',
+      { class: 'help' },
+      'No saved questions yet. Add one, answer a suggested one, or save one from a form with the extension.',
+    );
+    const rows = [];
+    function addRow(question = '', answer = '', at = rows.length) {
+      const row = {
+        question: h('textarea', {
+          rows: 1,
+          class: 'asked',
+          placeholder: 'Question, as a form asks it',
+          'aria-label': 'Question',
+          // A question is one line: Enter goes on to its answer.
+          onkeydown: (event) => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            row.answer.focus();
+          },
+        }),
+        answer: h('textarea', { rows: 1, placeholder: 'Your answer', 'aria-label': 'Answer' }),
+      };
+      row.question.value = question;
+      row.answer.value = answer;
+      row.box = h(
+        'div',
+        { class: 'qa own' },
+        row.question,
+        row.answer,
         h(
           'button',
           {
+            type: 'button',
+            class: 'x',
+            'aria-label': 'Remove this question',
+            title: 'Remove this question',
             onclick: () => {
-              rows.splice(rows.indexOf(row), 1);
-              box.remove();
+              const was = rows.indexOf(row);
+              rows.splice(was, 1);
+              row.box.remove();
+              changed();
+              if (!row.question.value.trim() && !row.answer.value.trim()) return;
+              toast('Question removed', 'info', {
+                label: 'Undo',
+                run: () => {
+                  const back = addRow(row.question.value, row.answer.value, Math.min(was, rows.length));
+                  changed();
+                  fit(back.question);
+                  fit(back.answer);
+                },
+              });
             },
           },
-          'Remove',
+          '×',
         ),
-      ),
-    );
-    rows.push(row);
-    list.append(box);
-  }
-  const known = new Set(saved.custom.map((c) => plain(c.question)));
-  const common = COMMON.filter(([question]) => !known.has(plain(question))).map(([question, placeholder]) => ({
-    question,
-    input: h('textarea', { rows: 1, placeholder }),
-  }));
-  for (const { question, answer } of saved.custom) addRow(question, answer);
-
-  const feedback = h('div');
-  async function save() {
-    const body = Object.fromEntries([...inputs].map(([name, input]) => [name, input.value]));
-    body.workCountries = countries.value.split(',').map((c) => c.trim());
-    const written = common.map(({ question, input }) => ({ question, answer: input.value.trim() }));
-    body.custom = rows
-      .map((row) => ({ question: row.question.value.trim(), answer: row.answer.value.trim() }))
-      .filter((row) => row.question || row.answer)
-      .concat(written.filter((row) => row.answer));
-    try {
-      // Keep answers saved from a form while this page was open.
-      const listed = new Set([...saved.custom, ...body.custom].map((c) => plain(c.question)));
-      const { custom } = await api.getFormAnswers();
-      body.custom.push(...custom.filter((c) => !listed.has(plain(c.question))));
-      saved = await api.putFormAnswers(body);
-      fill(feedback);
-      toast('Answers saved');
-    } catch (error) {
-      fill(feedback, errorNotice(error));
+      );
+      list.insertBefore(row.box, rows[at]?.box ?? null);
+      rows.splice(at, 0, row);
+      return row;
     }
+    const find = h('input', {
+      type: 'search',
+      placeholder: 'Find a question',
+      'aria-label': 'Find a question',
+      // Narrows the list; nothing here is an answer.
+      oninput: (event) => {
+        event.stopPropagation();
+        filter();
+      },
+    });
+    function filter() {
+      const words = plain(find.value);
+      for (const row of rows) {
+        row.box.hidden = Boolean(words) && !plain(`${row.question.value} ${row.answer.value}`).includes(words);
+      }
+    }
+
+    // ---- Suggested questions ----
+    const known = new Set(saved.custom.map((c) => plain(c.question)));
+    const common = COMMON.filter(([question]) => !known.has(plain(question))).map(([question, placeholder], i) => ({
+      question,
+      input: h('textarea', { rows: 1, placeholder, id: `suggested-${i}` }),
+    }));
+    for (const { question, answer } of saved.custom) addRow(question, answer);
+    const suggestedIn = (spanish, title) => {
+      const some = common.filter(({ question }) => question.startsWith('¿') === spanish);
+      return some.length ? [h('h3', null, title), some.map(({ question, input }) => line(question, '', input))] : null;
+    };
+
+    save = async function save() {
+      const body = Object.fromEntries([...inputs].map(([name, input]) => [name, input.value]));
+      body.workCountries = countries.value.split(',').map((c) => c.trim());
+      const written = common.map(({ question, input }) => ({ question, answer: input.value.trim() }));
+      body.custom = rows
+        .map((row) => ({ question: row.question.value.trim(), answer: row.answer.value.trim() }))
+        .filter((row) => row.question || row.answer)
+        .concat(written.filter((row) => row.answer));
+      saveButton.disabled = true;
+      try {
+        // Keep answers saved from a form while this page was open.
+        const listed = new Set([...saved.custom, ...body.custom].map((c) => plain(c.question)));
+        const { custom } = await api.getFormAnswers();
+        body.custom.push(...custom.filter((c) => !listed.has(plain(c.question))));
+        saved = await api.putFormAnswers(body);
+        fill(feedback);
+        toast('Answers saved');
+        // Answered suggestions are saved questions now.
+        draw();
+      } catch (error) {
+        fill(feedback, errorNotice(error));
+        setDirty(true);
+      }
+    };
+
+    // ---- How much is filled in ----
+    function tally() {
+      let done = 0;
+      let all = 0;
+      for (const [id] of GROUPS) {
+        const count = boxes[id].filter((box) => box.value.trim()).length;
+        filled[id].textContent = `${count} of ${boxes[id].length}`;
+        filled[id].classList.toggle('done', count === boxes[id].length);
+        done += count;
+        all += boxes[id].length;
+      }
+      strip.setCount('details', `${done}/${all}`, done === all);
+      strip.setCount('questions', String(rows.filter((row) => row.question.value.trim()).length));
+      const answered = common.filter(({ input }) => input.value.trim()).length;
+      strip.setCount('suggested', common.length ? `${answered}/${common.length}` : '', false);
+      none.hidden = rows.length > 0;
+      find.hidden = rows.length < 7;
+    }
+    function changed() {
+      setDirty(true);
+      tally();
+    }
+
+    const panel = (id, tools, ...content) =>
+      h(
+        'section',
+        { class: 'workpane' },
+        h(
+          'div',
+          { class: id === 'details' ? 'paneinner full' : 'paneinner' },
+          h(
+            'div',
+            { class: 'panetop' },
+            h('p', { class: 'lead' }, SECTIONS.find(([key]) => key === id)[2]),
+            tools ? h('div', { class: 'row panetools' }, tools) : null,
+          ),
+          content,
+        ),
+      );
+    const panels = {
+      details: panel('details', null, h('div', { class: 'groups' }, GROUPS.map(group))),
+      questions: panel(
+        'questions',
+        [
+          find,
+          h(
+            'button',
+            {
+              type: 'button',
+              onclick: () => {
+                find.value = '';
+                filter();
+                const row = addRow('', '', 0);
+                tally();
+                row.question.focus();
+              },
+            },
+            'Add a question',
+          ),
+        ],
+        none,
+        list,
+      ),
+      suggested: panel(
+        'suggested',
+        null,
+        common.length
+          ? h(
+              'div',
+              { class: 'qalist' },
+              suggestedIn(false, 'From forms in English'),
+              suggestedIn(true, 'From forms in Spanish'),
+            )
+          : h('p', { class: 'help' }, 'You have answered every suggested question. They are under Your questions.'),
+      ),
+    };
+    const strip = tabStrip(
+      SECTIONS.map(([id, label]) => ({ id, label, panel: panels[id] })),
+      {
+        label: 'Sections',
+        start: open,
+        onShow: (id) => {
+          open = id;
+          // Hidden boxes have no height to measure until they show.
+          for (const area of panels[id].querySelectorAll('textarea')) fit(area);
+        },
+      },
+    );
+    fill(body, strip.bar, feedback, Object.values(panels));
+    for (const area of panels[open].querySelectorAll('textarea')) fit(area);
+    body.oninput = (event) => {
+      if (event.target.tagName === 'TEXTAREA') fit(event.target);
+      changed();
+    };
+    tally();
+    setDirty(false);
   }
 
-  fill(
-    section,
+  const workspace = h(
+    'div',
+    {
+      class: 'workspace',
+      onkeydown: (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          if (dirty) save();
+        }
+      },
+    },
+    h('header', { class: 'panehead' }, h('h2', null, 'Form answers'), h('span', { class: 'grow' }), status, saveButton),
+    body,
     h(
       'p',
-      { class: 'lead' },
-      "The browser extension fills forms with your CV's contact details and these answers. Anything left empty here is left for you to fill in. Try it on a practice form: ",
+      { class: 'workfoot help' },
+      'Try them on a practice form: ',
       h('a', { href: '/practice/english.html', target: '_blank' }, 'English'),
       ', ',
       h('a', { href: '/practice/spanish.html', target: '_blank' }, 'Spanish'),
@@ -160,40 +410,9 @@ export async function formAnswers() {
       h('a', { href: '/practice/checklist.html', target: '_blank' }, 'Manual and checklist'),
       '.',
     ),
-    ...FIELDS.map((field) => text(...field)),
-    h(
-      'label',
-      { class: 'field' },
-      h('span', null, 'Countries where you can work without a visa'),
-      countries,
-      h('p', { class: 'help' }, 'Separated by commas'),
-    ),
-    common.length > 0 ? h('h3', null, 'Common questions') : null,
-    common.length > 0
-      ? h(
-          'p',
-          { class: 'help' },
-          'The ones that came up most in real application forms, in English and Spanish. Answer what you can; empty ones are ignored. Short answers work in both languages.',
-        )
-      : null,
-    ...common.map(({ question, input }) => h('label', { class: 'field' }, h('span', null, question), input)),
-    h('h3', null, 'Your saved questions'),
-    h(
-      'p',
-      { class: 'help' },
-      'Includes the ones you save from a form. The everyday model recognizes other wordings of the same question.',
-    ),
-    list,
-    h('div', { class: 'row' }, h('button', { onclick: () => addRow() }, 'Add a question')),
-    feedback,
-    // Stays in view: the page is long.
-    h('div', { class: 'savebar' }, h('button', { class: 'primary', onclick: save }, 'Save answers')),
   );
-  return section;
-}
-
-export async function render(root) {
-  const page = h('div', { class: 'page' }, h('h1', null, 'Form answers'));
-  root.append(page);
-  page.append(await formAnswers());
+  draw();
+  fill(page, workspace);
+  // Measured again now that the boxes are on the page.
+  for (const area of workspace.querySelectorAll('.workpane:not([hidden]) textarea')) fit(area);
 }

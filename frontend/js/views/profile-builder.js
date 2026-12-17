@@ -103,6 +103,47 @@ const isLink = (text) => /^https?:\/\/\S+$/i.test(text.trim());
 const period = (item) =>
   item.startDate ? `${item.startDate} – ${item.endDate || 'now'}` : item.endDate || 'No dates yet';
 
+/** `**bold**` inside a line of the model's reply. */
+const inline = (line) =>
+  line
+    .split(/(\*\*[^*\n]+\*\*)/)
+    .map((part) => (/^\*\*[^*]+\*\*$/.test(part) ? h('strong', null, part.slice(2, -2)) : part));
+
+/**
+ * The model's reply as paragraphs and lists instead of one block. Everything
+ * is added as text: nothing in a reply runs as HTML.
+ */
+function prose(text) {
+  const blocks = [];
+  let open = null;
+  const put = (kind, line) => {
+    if (open?.kind !== kind) blocks.push((open = { kind, lines: [] }));
+    open.lines.push(line);
+  };
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    const bullet = /^[-*•]\s+(.*)$/.exec(line);
+    const numbered = /^\d+[.)]\s+(.*)$/.exec(line);
+    if (!line) open = null;
+    else if (bullet) put('ul', bullet[1]);
+    else if (numbered) put('ol', numbered[1]);
+    else put('p', line.replace(/^#+\s+/, ''));
+  }
+  return blocks.map(({ kind, lines }) =>
+    kind === 'p'
+      ? h(
+          'p',
+          null,
+          lines.map((line, i) => [i ? h('br') : null, inline(line)]),
+        )
+      : h(
+          kind,
+          null,
+          lines.map((line) => h('li', null, inline(line))),
+        ),
+  );
+}
+
 /** What the model that runs the chat can be given, in words: the writing model, or the everyday one. */
 function capability(settings) {
   const model = settings.llm.models.find((m) => m.id === (settings.llm.slots.strong ?? settings.llm.slots.cheap));
@@ -143,6 +184,8 @@ export async function builder({ current, savedAt, onReplaced }) {
     return errorNotice(error);
   }
   let can = capability(settings);
+  /** Which of the two models answers here, in the words Settings uses. */
+  const slotName = settings.llm.slots.strong ? 'Writing model' : 'Everyday model';
 
   let draft = current ? copy(current) : null;
   let contacts = { emails: [], phones: [], links: [] };
@@ -253,7 +296,7 @@ export async function builder({ current, savedAt, onReplaced }) {
   }
   const sendButton = h(
     'button',
-    { type: 'button', class: 'send', 'aria-label': 'Send', title: 'Send', onclick: () => send() },
+    { type: 'button', class: 'send', 'aria-label': 'Send', title: 'Send (Enter)', onclick: () => send() },
     '↑',
   );
   const linkBox = h('input', {
@@ -392,11 +435,15 @@ export async function builder({ current, savedAt, onReplaced }) {
         ),
       );
     } else {
+      const assistant = () =>
+        h('div', { class: 'who' }, h('img', { src: 'logo.svg', alt: '', width: 16, height: 16 }), 'Assistant');
       for (const m of messages) {
+        const mine = m.role === 'user';
         inner.append(
           h(
             'div',
-            { class: `msg ${m.role === 'user' ? 'mine' : 'theirs'}` },
+            { class: `msg ${mine ? 'mine' : 'theirs'}` },
+            mine ? h('div', { class: 'who' }, 'You') : assistant(),
             m.files?.length
               ? h(
                   'div',
@@ -404,7 +451,7 @@ export async function builder({ current, savedAt, onReplaced }) {
                   m.files.map((name) => h('span', { class: 'chip' }, h('b', null, name))),
                 )
               : null,
-            m.text ? h('p', null, m.text) : null,
+            !m.text ? null : mine ? h('p', { class: 'said' }, m.text) : h('div', { class: 'prose' }, prose(m.text)),
           ),
         );
       }
@@ -413,7 +460,13 @@ export async function builder({ current, savedAt, onReplaced }) {
           h(
             'div',
             { class: 'msg theirs', role: 'status' },
-            h('p', { class: 'typing', 'aria-label': `${can.model.label} is working` }, h('i'), h('i'), h('i')),
+            assistant(),
+            h(
+              'p',
+              { class: 'working' },
+              h('span', { class: 'typing', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+              'Reading and updating your profile. This can take a minute.',
+            ),
           ),
         );
       }
@@ -594,11 +647,7 @@ export async function builder({ current, savedAt, onReplaced }) {
     );
 
   function drawStatus() {
-    panelStatus.textContent = dirty
-      ? 'Changes not saved'
-      : savedAt
-        ? `Saved ${formatDate(savedAt)}`
-        : 'Nothing saved yet';
+    panelStatus.textContent = dirty ? 'Not saved' : savedAt ? `Saved ${formatDate(savedAt)}` : 'Nothing saved yet';
     panelStatus.classList.toggle('unsaved', dirty);
     saveButton.disabled = !draft || !dirty;
     undoButton.hidden = !dirty;
@@ -922,7 +971,18 @@ export async function builder({ current, savedAt, onReplaced }) {
       'header',
       { class: 'panehead' },
       h('h2', null, 'Your CV'),
-      can.model ? h('span', { class: 'help' }, can.model.label) : null,
+      h(
+        'a',
+        {
+          class: can.model ? 'modelname' : 'modelname none',
+          href: '#/settings',
+          title: can.model
+            ? `The ${slotName.toLowerCase()} answers here. Change it in Settings.`
+            : 'Add a model in Settings to chat',
+        },
+        h('i', { 'aria-hidden': 'true' }),
+        h('span', null, can.model ? `${slotName}: ${can.model.label}` : 'No model set'),
+      ),
       h('span', { class: 'grow' }),
       h('button', { type: 'button', class: 'switch', onclick: () => show('profile') }, 'Profile'),
     ),
@@ -946,16 +1006,21 @@ export async function builder({ current, savedAt, onReplaced }) {
               type: 'button',
               class: 'tool',
               title: can.pictures ? 'Add PDFs or pictures' : 'Add PDFs',
-              'aria-label': can.pictures ? 'Add PDFs or pictures' : 'Add PDFs',
               disabled: !can.model,
               onclick: () => picker.click(),
             },
-            '+',
+            'Add a file',
           ),
           h(
             'button',
-            { type: 'button', class: 'tool text', disabled: !can.model, onclick: () => toggleLink() },
-            'Link',
+            {
+              type: 'button',
+              class: 'tool',
+              title: 'Add a page by its link',
+              disabled: !can.model,
+              onclick: () => toggleLink(),
+            },
+            'Add a link',
           ),
           h('span', { class: 'grow' }),
           sendButton,
@@ -966,7 +1031,7 @@ export async function builder({ current, savedAt, onReplaced }) {
         ? h(
             'p',
             { class: 'fineprint' },
-            `The app reads PDFs, links and long pasted text itself and keeps none of it. ${can.short}`,
+            `Enter to send. The app reads PDFs, links and long pasted text itself and keeps none of it. ${can.short}`,
           )
         : null,
     ),

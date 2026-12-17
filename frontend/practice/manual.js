@@ -86,8 +86,8 @@ export const MANUAL = {
   profile: {
     how: [
       'Open Your CV. The chat is on the left and your profile on the right; on a narrow screen the Profile and Chat buttons switch between them.',
-      'Add what you have in the message box: + for a PDF, Link for a page, or paste. A pasted link or a long pasted text becomes an attachment that shows how much was read, or what went wrong. You can also drop files on the chat.',
-      'Write a message or just press the arrow (Enter sends, Shift+Enter starts a new line). The AI answers in the chat and the profile beside it changes.',
+      'Add what you have in the message box: Add a file for a PDF, Add a link for a page, or paste. A pasted link or a long pasted text becomes an attachment that shows how much was read, or what went wrong. You can also drop files on the chat.',
+      'Write a message or just press the arrow (Enter sends, Shift+Enter starts a new line). The assistant answers in the chat and the profile beside it changes. The top of the chat names the model that answers.',
       'Answer its questions one at a time, or write "skip". You can also ask for changes, such as "add my new job at…".',
       'In the profile, click a job or study to open it and correct any field by hand. + Add starts a new one and × removes one.',
       'Press Save profile. Nothing replaces your CV before that, and Undo changes goes back to what was saved.',
@@ -106,9 +106,9 @@ export const MANUAL = {
   answers: {
     how: [
       'Open Form answers in the side menu.',
-      'Fill in pay (per month), when you can start, and the countries where you can work without a visa.',
-      'Answer the common questions you can. Use Add a question for others, such as DNI.',
-      'Press Save answers.',
+      'Under Your details, fill in pay (per month), when you can start, and the countries where you can work without a visa. Each group shows how many of its answers are filled in.',
+      'Open Suggested questions and answer the ones you can. Under Your questions, use Add a question for others, such as DNI.',
+      'Press Save answers at the top (or Ctrl+S). "Not saved" beside it means there are changes to save.',
     ],
     tip: 'Permit and visa questions are answered from your countries: a country that is not on the list gets "No".',
   },
@@ -148,10 +148,10 @@ export const MANUAL = {
   learn: {
     how: [
       'Mark at least 10 jobs as Good match (or Interested, or Applied) and 10 as Poor match (or Skipped).',
-      'Open Stats, go to "Learning from your ratings", and press Learn from my ratings.',
+      'Open Stats, go to Learning, and press Learn from my ratings.',
       'Look at Matches: the order follows what you liked.',
     ],
-    tip: 'Back to the default weights undoes it. The tables above show which boards and search words bring jobs you like.',
+    tip: 'Back to the default weights undoes it. The Boards and Search words views show what brings jobs you like; under Search words, choose "Candidates to drop" to see the words that are not worth a search.',
   },
   digest: {
     how: [

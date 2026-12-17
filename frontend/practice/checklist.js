@@ -69,7 +69,7 @@ const SECTIONS = [
         id: 'profile',
         do: 'Add something new to your CV with AI: paste a few lines about a course or a project, answer one question, and check the result.',
         expect:
-          'Only what you gave it was added, your other entries are unchanged, and your email and phone are still right. Close without saving if you were only trying it.',
+          'Only what you gave it was added, your other entries are unchanged, and your email and phone are still right. Press Undo changes if you were only trying it.',
         link: ['Open Your CV', '/#/profile'],
       },
       {

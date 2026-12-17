@@ -1,12 +1,15 @@
-// Builds or updates the master profile with the everyday model: the user adds
-// material (files, text, links), answers its questions, checks the result and saves.
+// The Your CV screen: a conversation with the everyday model on one side and
+// the profile on the other. The user adds material (files, text, links) in the
+// message box, answers questions, corrects the profile by hand and saves.
 // Nothing replaces the saved CV until Save is pressed.
 import { api } from '../api.js';
-import { errorNotice, fill, h, toast } from '../dom.js';
+import { errorNotice, fill, formatDate, h, toast } from '../dom.js';
 
 const MAX_PDF = 8 * 1024 * 1024;
 const MAX_PICTURE = 5 * 1024 * 1024;
 const MAX_PICTURES_PER_TURN = 9 * 1024 * 1024;
+/** Pasted text longer than this becomes an attachment, not part of the message. */
+const LONG_PASTE = 600;
 const TYPES = [
   ['employment', 'Job'],
   ['freelance', 'Freelance'],
@@ -96,6 +99,10 @@ const base64Of = (file) =>
     reader.readAsDataURL(file);
   });
 
+const isLink = (text) => /^https?:\/\/\S+$/i.test(text.trim());
+const period = (item) =>
+  item.startDate ? `${item.startDate} – ${item.endDate || 'now'}` : item.endDate || 'No dates yet';
+
 /** What the everyday model can be given, in words. */
 function capability(settings) {
   const model = settings.llm.models.find((m) => m.id === settings.llm.slots.cheap);
@@ -105,14 +112,17 @@ function capability(settings) {
       model,
       pictures: false,
       why: 'Pictures are not used while your contact details are kept from the model, because the app cannot check a picture for them. You can change that under Privacy in settings.',
+      short: 'Pictures are off while your contact details are kept from the model (Settings, Privacy).',
     };
   }
   if (model.images === false) {
-    return { model, pictures: false, why: `${model.label} cannot read pictures. Paste the text instead.` };
+    const why = `${model.label} cannot read pictures. Paste the text instead.`;
+    return { model, pictures: false, why, short: 'This model cannot read pictures.' };
   }
   return {
     model,
     pictures: true,
+    short: model.images === true ? 'Pictures work too.' : '',
     why:
       model.images === true
         ? 'It reads pictures too.'
@@ -121,10 +131,11 @@ function capability(settings) {
 }
 
 /**
- * @param {{ current: object | null, onSaved: () => void }} options
+ * @param {{ current: object | null, savedAt: string | null, onReplaced: () => void }} options
+ *   `onReplaced` redraws the screen after a JSON file replaced the CV.
  * @returns {Promise<HTMLElement>}
  */
-export async function builder({ current, onSaved }) {
+export async function builder({ current, savedAt, onReplaced }) {
   let settings;
   try {
     settings = await api.getSettings();
@@ -132,195 +143,300 @@ export async function builder({ current, onSaved }) {
     return errorNotice(error);
   }
   let can = capability(settings);
-  if (!can.model) {
-    return h(
-      'div',
-      { class: 'notice' },
-      'The builder needs an everyday model. ',
-      h('a', { href: '#/settings' }, 'Add one in settings'),
-      ', then come back.',
-    );
-  }
 
   let draft = current ? copy(current) : null;
   let contacts = { emails: [], phones: [], links: [] };
   let issues = [];
+  let dirty = false;
   let busy = false;
-  /** Read and waiting to be sent to the model. */
+  /** Attached in the message box, waiting to be sent to the model. */
   let pending = [];
-  /** Names of what the model already got. */
-  const used = [];
+  /** { role, content, files }: `content` is what the model gets, `text` what the user typed. */
   const messages = [];
+  /** Entries of the profile shown unfolded. */
+  const unfolded = new WeakSet();
 
-  const materialHost = h('div', { class: 'stack' });
-  const chatHost = h('div', { class: 'chat', 'aria-live': 'polite' });
-  const formHost = h('div', { class: 'stack' });
+  const root = h('div', { class: 'studio' });
+  const thread = h('div', { class: 'thread', 'aria-live': 'polite' });
+  const chips = h('div', { class: 'chips' });
   const problemHost = h('div');
-  const usable = () => pending.filter((m) => !m.problem);
+  const panelStatus = h('span', { class: 'help' });
+  const panelBody = h('div', { class: 'panelbody' });
+  const usable = () => pending.filter((m) => !m.problem && !m.reading);
 
-  // ---- Material ----
+  // ---- Attachments ----
 
-  async function addMaterial(body) {
+  async function addMaterial(body, name) {
+    const item = { kind: body.kind, name, text: '', reading: true };
+    pending.push(item);
+    drawComposer();
     try {
-      pending.push(await api.profileMaterial(body));
+      Object.assign(item, await api.profileMaterial(body), { reading: false });
     } catch (error) {
-      pending.push({ kind: body.kind, name: body.name || body.url || 'Text', text: '', problem: error.message });
+      Object.assign(item, { reading: false, problem: error.message });
     }
-    drawMaterial();
+    drawComposer();
   }
 
   async function addFiles(files) {
     for (const file of files) {
       const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-      const local = (problem) => pending.push({ kind: pdf ? 'pdf' : 'image', name: file.name, text: '', problem });
-      if (!pdf && !file.type.startsWith('image/')) local('Only PDFs and pictures can be added as files.');
-      else if (!pdf && !can.pictures) local(can.why);
-      else if (file.size > (pdf ? MAX_PDF : MAX_PICTURE)) {
-        local(`This file is too large (over ${pdf ? 8 : 5} MB).`);
-      } else {
+      const refuse = (problem) => pending.push({ kind: pdf ? 'pdf' : 'image', name: file.name, text: '', problem });
+      if (!pdf && !file.type.startsWith('image/')) refuse('Only PDFs and pictures can be added as files.');
+      else if (!pdf && !can.pictures) refuse(can.why);
+      else if (file.size > (pdf ? MAX_PDF : MAX_PICTURE)) refuse(`This file is too large (over ${pdf ? 8 : 5} MB).`);
+      else {
         try {
-          await addMaterial({
-            kind: pdf ? 'pdf' : 'image',
-            name: file.name,
-            type: file.type,
-            base64: await base64Of(file),
-          });
+          await addMaterial(
+            { kind: pdf ? 'pdf' : 'image', name: file.name, type: file.type, base64: await base64Of(file) },
+            file.name,
+          );
         } catch (error) {
-          local(error.message);
+          refuse(error.message);
         }
       }
     }
-    drawMaterial();
+    drawComposer();
   }
 
-  const files = h('input', {
+  const addLink = (url) => addMaterial({ kind: 'link', url }, url.replace(/^https?:\/\/(www\.)?/i, ''));
+  const addText = (text) => addMaterial({ kind: 'text', text }, 'Pasted text');
+
+  const picker = h('input', {
     type: 'file',
     multiple: true,
+    hidden: true,
     accept: 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif',
-    'aria-label': 'Add PDFs or pictures',
     onchange: async () => {
-      await addFiles([...files.files]);
-      files.value = '';
+      const chosen = [...picker.files];
+      picker.value = '';
+      await addFiles(chosen);
     },
   });
-  const pasted = h('textarea', {
-    rows: 4,
-    placeholder: 'Paste an old CV, a job description you wrote, notes about your work…',
-    'aria-label': 'Text to add',
+
+  // ---- Message box ----
+
+  const say = h('textarea', {
+    rows: 1,
+    'aria-label': 'Your message',
+    oninput: () => {
+      grow();
+      drawSend();
+    },
+    onkeydown: (event) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        send();
+      }
+    },
+    onpaste: (event) => {
+      const data = event.clipboardData;
+      if (!data) return;
+      if (data.files.length) {
+        event.preventDefault();
+        addFiles([...data.files]);
+        return;
+      }
+      const text = data.getData('text/plain');
+      if (isLink(text)) {
+        event.preventDefault();
+        addLink(text.trim());
+      } else if (text.length > LONG_PASTE) {
+        event.preventDefault();
+        addText(text);
+      }
+    },
   });
-  const link = h('input', {
-    type: 'url',
-    placeholder: 'https://… a portfolio, a public profile, a project page',
-    'aria-label': 'Link to add',
-    onkeydown: (event) => event.key === 'Enter' && addLink(),
-  });
-  async function addText() {
-    if (!pasted.value.trim()) return;
-    await addMaterial({ kind: 'text', text: pasted.value });
-    pasted.value = '';
+  function grow() {
+    say.style.height = 'auto';
+    say.style.height = `${Math.min(say.scrollHeight, 200)}px`;
   }
-  async function addLink() {
-    const url = link.value.trim();
-    if (!url) return;
-    link.value = '';
-    link.disabled = true;
-    await addMaterial({ kind: 'link', url });
-    link.disabled = false;
+  const sendButton = h(
+    'button',
+    { type: 'button', class: 'send', 'aria-label': 'Send', title: 'Send', onclick: () => send() },
+    '↑',
+  );
+  const linkBox = h('input', {
+    type: 'url',
+    placeholder: 'https://… then press Enter',
+    'aria-label': 'Link to add',
+    onkeydown: (event) => {
+      if (event.key === 'Escape') toggleLink(false);
+      if (event.key !== 'Enter') return;
+      const url = linkBox.value.trim();
+      if (!url) return;
+      toggleLink(false);
+      addLink(/^[a-z]+:/i.test(url) ? url : `https://${url}`);
+    },
+  });
+  const linkRow = h('div', { class: 'linkrow', hidden: true }, linkBox);
+  function toggleLink(show = linkRow.hidden) {
+    linkRow.hidden = !show;
+    linkBox.value = '';
+    (show ? linkBox : say).focus();
   }
 
-  function drawMaterial() {
-    const ready = usable().length;
+  function drawSend() {
+    const reading = pending.some((m) => m.reading);
+    sendButton.disabled = busy || reading || !can.model || (!say.value.trim() && !usable().length);
+  }
+
+  function drawComposer() {
     fill(
-      materialHost,
-      pending.length || used.length
-        ? h(
-            'ul',
-            { class: 'targets-list' },
-            used.map((name) =>
-              h('li', null, h('div', null, h('div', { class: 'name' }, name)), h('span', { class: 'help' }, 'Read')),
-            ),
-            pending.map((m) =>
-              h(
-                'li',
-                null,
-                h(
-                  'div',
-                  null,
-                  h('div', { class: 'name' }, m.name),
-                  m.problem
-                    ? h('div', { class: 'notice error' }, m.problem)
-                    : h(
-                        'div',
-                        { class: 'help' },
-                        m.kind === 'image'
-                          ? 'Picture, ready to send'
-                          : `${m.text.length.toLocaleString()} characters read`,
-                      ),
-                ),
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    onclick: () => {
-                      pending = pending.filter((other) => other !== m);
-                      drawMaterial();
-                    },
-                  },
-                  'Remove',
-                ),
-              ),
-            ),
-          )
-        : null,
-      ready
-        ? h(
-            'div',
-            { class: 'row' },
+      chips,
+      pending.map((m) =>
+        h(
+          'span',
+          { class: `chip${m.problem ? ' bad' : ''}` },
+          h(
+            'span',
+            { class: 'chiptext' },
+            h('b', null, m.name),
             h(
-              'button',
-              { type: 'button', class: 'primary', disabled: busy, onclick: () => turn('') },
-              draft ? `Add ${ready === 1 ? 'it' : 'them'} to the profile` : 'Build my profile',
+              'small',
+              null,
+              m.reading
+                ? 'Reading…'
+                : (m.problem ?? (m.kind === 'image' ? 'Picture' : `${m.text.length.toLocaleString()} characters read`)),
             ),
-          )
-        : null,
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'x',
+              'aria-label': `Remove ${m.name}`,
+              title: 'Remove',
+              onclick: () => {
+                pending = pending.filter((other) => other !== m);
+                drawComposer();
+              },
+            },
+            '×',
+          ),
+        ),
+      ),
     );
+    chips.hidden = !pending.length;
+    say.placeholder = !can.model
+      ? 'Add an everyday model in settings to chat'
+      : draft
+        ? 'Answer, or say what to change'
+        : 'Tell it about your work, or add a CV';
+    say.disabled = !can.model;
+    drawSend();
   }
 
   // ---- Conversation ----
 
-  const say = h('textarea', {
-    rows: 2,
-    placeholder: 'Answer, or say what to change: "add my new job at…", "skip", "shorter descriptions"',
-    'aria-label': 'Your message',
-    onkeydown: (event) => {
-      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) send();
-    },
-  });
-  const sendButton = h('button', { type: 'button', class: 'primary', onclick: () => send() }, 'Send');
+  const suggestions = () =>
+    current
+      ? [
+          ['Add a new job', () => prefill('Add my new job: ')],
+          ['Add a course or project', () => prefill('Add this: ')],
+          ['Add a document', () => picker.click()],
+          [
+            'Tighten my descriptions',
+            () => prefill('Make the descriptions of my experience shorter and more concrete.'),
+          ],
+        ]
+      : [
+          ['Add a CV as PDF', () => picker.click()],
+          ['Add a link', () => toggleLink(true)],
+          ['Write it from scratch', () => prefill('I work as ')],
+        ];
+  function prefill(text) {
+    say.value = text;
+    grow();
+    drawSend();
+    say.focus();
+  }
 
-  function drawChat() {
-    fill(
-      chatHost,
-      messages.map((m) => h('p', { class: m.role === 'user' ? 'mine' : 'theirs' }, m.content)),
-      busy ? h('p', { class: 'theirs help' }, `${can.model.label} is working…`) : null,
-    );
-    chatHost.scrollTop = chatHost.scrollHeight;
-    sendButton.disabled = busy;
+  function drawThread() {
+    const inner = h('div', { class: 'threadinner' });
+    if (!can.model) {
+      inner.append(
+        h(
+          'div',
+          { class: 'hello' },
+          h('img', { src: 'logo.svg', alt: '', width: 44, height: 44 }),
+          h('h1', null, 'Your CV'),
+          h(
+            'p',
+            { class: 'help' },
+            'To build or change it by chatting, ',
+            h('a', { href: '#/settings' }, 'add an everyday model in settings'),
+            '. You can still edit the profile by hand.',
+          ),
+        ),
+      );
+    } else if (!messages.length) {
+      inner.append(
+        h(
+          'div',
+          { class: 'hello' },
+          h('img', { src: 'logo.svg', alt: '', width: 44, height: 44 }),
+          h('h1', null, current ? 'What is new in your work?' : 'Let’s build your profile'),
+          h(
+            'p',
+            { class: 'help' },
+            current
+              ? 'Tell it what changed, or add a document. It updates the profile beside this chat, and you save when it looks right.'
+              : 'Add an old CV, a link or a few notes. It writes the profile, then asks about one missing thing at a time.',
+          ),
+          h(
+            'div',
+            { class: 'suggest' },
+            suggestions().map(([label, run]) => h('button', { type: 'button', onclick: run }, label)),
+          ),
+        ),
+      );
+    } else {
+      for (const m of messages) {
+        inner.append(
+          h(
+            'div',
+            { class: `msg ${m.role === 'user' ? 'mine' : 'theirs'}` },
+            m.files?.length
+              ? h(
+                  'div',
+                  { class: 'sent' },
+                  m.files.map((name) => h('span', { class: 'chip' }, h('b', null, name))),
+                )
+              : null,
+            m.text ? h('p', null, m.text) : null,
+          ),
+        );
+      }
+      if (busy) {
+        inner.append(
+          h(
+            'div',
+            { class: 'msg theirs', role: 'status' },
+            h('p', { class: 'typing', 'aria-label': `${can.model.label} is working` }, h('i'), h('i'), h('i')),
+          ),
+        );
+      }
+    }
+    fill(thread, inner);
+    thread.scrollTop = thread.scrollHeight;
   }
 
   function send() {
     const text = say.value.trim();
-    if (!text && !usable().length) return;
+    if (sendButton.disabled) return;
     say.value = '';
+    grow();
     turn(text);
   }
 
-  /** One round with the model: what is new, plus the message if there is one. */
+  /** One round with the model: what is attached, plus the message if there is one. */
   async function turn(text) {
     if (busy) return;
     const sending = usable();
     const pictures = sending.reduce((sum, m) => sum + (m.image?.length ?? 0), 0);
     if (pictures > MAX_PICTURES_PER_TURN * 1.37) {
+      say.value = text;
       fill(
         problemHost,
         h(
@@ -331,31 +447,34 @@ export async function builder({ current, onSaved }) {
       );
       return;
     }
-    if (text) messages.push({ role: 'user', content: text });
-    else if (sending.length) {
-      messages.push({ role: 'user', content: `I added: ${sending.map((m) => m.name).join(', ')}.` });
-    }
+    const names = sending.map((m) => m.name);
+    messages.push({ role: 'user', text, files: names, content: text || `I added: ${names.join(', ')}.` });
+    pending = pending.filter((m) => !sending.includes(m));
     busy = true;
     fill(problemHost);
-    drawChat();
-    drawMaterial();
+    drawThread();
+    drawComposer();
     try {
       const result = await api.profileBuild({
         draft: draft ? cleaned(draft) : null,
         materials: sending.map(({ kind, name, text: read, image }) => ({ kind, name, text: read, image })),
-        messages,
+        messages: messages.map(({ role, content }) => ({ role, content })),
         contacts,
       });
       draft = copy(result.draft);
       contacts = result.contacts;
       issues = result.issues;
-      messages.push({ role: 'assistant', content: result.reply });
-      used.push(...sending.map((m) => m.name));
-      pending = pending.filter((m) => !sending.includes(m));
-      drawForm();
+      dirty = true;
+      messages.push({ role: 'assistant', text: result.reply, content: result.reply });
+      root.classList.add('changed');
+      drawPanel();
     } catch (error) {
       messages.pop();
-      if (text) say.value = text;
+      pending = [...sending, ...pending];
+      if (text) {
+        say.value = text;
+        grow();
+      }
       fill(problemHost, errorNotice(error));
       if (error.code === 'model_without_images') {
         can = { ...can, pictures: false, why: error.message };
@@ -363,12 +482,18 @@ export async function builder({ current, onSaved }) {
       }
     }
     busy = false;
-    drawChat();
-    drawMaterial();
+    drawThread();
+    drawComposer();
+    say.focus();
   }
 
-  // ---- Review form ----
+  // ---- Profile panel ----
 
+  const changed = () => {
+    if (dirty) return;
+    dirty = true;
+    drawStatus();
+  };
   const input = (object, key, label, extra = {}) =>
     h(
       'label',
@@ -377,8 +502,11 @@ export async function builder({ current, onSaved }) {
       h('input', {
         type: 'text',
         value: object[key] ?? '',
-        oninput: (event) => (object[key] = event.target.value),
         ...extra,
+        oninput: (event) => {
+          object[key] = event.target.value;
+          extra.oninput?.();
+        },
       }),
     );
   const choice = (object, key, label, options) =>
@@ -392,85 +520,224 @@ export async function builder({ current, onSaved }) {
         options.map(([value, text]) => h('option', { value }, text)),
       ),
     );
-  const remover = (list, item, what) =>
+  const removeButton = (list, item, what) =>
     h(
       'button',
       {
         type: 'button',
+        class: 'x',
+        'aria-label': `Remove this ${what}`,
+        title: `Remove this ${what}`,
         onclick: () => {
           list.splice(list.indexOf(item), 1);
-          drawForm();
+          changed();
+          drawPanel();
         },
       },
-      `Remove this ${what}`,
+      '×',
     );
-  const adder = (list, item, label) =>
+  const section = (title, list, blank, body) =>
     h(
-      'div',
-      { class: 'row' },
+      'section',
+      null,
       h(
-        'button',
-        {
-          type: 'button',
-          onclick: () => {
-            list.push(item);
-            drawForm();
+        'div',
+        { class: 'sectionhead' },
+        h('h3', null, title),
+        list.length ? h('span', { class: 'count' }, list.length) : null,
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'quiet',
+            onclick: () => {
+              const item = blank();
+              list.push(item);
+              unfolded.add(item);
+              changed();
+              drawPanel();
+            },
           },
-        },
-        label,
+          '+ Add',
+        ),
       ),
+      list.length ? body : h('p', { class: 'help' }, 'Nothing here yet.'),
     );
-  const dates = (item) =>
+
+  /** One job or study, folded to a line until it is opened. */
+  function entry(list, item, { heading, sub, what, fields }) {
+    const title = h('b');
+    const under = h('small');
+    const refresh = () => {
+      title.textContent = heading(item) || `New ${what}`;
+      under.textContent = sub(item);
+    };
+    refresh();
+    return h(
+      'details',
+      {
+        class: 'entry',
+        open: unfolded.has(item),
+        ontoggle: (event) => (event.target.open ? unfolded.add(item) : unfolded.delete(item)),
+      },
+      h('summary', null, h('span', { class: 'chiptext' }, title, under), removeButton(list, item, what)),
+      h('div', { class: 'entrybody' }, fields(refresh)),
+    );
+  }
+
+  const dates = (item, refresh) =>
     h(
       'div',
       { class: 'two' },
-      input(item, 'startDate', 'Started', { placeholder: '2021-03 or 2021' }),
-      input(item, 'endDate', 'Ended', { placeholder: 'Empty if still going on' }),
+      input(item, 'startDate', 'Started', { placeholder: '2021-03 or 2021', oninput: refresh }),
+      input(item, 'endDate', 'Ended', { placeholder: 'Empty if still going on', oninput: refresh }),
     );
+
+  function drawStatus() {
+    panelStatus.textContent = dirty
+      ? 'Changes not saved'
+      : savedAt
+        ? `Saved ${formatDate(savedAt)}`
+        : 'Nothing saved yet';
+    panelStatus.classList.toggle('unsaved', dirty);
+    saveButton.disabled = !draft || !dirty;
+    undoButton.hidden = !dirty;
+  }
 
   async function save() {
     try {
-      await api.putProfile(cleaned(draft));
+      const saved = await api.putProfile(cleaned(draft));
+      current = cleaned(draft);
+      savedAt = saved?.updatedAt ?? new Date().toISOString();
+      issues = [];
+      dirty = false;
+      root.classList.remove('changed');
       toast('Profile saved');
-      onSaved();
+      drawPanel();
     } catch (error) {
       issues = Array.isArray(error.details) ? error.details : [{ path: 'profile', message: error.message }];
-      drawForm();
-      formHost.querySelector('.notice')?.scrollIntoView({ block: 'nearest' });
+      drawPanel();
+      panelBody.scrollTop = 0;
     }
   }
 
-  function drawForm() {
+  const saveButton = h('button', { type: 'button', class: 'primary', onclick: save }, 'Save profile');
+  const undoButton = h(
+    'button',
+    {
+      type: 'button',
+      class: 'quiet',
+      title: current ? 'Go back to your saved profile' : 'Clear the profile',
+      onclick: () => {
+        draft = current ? copy(current) : null;
+        issues = [];
+        dirty = false;
+        root.classList.remove('changed');
+        drawPanel();
+      },
+    },
+    'Undo changes',
+  );
+
+  function drawJson() {
+    const feedback = h('div');
+    const text = h('textarea', {
+      rows: 8,
+      spellcheck: 'false',
+      placeholder: 'Or paste the JSON here',
+      'aria-label': 'CV JSON',
+    });
+    async function replace(raw) {
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        fill(
+          feedback,
+          h(
+            'div',
+            { class: 'notice error', role: 'alert' },
+            'That is not valid JSON. Check for missing commas or quotes.',
+          ),
+        );
+        return;
+      }
+      try {
+        await api.putProfile(parsed);
+        toast('CV saved');
+        onReplaced();
+      } catch (error) {
+        fill(feedback, errorNotice(error));
+      }
+    }
+    const file = h('input', {
+      type: 'file',
+      accept: 'application/json,.json',
+      'aria-label': 'Choose CV file',
+      onchange: async () => file.files[0] && replace(await file.files[0].text()),
+    });
+    fill(
+      panelBody,
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: drawPanel }, '← Back to the profile')),
+      h('h3', null, 'Upload a JSON file'),
+      h('p', { class: 'help' }, 'For a ready-made profile file. It replaces your saved CV at once.'),
+      h('label', { class: 'field' }, h('span', null, 'JSON file'), file),
+      text,
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => replace(text.value) }, 'Save pasted CV')),
+      feedback,
+      h('p', { class: 'field-title' }, 'Expected format'),
+      h('pre', { class: 'desc' }, EXAMPLE),
+      h(
+        'p',
+        { class: 'help' },
+        'Experience type: employment, freelance, project, teaching, internship or other. Education status: completed, paused or in_progress. Use null as endDate for current roles.',
+      ),
+    );
+  }
+
+  function drawPanel() {
+    drawStatus();
     if (!draft) {
       fill(
-        formHost,
-        h('h2', null, 'Your profile'),
+        panelBody,
         h(
-          'p',
-          { class: 'help' },
-          'It appears here once the AI has read something. You can correct every field before saving. ',
+          'div',
+          { class: 'hello small' },
+          h('p', null, 'Your profile appears here.'),
           h(
-            'button',
-            {
-              type: 'button',
-              class: 'linklike',
-              onclick: () => {
-                draft = emptyDraft();
-                drawForm();
-              },
-            },
-            'Or start with an empty form',
+            'p',
+            { class: 'help' },
+            'It is what jobs are rated against and what your applications are written from. You can correct every field before saving.',
           ),
-          '.',
+          h(
+            'div',
+            { class: 'suggest' },
+            h(
+              'button',
+              {
+                type: 'button',
+                onclick: () => {
+                  draft = emptyDraft();
+                  drawPanel();
+                },
+              },
+              'Fill it in by hand',
+            ),
+            h('button', { type: 'button', onclick: drawJson }, 'Upload a JSON file'),
+          ),
         ),
       );
       return;
     }
+    // What the model or the app says is missing opens on its own.
+    for (const { path } of issues) {
+      const found = /^(experience|education)\[(\d+)\]/.exec(path);
+      const item = found && draft[found[1]][Number(found[2])];
+      if (item) unfolded.add(item);
+    }
     const id = draft.identity;
     fill(
-      formHost,
-      h('h2', null, 'Your profile'),
-      h('p', { class: 'help' }, 'Check it and correct anything. Nothing is saved until you press Save profile.'),
+      panelBody,
       issues.length
         ? h(
             'div',
@@ -483,166 +750,260 @@ export async function builder({ current, onSaved }) {
             ),
           )
         : null,
-      h('div', { class: 'two' }, input(id, 'name', 'Name'), input(id, 'location', 'City and country')),
-      input(id, 'headline', 'Headline', { placeholder: 'One line that says what you do' }),
-      h('div', { class: 'two' }, input(id, 'email', 'Email'), input(id, 'phone', 'Phone')),
-      input(id, 'linkedin', 'LinkedIn or portfolio link (optional)'),
-      settings.privacy.shareContactDetails
-        ? null
-        : h(
-            'p',
-            { class: 'help' },
-            'Email, phone and link are filled in by the app from what you added; the model never sees them. Check them.',
-          ),
-
-      h('h3', null, 'Experience'),
-      draft.experience.map((e) =>
-        h(
-          'div',
-          { class: 'entry' },
-          h('div', { class: 'two' }, input(e, 'role', 'Role'), input(e, 'organization', 'Company or client')),
-          h('div', { class: 'two' }, choice(e, 'type', 'Kind', TYPES), h('div')),
-          dates(e),
-          h(
-            'label',
-            { class: 'field' },
-            h('span', null, 'What you did, one thing per line'),
-            h('textarea', {
-              rows: Math.max(3, e.description.length + 1),
-              value: e.description.join('\n'),
-              oninput: (event) => (e.description = event.target.value.split('\n')),
-            }),
-          ),
-          h('div', { class: 'row' }, remover(draft.experience, e, 'entry')),
-        ),
+      h(
+        'section',
+        { class: 'identity' },
+        h('input', {
+          type: 'text',
+          class: 'bigname',
+          value: id.name,
+          placeholder: 'Your name',
+          'aria-label': 'Name',
+          oninput: (event) => (id.name = event.target.value),
+        }),
+        h('input', {
+          type: 'text',
+          class: 'headline',
+          value: id.headline,
+          placeholder: 'One line that says what you do',
+          'aria-label': 'Headline',
+          oninput: (event) => (id.headline = event.target.value),
+        }),
+        h('div', { class: 'two' }, input(id, 'location', 'City and country'), input(id, 'email', 'Email')),
+        h('div', { class: 'two' }, input(id, 'phone', 'Phone'), input(id, 'linkedin', 'LinkedIn or portfolio')),
+        settings.privacy.shareContactDetails
+          ? null
+          : h('p', { class: 'help' }, 'The app fills in email, phone and link itself; the model never sees them.'),
       ),
-      adder(
+
+      section(
+        'Experience',
         draft.experience,
-        { type: 'employment', organization: '', role: '', startDate: '', endDate: null, description: [] },
-        'Add experience',
-      ),
-
-      h('h3', null, 'Education'),
-      draft.education.map((e) =>
-        h(
-          'div',
-          { class: 'entry' },
-          h('div', { class: 'two' }, input(e, 'title', 'Degree or course'), input(e, 'institution', 'Where')),
-          h('div', { class: 'two' }, choice(e, 'status', 'Status', STATUSES), h('div')),
-          dates(e),
-          h('div', { class: 'row' }, remover(draft.education, e, 'entry')),
+        () => ({ type: 'employment', organization: '', role: '', startDate: '', endDate: null, description: [] }),
+        draft.experience.map((e) =>
+          entry(draft.experience, e, {
+            what: 'experience',
+            heading: (x) => [x.role, x.organization].filter(Boolean).join(' · '),
+            sub: period,
+            fields: (refresh) => [
+              h(
+                'div',
+                { class: 'two' },
+                input(e, 'role', 'Role', { oninput: refresh }),
+                input(e, 'organization', 'Company or client', { oninput: refresh }),
+              ),
+              dates(e, refresh),
+              choice(e, 'type', 'Kind', TYPES),
+              h(
+                'label',
+                { class: 'field' },
+                h('span', null, 'What you did, one thing per line'),
+                h('textarea', {
+                  rows: Math.max(3, e.description.length + 1),
+                  value: e.description.join('\n'),
+                  oninput: (event) => (e.description = event.target.value.split('\n')),
+                }),
+              ),
+            ],
+          }),
         ),
       ),
-      adder(
+
+      section(
+        'Education',
         draft.education,
-        { institution: '', title: '', status: 'completed', startDate: '', endDate: null },
-        'Add education',
+        () => ({ institution: '', title: '', status: 'completed', startDate: '', endDate: null }),
+        draft.education.map((e) =>
+          entry(draft.education, e, {
+            what: 'education',
+            heading: (x) => [x.title, x.institution].filter(Boolean).join(' · '),
+            sub: period,
+            fields: (refresh) => [
+              h(
+                'div',
+                { class: 'two' },
+                input(e, 'title', 'Degree or course', { oninput: refresh }),
+                input(e, 'institution', 'Where', { oninput: refresh }),
+              ),
+              dates(e, refresh),
+              choice(e, 'status', 'Status', STATUSES),
+            ],
+          }),
+        ),
       ),
 
-      h('h3', null, 'Skills'),
-      draft.skills.map((s) =>
-        h(
-          'div',
-          { class: 'entry' },
-          input(s, 'category', 'Group', { placeholder: 'Languages, Tools…' }),
+      section(
+        'Skills',
+        draft.skills,
+        () => ({ category: '', items: [] }),
+        draft.skills.map((s) =>
           h(
-            'label',
-            { class: 'field' },
-            h('span', null, 'Skills, separated by commas'),
+            'div',
+            { class: 'line' },
+            h('input', {
+              type: 'text',
+              value: s.category,
+              placeholder: 'Group',
+              'aria-label': 'Skill group',
+              oninput: (event) => (s.category = event.target.value),
+            }),
             h('input', {
               type: 'text',
               value: s.items.join(', '),
+              placeholder: 'Skills, separated by commas',
+              'aria-label': 'Skills, separated by commas',
               oninput: (event) => (s.items = event.target.value.split(',')),
             }),
+            removeButton(draft.skills, s, 'group'),
           ),
-          h('div', { class: 'row' }, remover(draft.skills, s, 'group')),
         ),
       ),
-      adder(draft.skills, { category: '', items: [] }, 'Add a skill group'),
 
-      h('h3', null, 'Languages'),
-      draft.languages.map((l) =>
-        h(
-          'div',
-          { class: 'entry' },
+      section(
+        'Languages',
+        draft.languages,
+        () => ({ language: '', level: '' }),
+        draft.languages.map((l) =>
           h(
             'div',
-            { class: 'two' },
-            input(l, 'language', 'Language'),
-            input(l, 'level', 'Level', { placeholder: 'Native, C1, B2…' }),
+            { class: 'line' },
+            h('input', {
+              type: 'text',
+              value: l.language,
+              placeholder: 'Language',
+              'aria-label': 'Language',
+              oninput: (event) => (l.language = event.target.value),
+            }),
+            h('input', {
+              type: 'text',
+              value: l.level,
+              placeholder: 'Native, C1, B2…',
+              'aria-label': 'Level',
+              oninput: (event) => (l.level = event.target.value),
+            }),
+            removeButton(draft.languages, l, 'language'),
           ),
-          h('div', { class: 'row' }, remover(draft.languages, l, 'language')),
         ),
       ),
-      adder(draft.languages, { language: '', level: '' }, 'Add a language'),
 
       h(
-        'div',
-        { class: 'savebar row' },
-        h('button', { type: 'button', class: 'primary', onclick: save }, 'Save profile'),
-        h('span', { class: 'help' }, current ? 'This replaces your saved CV.' : 'You can change it again later.'),
+        'p',
+        { class: 'help foot' },
+        'Answers for application forms, such as expected pay, are under ',
+        h('a', { href: '#/answers' }, 'Form answers'),
+        '. ',
+        h('button', { type: 'button', class: 'linklike', onclick: drawJson }, 'Upload a JSON file instead'),
+        '.',
       ),
     );
   }
+  // Typing anywhere in the profile counts as a change.
+  panelBody.addEventListener('input', changed);
+  panelBody.addEventListener('change', changed);
 
-  drawMaterial();
-  drawChat();
-  drawForm();
+  // ---- The screen ----
 
-  return h(
-    'div',
-    { class: 'builder' },
+  const show = (side) => {
+    root.dataset.show = side;
+    if (side === 'profile') root.classList.remove('changed');
+  };
+  const chatPane = h(
+    'section',
+    {
+      class: 'chatpane',
+      'aria-label': 'Conversation',
+      ondragover: (event) => event.preventDefault(),
+      ondrop: (event) => {
+        event.preventDefault();
+        if (event.dataTransfer?.files.length) addFiles([...event.dataTransfer.files]);
+      },
+    },
+    h(
+      'header',
+      { class: 'panehead' },
+      h('h2', null, 'Your CV'),
+      can.model ? h('span', { class: 'help' }, can.model.label) : null,
+      h('span', { class: 'grow' }),
+      h('button', { type: 'button', class: 'switch', onclick: () => show('profile') }, 'Profile'),
+    ),
+    thread,
     h(
       'div',
-      { class: 'stack' },
-      h(
-        'p',
-        { class: 'help' },
-        `${can.model.label} writes the profile. The app itself reads PDFs, links and pasted text. ${can.why} What you add is used for this and not kept.`,
-      ),
-      h('h2', null, current ? '1. Add what is new' : '1. Add what you have'),
-      h(
-        'label',
-        { class: 'field' },
-        h('span', null, can.pictures ? 'PDFs or pictures' : 'PDFs'),
-        files,
-        h('span', { class: 'help' }, 'An old CV, certificates, a LinkedIn profile saved as PDF.'),
-      ),
+      { class: 'composerwrap' },
+      problemHost,
       h(
         'div',
-        { class: 'field' },
-        h('span', { class: 'field-title' }, 'Text'),
-        pasted,
-        h('div', { class: 'row' }, h('button', { type: 'button', onclick: addText }, 'Add text')),
-      ),
-      h(
-        'div',
-        { class: 'field' },
-        h('span', { class: 'field-title' }, 'Link'),
-        link,
+        { class: 'composer' },
+        chips,
+        linkRow,
+        say,
         h(
           'div',
-          { class: 'row' },
-          h('button', { type: 'button', onclick: addLink }, 'Add link'),
+          { class: 'tools' },
           h(
-            'span',
-            { class: 'help' },
-            'The app opens the page and reads it. Pages that need you signed in cannot be read.',
+            'button',
+            {
+              type: 'button',
+              class: 'tool',
+              title: can.pictures ? 'Add PDFs or pictures' : 'Add PDFs',
+              'aria-label': can.pictures ? 'Add PDFs or pictures' : 'Add PDFs',
+              disabled: !can.model,
+              onclick: () => picker.click(),
+            },
+            '+',
           ),
+          h(
+            'button',
+            { type: 'button', class: 'tool text', disabled: !can.model, onclick: () => toggleLink() },
+            'Link',
+          ),
+          h('span', { class: 'grow' }),
+          sendButton,
         ),
+        picker,
       ),
-      materialHost,
-      h('h2', null, '2. Answer its questions'),
-      h(
-        'p',
-        { class: 'help' },
-        'It asks about one missing thing at a time. Say "skip" when you do not want to answer. It only uses what you give it.',
-      ),
-      chatHost,
-      problemHost,
-      say,
-      h('div', { class: 'row' }, sendButton, h('span', { class: 'help' }, 'Ctrl+Enter sends.')),
+      can.model
+        ? h(
+            'p',
+            { class: 'fineprint' },
+            `The app reads PDFs, links and long pasted text itself and keeps none of it. ${can.short}`,
+          )
+        : null,
     ),
-    formHost,
   );
+  const profilePane = h(
+    'aside',
+    { class: 'profilepane', 'aria-label': 'Your profile' },
+    h(
+      'header',
+      { class: 'panehead' },
+      h('button', { type: 'button', class: 'switch', onclick: () => show('chat') }, '← Chat'),
+      h('h2', null, 'Profile'),
+      panelStatus,
+      h('span', { class: 'grow' }),
+      undoButton,
+      saveButton,
+    ),
+    panelBody,
+  );
+
+  fill(root, chatPane, profilePane);
+  // On a narrow screen one side shows at a time: the profile first when there is one to read.
+  show(current || !can.model ? 'profile' : 'chat');
+  drawThread();
+  drawComposer();
+  drawPanel();
+  return root;
 }
+
+const EXAMPLE = `{
+  "identity": { "name": "", "location": "", "headline": "", "email": "", "phone": "", "linkedin": "" },
+  "experience": [
+    { "type": "employment", "organization": "", "role": "", "startDate": "2021-03", "endDate": null, "description": ["What you did"] }
+  ],
+  "education": [
+    { "institution": "", "title": "", "status": "completed", "startDate": "2015", "endDate": "2019" }
+  ],
+  "skills": [{ "category": "Languages", "items": ["TypeScript"] }],
+  "languages": [{ "language": "English", "level": "C1" }]
+}`;

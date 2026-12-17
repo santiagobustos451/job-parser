@@ -85,13 +85,14 @@ export const MANUAL = {
   },
   profile: {
     how: [
-      'Open Your CV and press Update it with AI. With no CV saved yet, the builder is already open.',
-      'Add what you have: a PDF, pasted text or a link. Each one shows how much was read, or what went wrong.',
-      'Press Build my profile (or Add it to the profile). The AI answers on the left and the profile appears on the right.',
+      'Open Your CV. The chat is on the left and your profile on the right; on a narrow screen the Profile and Chat buttons switch between them.',
+      'Add what you have in the message box: + for a PDF, Link for a page, or paste. A pasted link or a long pasted text becomes an attachment that shows how much was read, or what went wrong. You can also drop files on the chat.',
+      'Write a message or just press the arrow (Enter sends, Shift+Enter starts a new line). The AI answers in the chat and the profile beside it changes.',
       'Answer its questions one at a time, or write "skip". You can also ask for changes, such as "add my new job at…".',
-      'Correct any field on the right by hand, then press Save profile. Nothing replaces your CV before that.',
+      'In the profile, click a job or study to open it and correct any field by hand. + Add starts a new one and × removes one.',
+      'Press Save profile. Nothing replaces your CV before that, and Undo changes goes back to what was saved.',
     ],
-    tip: 'The app reads PDFs, links and text itself, and what you add is not kept. By default the AI never sees your email, phone or links: the app takes them out and fills those fields itself, and pictures cannot be used. Settings, Privacy changes that. A scanned PDF has no text to read: add its pages as pictures or paste the text. "Upload a JSON file instead" is still there for a ready-made file.',
+    tip: 'The app reads PDFs, links and text itself, and what you add is not kept. By default the AI never sees your email, phone or links: the app takes them out and fills those fields itself, and pictures cannot be used. Settings, Privacy changes that. A scanned PDF has no text to read: add its pages as pictures or paste the text. "Upload a JSON file instead", at the bottom of the profile, is still there for a ready-made file.',
   },
   settings: {
     how: [

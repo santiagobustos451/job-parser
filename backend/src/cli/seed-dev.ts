@@ -1,13 +1,14 @@
-// Dev-only seed: loads the author's master CV and sample targets into the DB,
+// Dev-only seed: loads a master CV from data/cv-seed.json (your own file, never committed) and sample targets into the DB,
 // and the cheap LLM from LLM_* env vars if present. Skips anything already set.
 //   node --env-file-if-exists=.env src/cli/seed-dev.ts
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { runMigrations } from '../db/migrate.ts';
 import { DB_PATH, close } from '../db/client.ts';
 import { getProfile, saveProfile } from '../db/repos/profile.ts';
 import { getSettings, setLlmSlots } from '../db/repos/settings.ts';
 import { addModel } from '../domain/llm-models.ts';
 import { createTarget, getTarget } from '../db/repos/targets.ts';
-import { profile } from '../data/master-profile.ts';
 import { seedTargets } from './seed-dev-data.ts';
 import { parseTargetInput } from '../domain/targets.ts';
 import { slugify } from '../domain/text.ts';
@@ -16,8 +17,15 @@ import { validateMasterProfile } from '../domain/cv/validate.ts';
 async function main() {
   await runMigrations(DB_PATH);
 
-  if (!getProfile()) {
-    const result = validateMasterProfile(profile);
+  const seedCv = join(import.meta.dirname, '..', '..', 'data', 'cv-seed.json');
+  if (!getProfile() && !existsSync(seedCv)) {
+    console.log(
+      'No data/cv-seed.json, so no CV was loaded. Build one in the app (Your CV).',
+    );
+  } else if (!getProfile()) {
+    const result = validateMasterProfile(
+      JSON.parse(readFileSync(seedCv, 'utf8')),
+    );
     if (!result.ok) {
       throw new Error(`Seed CV invalid: ${JSON.stringify(result.errors)}`);
     }

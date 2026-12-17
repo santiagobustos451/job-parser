@@ -4,7 +4,7 @@
 # the daily search.
 #
 #   ./setup.sh                  install and prepare the database
-#   ./setup.sh --seed           also load the author's CV and targets (dev seed)
+#   ./setup.sh --seed           also load data/cv-seed.json (if you have one) and sample targets (dev seed)
 #   ./setup.sh --daily 09:00    also run the daily search every day at that time
 #   ./setup.sh --remove-daily   stop the daily search
 #

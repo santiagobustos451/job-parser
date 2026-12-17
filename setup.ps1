@@ -3,7 +3,7 @@
 # the daily search.
 #
 #   powershell -ExecutionPolicy Bypass -File setup.ps1
-#   powershell -ExecutionPolicy Bypass -File setup.ps1 -Seed            also load the author's CV and targets (dev seed)
+#   powershell -ExecutionPolicy Bypass -File setup.ps1 -Seed            also load data/cv-seed.json (if you have one) and sample targets (dev seed)
 #   powershell -ExecutionPolicy Bypass -File setup.ps1 -DailyAt 09:00   also run the daily search every day at that time
 #   powershell -ExecutionPolicy Bypass -File setup.ps1 -RemoveDaily     stop the daily search
 #

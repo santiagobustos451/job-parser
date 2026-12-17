@@ -49,7 +49,7 @@ npm test               # node --test (domain unit tests + API integration tests 
 npm run format         # prettier write (.prettierrc: singleQuote)
 npm start              # API on 127.0.0.1:3001 (--port, --origin <frontend origin>); runs migrations on boot
 npm run db:migrate
-npm run seed:dev       # dev only: loads the author's CV + sample targets, and the cheap LLM from LLM_* in backend/.env
+npm run seed:dev       # dev only: loads data/cv-seed.json (your own CV, if the file is there) + sample targets, and the cheap LLM from LLM_* in backend/.env
 npm run search -- [--target <id>] [--no-scrape]   # testing CLI, same code path as POST /api/searches
 npm run search:daily -- [--no-search] [--dry-run]  # search all enabled targets, then send the Telegram digest of new jobs
 npm run extension:sign -- [--pack-only]  # sign the browser extension with Mozilla (asks for the API key) and save extension/dist/*.xpi
@@ -91,7 +91,7 @@ src/runs/draft-document.ts    one CV or cover letter through a model; domain/doc
 src/db/                       client.ts (getDb, transaction), migrate.ts, migrations/, repos/*.ts (one per table group)
 src/types/                    master-profile, target, settings
 src/cli/                      search.ts, seed-dev.ts, seed-dev-data.ts, lib/helpers.ts
-src/data/master-profile.ts    REAL personal data, dev seed only
+data/cv-seed.json             REAL personal data (gitignored): the CV `seed:dev` loads, when the file is there
 data/jobs.db                  operational DB (gitignored)
 ```
 
@@ -148,7 +148,7 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 - Never edit or delete `data/jobs.db`, `-wal`, `-shm` by hand.
 - Never edit existing files in `src/db/migrations/`.
 - Never read, print, or commit `backend/.env`. Do not hard-code keys, URLs, or model names.
-- `src/data/master-profile.ts` is real personal data. Do not copy it into tests, docs, commits, or examples. Use fake data.
+- `data/cv-*.json` (the dev seed's `cv-seed.json` included) is real personal data and gitignored. Do not copy it into tests, docs, commits, or examples. Use fake data (`src/fixtures.ts`).
 - Never bypass the boundaries above.
 
 ## Ask first

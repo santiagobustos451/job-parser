@@ -498,3 +498,180 @@ test(
     await page.close();
   },
 );
+
+test(
+  'filler: one field is answered from a question the user gives',
+  { skip },
+  async () => {
+    let model = true;
+    const { page, sent, fill } = await open('tricky', (message) => {
+      if (message.type !== 'form-draft') return null;
+      return model
+        ? {
+            ok: true,
+            answers: Object.fromEntries(
+              message.questions!.map((q) => [q.key, `About: ${q.label}`]),
+            ),
+          }
+        : {
+            ok: false,
+            error: 'No writing model is set. Add one in settings first.',
+          };
+    });
+    const one = page.getByRole('button', { name: 'Answer one field…' });
+    const question = page.getByLabel('The question this field answers');
+    const answer = async (id: string, text: string) => {
+      await page.locator(`#${id}`).focus();
+      await one.click();
+      await question.fill(text);
+      await page.getByRole('button', { name: 'Answer it' }).click();
+      await idle(page);
+    };
+    await fill();
+    // No field was clicked yet: the filler moving around does not count.
+    await one.click();
+    await page.getByText('Click into the answer box on the page').waitFor();
+
+    await page.locator('#vague').focus();
+    await one.click();
+    await page.getByText('The page calls it: Level').waitFor();
+    await page.getByRole('button', { name: 'Answer it' }).click();
+    await page.getByText('Paste or type the question first').waitFor();
+    // A question the saved answers cover needs no model.
+    await question.fill('What is your English level?');
+    await page.getByRole('button', { name: 'Answer it' }).click();
+    await idle(page);
+    assert.equal(await value(page, 'vague'), 'C2');
+    assert.ok(!sent.some((m) => m.type === 'form-draft'));
+
+    // One nothing covers is written by the model, also over what was there.
+    await answer('degree', 'Team values');
+    assert.equal(await value(page, 'degree'), 'About: Team values');
+    await page.locator('#degree').focus();
+    await one.click();
+    await page.getByText('What is in the field now will be replaced').waitFor();
+    await question.fill('Favourite tool');
+    await page.getByRole('button', { name: 'Answer it' }).click();
+    await idle(page);
+    assert.equal(await value(page, 'degree'), 'About: Favourite tool');
+    assert.deepEqual(
+      sent
+        .filter((m) => m.type === 'form-draft')
+        .flatMap((m) => m.questions!.map((q) => q.label)),
+      ['Team values', 'Favourite tool'],
+    );
+    // Filling again asks with the user's question, not the page's label.
+    await page.locator('#degree').fill('');
+    await fill();
+    const again = sent.findLast((m) => m.type === 'form-match')!.fields!;
+    assert.ok(again.some((f) => f.label === 'Favourite tool'));
+    assert.ok(!again.some((f) => f.label === 'Highest qualification obtained'));
+
+    // Private fields stay with the user, whatever the question says.
+    const drafts = sent.filter((m) => m.type === 'form-draft').length;
+    await answer('user', 'Password');
+    await page.getByText('Nothing was filled in: private').waitFor();
+    assert.equal(await value(page, 'user'), '');
+    assert.equal(sent.filter((m) => m.type === 'form-draft').length, drafts);
+
+    // A request that fails says why.
+    model = false;
+    await answer('company', 'What do you like most about your work?');
+    await page.getByText('No writing model is set').waitFor();
+    assert.equal(await value(page, 'company'), '');
+    await page.close();
+  },
+);
+
+test(
+  'filler: a written answer for one field needs a job',
+  { skip },
+  async () => {
+    const { page, sent } = await open('english');
+    await page.evaluate(
+      `window.startFill({ type: 'form-start', jobId: null, jobTitle: '' }, null, () => {})`,
+    );
+    await idle(page);
+    await page.locator('#why').focus();
+    await page.getByRole('button', { name: 'Answer one field…' }).click();
+    await page
+      .getByLabel('The question this field answers')
+      .fill('Why this company?');
+    await page.getByRole('button', { name: 'Answer it' }).click();
+    await page.getByText('A written answer needs a job').waitFor();
+    assert.ok(!sent.some((m) => m.type === 'form-draft'));
+    await page.close();
+  },
+);
+
+test(
+  'filler: typing in the panel works on pages with their own key shortcuts',
+  { skip },
+  async () => {
+    const { page, sent, fill } = await open('english', (message) =>
+      message.type === 'form-draft'
+        ? { ok: true, answers: { [message.questions![0]!.key]: 'Written.' } }
+        : null,
+    );
+    // Such pages see the panel as "not a text box" and take the letters.
+    await page.evaluate(`for (const type of ['keydown', 'keypress', 'keyup']) {
+      for (const capture of [true, false]) {
+        document.addEventListener(type, (event) => {
+          if (!event.target.matches('input, textarea')) event.preventDefault();
+        }, capture);
+      }
+    }`);
+    await fill();
+    await page.locator('#why').focus();
+    await page.getByRole('button', { name: 'Answer one field…' }).click();
+    const question = page.getByLabel('The question this field answers');
+    await question.focus();
+    await page.keyboard.type('Why us?');
+    assert.equal(await question.inputValue(), 'Why us?');
+    // Nor may the page stop a click from putting the cursor back in the box.
+    await page.evaluate(`for (const type of ['pointerdown', 'mousedown', 'selectstart']) {
+      document.addEventListener(type, (event) => {
+        if (!event.target.matches('input, textarea, label')) event.preventDefault();
+      }, true);
+    }`);
+    await page.locator('#why').click();
+    const at = (await question.boundingBox())!;
+    await page.mouse.click(at.x + at.width - 30, at.y + 12);
+    await page.keyboard.type(' Yes.');
+    assert.equal(await question.inputValue(), 'Why us? Yes.');
+    await page.keyboard.press('Control+Enter');
+    await idle(page);
+    assert.equal(await value(page, 'why'), 'Written.');
+    assert.equal(sent.at(-1)!.questions![0]!.label, 'Why us? Yes.');
+    await page.close();
+  },
+);
+
+test(
+  'filler: the one-field box keeps its text and follows the clicked field',
+  { skip },
+  async () => {
+    const { page, fill } = await open('tricky');
+    await fill();
+    await page.locator('#degree').focus();
+    await page.getByRole('button', { name: 'Answer one field…' }).click();
+    const question = page.getByLabel('The question this field answers');
+    await question.fill('What is your English level?');
+    // Typing in the page redraws the panel: the box keeps its text and takes no cursor.
+    await page.locator('#react').focus();
+    await page.getByText('The page calls it: Years using React').waitFor();
+    await page.keyboard.type('12', { delay: 50 });
+    await page.waitForTimeout(500);
+    assert.equal(await value(page, 'react'), '12');
+    assert.equal(await page.evaluate('document.activeElement.id'), 'react');
+    assert.equal(await question.inputValue(), 'What is your English level?');
+    // The field clicked last is the one that gets the answer.
+    await page.locator('#vague').focus();
+    await page.getByText('The page calls it: Level').waitFor();
+    await page.getByRole('button', { name: 'Answer it' }).click();
+    await idle(page);
+    assert.equal(await value(page, 'vague'), 'C2');
+    assert.equal(await value(page, 'degree'), '');
+    await page.close();
+  },
+);

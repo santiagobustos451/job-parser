@@ -19,6 +19,10 @@
   const keys = new WeakMap();
   /** key -> which past job or degree a field is about; kept when the page is read again. */
   const notes = new Map();
+  /** key -> the question the user gave a field the page labels badly or not at all. */
+  const labels = new Map();
+  /** The field the user last clicked into, for "Answer one field". */
+  let lastField = null;
   let nextKey = 1;
   let state = null;
   /** Lists someone chose from, so their first option is a choice and not just the default. */
@@ -26,6 +30,24 @@
   /** Search lists the filler answered: many leave their text box empty. */
   const pickedLists = new WeakSet();
   document.addEventListener('change', (event) => event.isTrusted && chosen.add(event.composedPath()[0]), true);
+  document.addEventListener(
+    'focusin',
+    (event) => {
+      const el = event.composedPath()[0];
+      // Not the focus the filler itself moves around while it works, nor the panel's own boxes.
+      if (!event.isTrusted || state?.busy || !(el instanceof Element) || event.composedPath().includes(host)) return;
+      if (!el.matches('input, select, textarea, [role="combobox"]')) return;
+      lastField = el;
+      // An open "Answer one field" box follows the field the user clicks into.
+      const key = state?.one && keyAt(el);
+      if (key && key !== state.one) {
+        state.one = key;
+        state.oneNote = '';
+        draw();
+      }
+    },
+    true,
+  );
 
   // --- Reading the page ---
 
@@ -273,7 +295,9 @@
         });
       }
     }
-    for (const [key, field] of fields) Object.assign(field, notes.get(key));
+    for (const [key, field] of fields) {
+      Object.assign(field, notes.get(key), labels.has(key) ? { label: labels.get(key) } : null);
+    }
     return fields;
   }
 
@@ -552,7 +576,8 @@
   document.addEventListener(
     'input',
     (event) => {
-      if (!event.isTrusted) return;
+      // Typing in the panel's own boxes must not redraw it and empty them.
+      if (!event.isTrusted || event.composedPath().includes(host)) return;
       clearTimeout(redraw);
       redraw = setTimeout(() => state && !state.busy && host?.isConnected && draw(), 300);
     },
@@ -639,6 +664,77 @@
     }
   }
 
+  /** One round for these fields: what code alone can place, then what the everyday model works out. */
+  async function work(empty, replace = false) {
+    const asking = new Set(empty.map(([key]) => key));
+    for (const [, field] of empty.slice(0, 100)) {
+      const [el] = field.elements;
+      if (field.kind !== 'combobox' || el instanceof HTMLSelectElement) continue;
+      field.options = new Map((await peek(el)).map((text) => [text, el]));
+    }
+    const filled = [...fields]
+      .filter(([key, field]) => blockOf(nameOf(field.elements[0])) && !isEmpty(field) && !asking.has(key))
+      .map(([key, field]) => ({
+        key,
+        name: nameOf(field.elements[0]),
+        label: field.label,
+        value: shownIn(field).slice(0, 300),
+      }))
+      .filter((f) => f.value)
+      .slice(0, 200);
+    const match = await ask({
+      type: 'form-match',
+      jobId: state.jobId,
+      fields: empty.map(([key, field]) => describe(key, field)),
+      filled,
+    });
+    if (!match.notes) {
+      state.error =
+        'The app is an older version than this extension. Press Stop, then Start in its window, and fill again';
+    }
+    for (const { key, short, note } of match.notes ?? []) {
+      const field = fields.get(key);
+      if (!field) continue;
+      notes.set(key, { short, note });
+      Object.assign(field, { short, note });
+      if (state.written.has(key)) state.written.get(key).label = titleOf(field);
+    }
+    for (const { key, value } of match.wrong ?? []) {
+      const field = fields.get(key);
+      state.wrong.set(key, { label: titleOf(field), reason: `${shownIn(field)}; your CV says ${value}`, value });
+      outline(field, COLORS.needs, 'dashed');
+    }
+    for (const { key, reason, hint } of match.left) leave(key, reason, hint);
+    for (const key of match.reusable ?? []) state.reusable.add(key);
+    for (const key of match.open) state.open.set(key, { label: titleOf(fields.get(key)) });
+    for (const key of match.unknown) leave(key, 'not a question the app knows');
+    await apply(match.fills, replace);
+
+    // A past job's description is for the writing model, not a question to work out.
+    const asked = empty
+      .filter(([key, f]) => match.unknown.includes(key) || (match.open.includes(key) && !f.note))
+      .map(([key, field]) => describe(key, field));
+    if (asked.length > 0) {
+      state.busy = 'Working out the other fields…';
+      draw();
+      const { fills, about } = await ask({ type: 'form-recognize', fields: asked });
+      await apply(fills, replace);
+      for (const item of about ?? []) {
+        const field = fields.get(item.key);
+        if (state.left.has(item.key) && field && isEmpty(field)) {
+          if (item.someoneElse) {
+            state.left.delete(item.key);
+            state.others.set(item.key, { label: field.label });
+            outline(field, COLORS.none);
+            continue;
+          }
+          leave(item.key, `seems to ask for: ${item.about}`, item.hint);
+        }
+      }
+    }
+    return match;
+  }
+
   async function start({ jobId, jobTitle }) {
     if (state?.busy) return;
     const local = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -681,71 +777,7 @@
         const empty = [...fields].filter(([key, field]) => !seen.has(key) && isEmpty(field)).slice(0, 200);
         if (empty.length === 0 && (pass > 0 || fields.size === 0)) break;
         for (const [key] of empty) seen.add(key);
-        for (const [, field] of empty.slice(0, 100)) {
-          const [el] = field.elements;
-          if (field.kind !== 'combobox' || el instanceof HTMLSelectElement) continue;
-          field.options = new Map((await peek(el)).map((text) => [text, el]));
-        }
-        const filled = [...fields]
-          .filter(([, field]) => blockOf(nameOf(field.elements[0])) && !isEmpty(field))
-          .map(([key, field]) => ({
-            key,
-            name: nameOf(field.elements[0]),
-            label: field.label,
-            value: shownIn(field).slice(0, 300),
-          }))
-          .filter((f) => f.value)
-          .slice(0, 200);
-        const match = await ask({
-          type: 'form-match',
-          jobId,
-          fields: empty.map(([key, field]) => describe(key, field)),
-          filled,
-        });
-        if (!match.notes) {
-          state.error =
-            'The app is an older version than this extension. Press Stop, then Start in its window, and fill again';
-        }
-        for (const { key, short, note } of match.notes ?? []) {
-          const field = fields.get(key);
-          if (!field) continue;
-          notes.set(key, { short, note });
-          Object.assign(field, { short, note });
-          if (state.written.has(key)) state.written.get(key).label = titleOf(field);
-        }
-        for (const { key, value } of match.wrong ?? []) {
-          const field = fields.get(key);
-          state.wrong.set(key, { label: titleOf(field), reason: `${shownIn(field)}; your CV says ${value}`, value });
-          outline(field, COLORS.needs, 'dashed');
-        }
-        for (const { key, reason, hint } of match.left) leave(key, reason, hint);
-        for (const key of match.reusable ?? []) state.reusable.add(key);
-        for (const key of match.open) state.open.set(key, { label: titleOf(fields.get(key)) });
-        for (const key of match.unknown) leave(key, 'not a question the app knows');
-        await apply(match.fills);
-
-        // A past job's description is for the writing model, not a question to work out.
-        const asked = empty
-          .filter(([key, f]) => match.unknown.includes(key) || (match.open.includes(key) && !f.note))
-          .map(([key, field]) => describe(key, field));
-        if (asked.length > 0) {
-          state.busy = 'Working out the other fields…';
-          draw();
-          const { fills, about } = await ask({ type: 'form-recognize', fields: asked });
-          await apply(fills);
-          for (const item of about ?? []) {
-            const field = fields.get(item.key);
-            if (state.left.has(item.key) && field && isEmpty(field)) {
-              if (item.someoneElse) {
-                state.left.delete(item.key);
-                state.others.set(item.key, { label: field.label });
-                outline(field, COLORS.none);
-                continue;
-              }
-              leave(item.key, `seems to ask for: ${item.about}`, item.hint);
-            }
-          }
-        }
+        await work(empty);
       }
     } catch (error) {
       state.error = String(error?.message ?? error);
@@ -783,6 +815,7 @@
         };
       });
     state.redo = null;
+    typed.redo = '';
     state.busy = 'Writing your answers. This can take a minute…';
     state.error = '';
     draw();
@@ -805,10 +838,66 @@
       if (chosenKeys && drafts.length < questions.length) {
         state.error = pointer
           ? 'The text was left as it was: your CV does not cover what you asked for'
-          : 'Some texts were left as they were: your CV does not cover them';
+          : questions.every(({ key }) => isEmpty(fields.get(key)))
+            ? 'Nothing was written: your CV does not answer this'
+            : 'Some texts were left as they were: your CV does not cover them';
       }
       // Anything still open was answered by the user meanwhile.
       for (const { key } of drafts) state.open.delete(key);
+    } catch (error) {
+      state.error = String(error?.message ?? error);
+    }
+    state.busy = '';
+    draw();
+  }
+
+  // --- One field, with the question the user gives ---
+
+  /** The key of the field this element belongs to, if the filler knows it. */
+  const keyAt = (el) => [...fields].find(([, f]) => f.elements.includes(el))?.[0] ?? null;
+
+  /** Opens the box for the field the user last clicked into. */
+  function pickField() {
+    readFields();
+    const key = lastField?.isConnected ? keyAt(lastField) : null;
+    state.one = key;
+    state.oneNote = '';
+    state.redo = null;
+    typed.one = '';
+    refocus = 'one';
+    state.error = key ? '' : 'Click into the answer box on the page first, then press "Answer one field…"';
+    draw();
+  }
+
+  /** Fills one field as if the page had asked `label`: same steps as the whole form, then a draft. */
+  async function answerOne(key, label) {
+    const field = fields.get(key);
+    const groups = [state.filled, state.check, state.unsure, state.left, state.others, state.open, state.written];
+    state.one = null;
+    typed.one = '';
+    state.error = '';
+    state.busy = 'Answering that field…';
+    draw();
+    try {
+      labels.set(key, label);
+      field.label = label;
+      for (const group of [...groups, state.wrong, state.saved, state.reusable]) group.delete(key);
+      for (const el of field.elements) (frameOf(el) ?? el).style.outline = '';
+      const match = await work([[key, field]], true);
+      const done = [state.filled, state.check, state.unsure].some((group) => group.has(key));
+      // A question no rule or saved answer covers still gets a draft: the user asked for one.
+      const toWrite =
+        !done &&
+        ['text', 'textarea'].includes(field.kind) &&
+        (state.open.has(key) || (match.unknown.includes(key) && state.left.has(key)));
+      if (toWrite && !state.jobId) {
+        state.error = 'A written answer needs a job: choose it in the extension, fill again and try once more';
+      } else if (toWrite) {
+        await writeDrafts([key]);
+      } else if (!done) {
+        const why = state.others.has(key) ? "it asks for someone else's details" : state.left.get(key)?.reason;
+        state.error = `Nothing was filled in: ${why ?? 'the app has no answer for this'}`;
+      }
     } catch (error) {
       state.error = String(error?.message ?? error);
     }
@@ -866,6 +955,30 @@
 
   let host = null;
   let panel = null;
+  /** What Ctrl+Enter does in the panel's text box that has the cursor. */
+  let sendBox = null;
+  /** What is typed in the panel's text boxes, kept while the panel is drawn again. */
+  const typed = { one: '', redo: '' };
+  /** The text box that gets the cursor at the next drawing. */
+  let refocus = null;
+
+  // Keys and mouse presses in the panel never reach the page. From outside the panel does not
+  // look like a text box, so pages take the letters as shortcuts, or cancel the press that
+  // would put the cursor in it. Clicks go on: the panel's buttons listen to them.
+  const SHIELDED = ['keydown', 'keypress', 'keyup', 'pointerdown', 'mousedown', 'pointerup', 'mouseup'];
+  for (const type of [...SHIELDED, 'selectstart', 'touchstart', 'touchend', 'focusin']) {
+    window.addEventListener(
+      type,
+      (event) => {
+        if (!host || !event.composedPath().includes(host)) return;
+        event.stopPropagation();
+        if (type === 'keydown' && event.key === 'Enter' && (event.ctrlKey || event.metaKey) && event.isTrusted) {
+          sendBox?.();
+        }
+      },
+      true,
+    );
+  }
 
   function make(tag, props = {}, ...children) {
     const el = document.createElement(tag);
@@ -887,25 +1000,30 @@
     el?.focus({ preventScroll: true });
   }
 
+  /** A text box of the panel. It keeps its text, and the cursor if it had it, when the panel is drawn again. */
+  function textBox(id, label, props, send) {
+    const box = make('textarea', { rows: 3, ...props, value: typed[id] });
+    box.setAttribute('aria-label', label);
+    box.dataset.box = id;
+    box.addEventListener('input', () => (typed[id] = box.value));
+    box.addEventListener('focus', () => (sendBox = send));
+    if (refocus === id) setTimeout(() => box.focus(), 0);
+    return box;
+  }
+
   /** The box where the user says what a written answer should change. */
   function redoBox(key) {
-    const pointer = make('textarea', {
-      rows: 3,
-      maxLength: 500,
-      placeholder: 'For example: talk about my other project instead',
-    });
-    pointer.setAttribute('aria-label', 'What should change in this answer');
     const send = () => {
-      const text = pointer.value.trim();
+      const text = typed.redo.trim();
       if (text) writeDrafts([key], text);
       else pointer.focus();
     };
-    // Keys typed here are not for the page's own shortcuts.
-    pointer.addEventListener('keydown', (event) => {
-      event.stopPropagation();
-      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && event.isTrusted) send();
-    });
-    setTimeout(() => pointer.focus(), 0);
+    const pointer = textBox(
+      'redo',
+      'What should change in this answer',
+      { maxLength: 500, placeholder: 'For example: talk about my other project instead' },
+      send,
+    );
     return make(
       'div',
       { className: 'redo' },
@@ -916,6 +1034,49 @@
         button('Write it again', send, 'main'),
         button('Cancel', () => {
           state.redo = null;
+          typed.redo = '';
+          draw();
+        }),
+      ),
+    );
+  }
+
+  /** The box where the user gives the question of the field they clicked into. */
+  function oneBox(key) {
+    const field = fields.get(key);
+    const send = () => {
+      const text = typed.one.replace(/\s+/g, ' ').trim();
+      if (text) return answerOne(key, text);
+      // Said in the box itself: the top of the panel may be out of sight.
+      state.oneNote = 'Paste or type the question first';
+      refocus = 'one';
+      draw();
+    };
+    const question = textBox(
+      'one',
+      'The question this field answers',
+      { maxLength: 600, placeholder: 'Paste or type the question, for example: Why do you want this job?' },
+      send,
+    );
+    const name = titleOf(field);
+    return make(
+      'section',
+      { className: 'redo' },
+      make('h2', { textContent: 'Answer one field' }),
+      make('small', {
+        textContent: name
+          ? `${labels.has(key) ? 'You called it' : 'The page calls it'}: ${name.length > 90 ? `${name.slice(0, 88)}…` : name}`
+          : 'The page gives this field no label.',
+      }),
+      isEmpty(field) ? null : make('small', { textContent: 'What is in the field now will be replaced.' }),
+      question,
+      state.oneNote ? make('small', { className: 'err', textContent: state.oneNote }) : null,
+      make(
+        'div',
+        { className: 'row' },
+        button('Answer it', send, 'main'),
+        button('Cancel', () => {
+          state.one = null;
           draw();
         }),
       ),
@@ -950,6 +1111,8 @@
                 'Change it…',
                 () => {
                   state.redo = key;
+                  typed.redo = '';
+                  refocus = 'redo';
                   draw();
                 },
                 'save',
@@ -994,6 +1157,10 @@
           ? button(label, () => attach(which))
           : null;
     const done = state.filled.size + state.check.size + state.unsure.size;
+    sendBox = null;
+    // Drawing again, for instance while the user types in the page, keeps the place and the cursor.
+    refocus ??= panel.activeElement?.dataset.box ?? null;
+    const top = state.one || state.redo ? (panel.querySelector('.box')?.scrollTop ?? 0) : 0;
     panel.replaceChildren(
       make('style', { textContent: STYLE }),
       make(
@@ -1047,15 +1214,19 @@
           : null,
         list('Needs you', COLORS.needs, state.left, true),
         list("Other people's details, left empty", COLORS.none, state.others),
+        state.one && fields.has(state.one) ? oneBox(state.one) : null,
         make(
           'div',
           { className: 'row' },
           state.jobId ? attachButton('resume', 'Attach CV') : null,
           state.jobId ? attachButton('coverLetter', 'Attach cover letter') : null,
           button('Fill again', () => start({ jobId: state.jobId, jobTitle: state.jobTitle })),
+          state.one ? null : button('Answer one field…', pickField),
         ),
       ),
     );
+    panel.querySelector('.box').scrollTop = top;
+    refocus = null;
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, reply) => {

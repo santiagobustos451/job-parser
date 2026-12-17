@@ -251,6 +251,15 @@ export const MANUAL = {
     how: ['Type something different in a filled field.', 'Press Fill again in the panel.'],
     tip: 'Use Fill again whenever a page shows new fields after you answer something.',
   },
+  onefield: {
+    how: [
+      'Fill in the form first, so the panel is open.',
+      'Click into the answer box on the page, the one the extension got wrong or left empty.',
+      'Press "Answer one field…" at the bottom of the panel.',
+      'Paste or type the question as you read it, for example "What is your English level?", and press Answer it.',
+    ],
+    tip: 'It answers from your details and saved answers first. If they do not cover the question, the AI writes an answer from your CV; that needs a job chosen in the extension. What was in the field is replaced. While the box is open, clicking into another field moves it to that field and keeps what you typed. Passwords and personal questions are still left to you.',
+  },
   capture: {
     how: [
       'Open the Launch pad and press a search, or press Alt+Shift+N for the next one.',
@@ -294,6 +303,7 @@ export const MANUAL = {
       'Go through "⚠ Not sure about these" and "Check these" in the panel, pressing each name to jump to it.',
       'Correct what is wrong directly in the form.',
       'Answer what is under "Needs you", and press "Save this answer" on the ones that will come up again.',
+      'If a field was read wrongly or not at all, click into it, press "Answer one field…" in the panel and paste its question.',
     ],
     tip: 'Pay counts as monthly, and in gross pesos when a Spanish form names no currency.',
   },

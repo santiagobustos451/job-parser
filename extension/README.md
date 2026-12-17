@@ -25,7 +25,8 @@ A browser extension for Firefox (140 or newer) and Chrome. It reads the job page
 3. Green fields come from your details. Orange ones need a check, and a dashed orange line with a ⚠ in the panel means the app had to guess. Red ones are left for you, and the panel says why.
 4. **Write drafts** asks the writing model to answer the open questions. **Attach CV** and **Attach cover letter** add the PDFs written for that job. **Use my CV's dates** and **Rewrite** change dates and texts that were already on the page, such as those from a site's own CV import; nothing already filled in changes without one of them.
 5. When you answer a question yourself, **Save this answer** keeps it for other forms. It is offered only for questions other companies may ask too.
-6. Read everything and send it yourself, then press **I sent it** in the extension to log it.
+6. When a field was read wrongly or not at all, click into it on the page, press **Answer one field…** in the panel and paste or type its question. It is answered like any other field: from your details and saved answers, else by the everyday model, else with a draft by the writing model (which needs a job chosen). What was in the field is replaced, and **Fill again** keeps using your question for it.
+7. Read everything and send it yourself, then press **I sent it** in the extension to log it.
 
 When a form has steps, as HiringRoom's do, fill each one in turn (**Alt+Shift+F** again). Pay counts as monthly unless the question says otherwise; a question in Spanish that names no currency is answered in gross pesos.
 

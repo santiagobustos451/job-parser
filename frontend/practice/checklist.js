@@ -204,6 +204,13 @@ const SECTIONS = [
         link: ['Open the tricky form', '/practice/tricky.html'],
       },
       {
+        id: 'onefield',
+        do: 'Click into the box under "Level", press "Answer one field…" in the panel, and give it the question "What is your English level?".',
+        expect:
+          'The box gets your English level. With an empty question it asks you for one, and it never fills in Password.',
+        link: ['Open the tricky form', '/practice/tricky.html'],
+      },
+      {
         id: 'blocks',
         do: 'Fill in the form about past jobs, then correct its dates and rewrite its text.',
         expect:

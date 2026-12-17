@@ -18,8 +18,8 @@ createServer(async (req, res) => {
   const allowed = file.startsWith(ROOT) && TYPES[extname(file)] && !file.endsWith('serve.js');
   try {
     if (!allowed) throw new Error('not served');
-    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] });
-    res.end(await readFile(file));
+    const body = await readFile(file);
+    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] }).end(body);
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
   }

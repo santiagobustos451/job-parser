@@ -1,33 +1,33 @@
 :root {
-  --chalk: #f5f6f8;
-  --panel: #ffffff;
-  --ink: #1a2233;
-  --slate: #5e6878;
-  --rule: #dce0e6;
-  --cobalt: #2b4bd6;
+  --chalk: #eceefa;
+  --panel: rgba(255, 255, 255, 0.72);
+  --ink: #191b23;
+  --slate: #4f5366;
+  --rule: rgba(67, 70, 84, 0.16);
+  --cobalt: #1f55d8;
   --cobalt-ink: #ffffff;
-  --high: #12805c;
-  --mid: #a8730f;
-  --low: #8a93a3;
-  --danger: #b3261e;
-  --wash: #eceef2;
-  --serif: Charter, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --high: #0a7d57;
+  --mid: #9a5300;
+  --low: #8b8fa1;
+  --danger: #ba1a1a;
+  --wash: rgba(31, 85, 216, 0.07);
+  --display: 'Segoe UI Variable Display', 'SF Pro Display', 'Inter', system-ui, sans-serif;
+  --sans: 'Segoe UI Variable Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --chalk: #12161f;
-    --panel: #181d29;
-    --ink: #e8ebf2;
-    --slate: #9aa4b5;
-    --rule: #2a3142;
-    --cobalt: #7d94ff;
-    --cobalt-ink: #0e1220;
-    --high: #3cc79a;
-    --mid: #e0a93d;
-    --low: #7c8598;
-    --danger: #ff8a80;
-    --wash: #1f2535;
+    --chalk: #0f1118;
+    --panel: rgba(255, 255, 255, 0.055);
+    --ink: #e6e6f2;
+    --slate: #a9adc4;
+    --rule: rgba(195, 197, 215, 0.14);
+    --cobalt: #b5c4ff;
+    --cobalt-ink: #00297b;
+    --high: #34d399;
+    --mid: #fbbf24;
+    --low: #7f8399;
+    --danger: #ffb4ab;
+    --wash: rgba(181, 196, 255, 0.08);
   }
 }
 * {
@@ -46,7 +46,7 @@ body {
 h1,
 h2,
 h3 {
-  font-family: var(--serif);
+  font-family: var(--display);
   font-weight: 600;
   margin: 0;
 }
@@ -100,7 +100,7 @@ a {
   height: 100vh;
 }
 .rail .brand {
-  font: 600 16px/24px var(--serif);
+  font: 600 16px/24px var(--display);
   padding: 0 10px 16px;
 }
 .rail a {
@@ -361,7 +361,7 @@ section.block {
 .steps li::before {
   counter-increment: step;
   content: counter(step);
-  font: 600 20px var(--serif);
+  font: 600 20px var(--display);
   color: var(--slate);
 }
 .steps li.done::before {
@@ -506,14 +506,14 @@ main:has(.matches) {
   color: var(--mid);
 }
 .score {
-  font: 600 18px/20px var(--serif);
+  font: 600 18px/20px var(--display);
   font-variant-numeric: tabular-nums;
   align-self: start;
   text-align: right;
   color: var(--slate);
 }
 .job .title {
-  font: 600 15px/20px var(--serif);
+  font: 600 15px/20px var(--display);
   margin-bottom: 2px;
   overflow-wrap: anywhere;
 }
@@ -722,7 +722,7 @@ th.num {
   flex-wrap: wrap;
 }
 .targets-list .name {
-  font: 600 16px var(--serif);
+  font: 600 16px var(--display);
 }
 .two {
   display: grid;
@@ -945,6 +945,238 @@ th.num {
 .option .help {
   margin: 0;
 }
+/* Search: one run as its stages in order, joined by a line down the left */
+.stages {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  max-width: 760px;
+}
+.stages > .stage {
+  position: relative;
+  padding: 0 0 24px 32px;
+}
+.stages > .stage:last-child {
+  padding-bottom: 0;
+}
+.stages > .stage::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 22px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--rule);
+}
+.stages > .stage.done::before {
+  background: var(--high);
+}
+.stages > .stage:last-child::before {
+  display: none;
+}
+.stages > .stage > .mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--rule);
+  background: var(--chalk);
+  font: 700 12px/16px var(--sans);
+  text-align: center;
+  color: var(--chalk);
+}
+.stages > .stage.done > .mark {
+  border-color: var(--high);
+  background: var(--high);
+}
+.stages > .stage.now > .mark {
+  border-color: var(--cobalt);
+  background: var(--cobalt);
+  box-shadow: inset 0 0 0 3px var(--chalk);
+}
+.stages > .stage.failed > .mark {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.stagehead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.stagehead .tag {
+  margin: 0;
+}
+.stages > .stage.now .stagehead .tag {
+  border-color: var(--cobalt);
+  color: var(--cobalt);
+}
+.stages > .stage.done .stagehead .tag {
+  border-color: var(--high);
+  color: var(--high);
+}
+.stages > .stage.failed .stagehead .tag {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.stages > .stage.todo h3 {
+  color: var(--slate);
+}
+.runlist {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+}
+.runlist > li {
+  padding: 8px 12px;
+  border-top: 1px solid var(--rule);
+}
+.runlist > li:first-child {
+  border-top: 0;
+}
+.runlist .dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rule);
+}
+.runlist .what {
+  color: var(--slate);
+}
+.runlist .ok .dot,
+.runlist .done .dot {
+  background: var(--high);
+}
+.runlist .empty .dot,
+.runlist .unavailable .dot {
+  background: var(--low);
+}
+.runlist .blocked .dot {
+  background: var(--mid);
+}
+.runlist .blocked .what {
+  color: var(--mid);
+}
+.runlist .failed .dot,
+.runlist .stopped .dot {
+  background: var(--danger);
+}
+.runlist .failed .what,
+.runlist .stopped .what {
+  color: var(--danger);
+}
+.runlist .reading .dot,
+.runlist .running .dot {
+  background: var(--cobalt);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cobalt) 25%, transparent);
+}
+.runlist .reading .what,
+.runlist .running .what {
+  color: var(--cobalt);
+  font-weight: 600;
+}
+.runlist .board {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) minmax(0, 1.2fr) 80px 150px;
+  gap: 12px;
+  align-items: center;
+}
+.runlist .board .figure,
+.runlist .board .side {
+  text-align: right;
+}
+.runlist .board .side {
+  color: var(--slate);
+  font-size: 13px;
+}
+.runlist .targetrun {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.targethead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.targethead .what {
+  margin-left: auto;
+}
+.runlist .pending,
+.runlist .skipped,
+.runlist .waiting {
+  color: var(--slate);
+}
+.funnel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  margin: 0 0 0 20px;
+}
+.funnel div {
+  min-width: 84px;
+  padding-right: 28px;
+  position: relative;
+}
+.funnel div + div::before {
+  content: '\203a';
+  position: absolute;
+  left: -20px;
+  top: 16px;
+  color: var(--low);
+}
+.funnel dt {
+  color: var(--slate);
+  font-size: 12px;
+  line-height: 16px;
+}
+.funnel dd {
+  margin: 0;
+  font: 600 18px/24px var(--sans);
+}
+.ratebar {
+  display: block;
+  height: 4px;
+  margin-left: 20px;
+  border-radius: 2px;
+  background: var(--wash);
+  overflow: hidden;
+}
+.ratebar i {
+  display: block;
+  height: 100%;
+  background: var(--cobalt);
+}
+.targetrun.done .ratebar i {
+  background: var(--high);
+}
+.targetrun .help {
+  margin-left: 20px;
+}
+@media (max-width: 700px) {
+  .runlist .board {
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+  }
+  .runlist .board .what {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .runlist .board .figure {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .runlist .board .side {
+    grid-column: 3;
+    grid-row: 2;
+  }
+}
 @media (max-width: 900px) {
   .rail a.searchstatus:not(.running) {
     display: none;
@@ -1160,6 +1392,19 @@ main:has(.studio) {
   background: var(--wash);
   padding: 8px 12px;
   border-radius: 8px 8px 2px 8px;
+}
+/* A job search drafted in the chat, under the reply that announces it. */
+.wanted {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 64ch;
+}
+.wanted .row {
+  margin-top: 4px;
+}
+.wanted .problem {
+  color: var(--danger);
 }
 /* The model's reply: paragraphs and lists, set to read. */
 .prose {
@@ -1396,7 +1641,7 @@ button.x:hover:not(:disabled) {
   border-radius: 0;
 }
 .panelbody .bigname {
-  font: 600 20px/28px var(--serif);
+  font: 600 20px/28px var(--display);
 }
 .panelbody .headline {
   color: var(--slate);
@@ -2075,5 +2320,201 @@ td.zero .meter i {
   }
   .findings li {
     align-items: flex-start;
+  }
+}
+
+/* Target jobs: the list on the left, the chosen target open on the right */
+.targetsview .duo {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+}
+.targetpane,
+.targetedit {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.targetpane {
+  border-right: 1px solid var(--rule);
+}
+.targetlist {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+.targetlist h3 {
+  padding: 20px 20px 7px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--slate);
+  font-size: 13px;
+  line-height: 20px;
+}
+.targetlist .listnote {
+  padding: 12px 20px;
+}
+.targetlist .listnote.warn {
+  color: var(--mid);
+  border-bottom: 1px solid var(--rule);
+}
+.targetrow {
+  position: relative;
+  border-bottom: 1px solid var(--rule);
+}
+.targetrow:hover,
+.targetrow[aria-current='true'] {
+  background: var(--wash);
+}
+.targetrow[aria-current='true'] {
+  box-shadow: inset 3px 0 0 var(--cobalt);
+}
+.targetrow .pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 12px 20px 11px;
+  text-align: left;
+}
+.targetrow .pick:focus-visible {
+  outline-offset: -2px;
+}
+.targetrow .name {
+  /* Room for Pause or Resume beside it. */
+  padding-right: 64px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.targetrow.paused .name {
+  color: var(--slate);
+}
+.targetrow .waiting {
+  font-variant-numeric: tabular-nums;
+}
+.targetrow .waiting b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.targetrow .waiting b:not(:first-child) {
+  margin-left: 8px;
+}
+.targetrow .waiting b.zero {
+  color: var(--low);
+  font-weight: 400;
+}
+.targetrow .toggle {
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  font-size: 13px;
+}
+/* The name reads as the title of the screen until it is pointed at or edited. */
+.panehead input.titlebox {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 32px;
+  border-width: 1px 0;
+  border-color: transparent;
+  border-radius: 0;
+  background: none;
+  padding-inline: 0;
+  font: 600 18px/24px var(--display);
+  text-overflow: ellipsis;
+}
+.panehead input.titlebox:hover:not(:focus) {
+  border-color: transparent;
+  border-bottom-color: var(--rule);
+}
+.panehead input.titlebox:focus-visible {
+  outline: 0;
+  border-bottom-color: var(--cobalt);
+}
+.targetedit .back {
+  display: none;
+}
+.targetedit .workpane {
+  scrollbar-gutter: stable;
+}
+.targetedit .groups {
+  grid-template-columns: repeat(auto-fit, minmax(224px, 1fr));
+  gap: 24px;
+}
+.targetedit .groups.two-up {
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  max-width: 800px;
+}
+label.field > .fieldhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fieldhead .count {
+  color: var(--slate);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.fieldhead .count.over {
+  color: var(--danger);
+  font-weight: 600;
+}
+.targetedit textarea {
+  resize: none;
+  line-height: 20px;
+}
+.targetedit .workalert:empty {
+  display: none;
+}
+.notice.changes ul {
+  margin-top: 4px;
+}
+.workfoot.row {
+  flex-wrap: nowrap;
+}
+.workfoot button.linklike {
+  min-height: 0;
+  white-space: nowrap;
+}
+.workfoot button.linklike.danger {
+  color: var(--danger);
+}
+@media (max-width: 800px) {
+  .targetsview .duo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .targetsview:not(.editing) .targetedit,
+  .targetsview.editing .targetpane {
+    display: none;
+  }
+  .targetpane {
+    border-right: 0;
+  }
+  .targetlist h3,
+  .targetlist .listnote {
+    padding-inline: 14px;
+  }
+  .targetrow .pick {
+    padding-inline: 14px;
+  }
+  .targetrow .toggle {
+    right: 8px;
+  }
+  .targetedit .back {
+    display: inline-block;
+    margin-left: -6px;
+  }
+  .workfoot.row {
+    flex-wrap: wrap;
   }
 }

@@ -20,8 +20,9 @@ const SECTIONS = [
       },
       {
         id: 'stop',
-        do: 'Close the launcher window, then open it again.',
-        expect: 'The app page stops working while it is closed, and works again after.',
+        do: 'Close the launcher window, click its icon beside the clock, then press Quit and open it again.',
+        expect:
+          'Closing leaves the app working and the icon brings the window back. After Quit the app page stops working, until you open the launcher again.',
       },
     ],
   },

@@ -1,0 +1,899 @@
+/*
+ * The floating glass look: soft coloured light behind frosted panels, and motion with a little spring.
+ * styles.css holds the layout and the colours; this file only adds surfaces, light and movement.
+ *
+ * How the glass is drawn (keep to these, so it stays delicate):
+ *  1. One hairline. Every pane has a 1px edge and nothing thicker; the edge is faint all round.
+ *  2. The light catches the top. A brighter 1px line just inside the top edge, a faint dark one inside the bottom (--rim).
+ *  3. Colour comes through, shapes do not. Blur with extra saturation (--blur), a thin tint, a short sheen at the top.
+ *  4. Shadows are tight and close; a pane sits a few pixels up, it does not hover in fog.
+ *  5. A glow is a hairline of colour plus a thin halo with a negative spread. It never grows the outline.
+ *
+ * Settings > Appearance sets html[data-fx]: "full", "calm" (no movement) or "off" (plain panels, nothing costly).
+ */
+:root {
+  --glass: rgba(255, 255, 255, 0.58);
+  --glass-strong: rgba(255, 255, 255, 0.66);
+  --veil: rgba(246, 247, 255, 0.5);
+  --fill: color-mix(in srgb, var(--cobalt) 84%, transparent);
+  --fill-ink: #ffffff;
+  --chosen: color-mix(in srgb, var(--cobalt) 6%, rgba(255, 255, 255, 0.6));
+  --solid: #f5f6fd;
+  --well: #f9faff;
+  --edge: rgba(255, 255, 255, 0.7);
+  --edge-dim: rgba(67, 70, 84, 0.11);
+  --shine: rgba(255, 255, 255, 0.95);
+  --shade: rgba(31, 45, 110, 0.06);
+  --sheen: rgba(255, 255, 255, 0.2);
+  --rim: inset 0 1px 0 var(--shine), inset 0 -1px 0 var(--shade);
+  --lift:
+    0 0 0 0.5px rgba(31, 45, 110, 0.08), 0 1px 1px rgba(25, 27, 35, 0.04), 0 8px 20px -12px rgba(31, 45, 110, 0.2);
+  --lift-high:
+    0 0 0 0.5px rgba(31, 45, 110, 0.1), 0 1px 2px rgba(25, 27, 35, 0.05), 0 14px 32px -16px rgba(31, 45, 110, 0.3);
+  --light-a: #8ea2ee;
+  --light-b: #f0c4a4;
+  --light-c: #86d8b6;
+  --light-strength: 0.3;
+  --spring: cubic-bezier(0.3, 1.28, 0.6, 1);
+  --glide: cubic-bezier(0.2, 0, 0, 1);
+  --blur: blur(24px) saturate(135%);
+  --radius: 16px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --glass: rgba(29, 31, 41, 0.56);
+    --glass-strong: rgba(40, 42, 54, 0.62);
+    --veil: rgba(27, 29, 40, 0.48);
+    --fill: color-mix(in srgb, var(--cobalt) 22%, transparent);
+    --fill-ink: #e6ebff;
+    --chosen: color-mix(in srgb, var(--cobalt) 9%, transparent);
+    --solid: #171a24;
+    --well: #14161f;
+    --edge: rgba(210, 214, 240, 0.09);
+    --edge-dim: rgba(210, 214, 240, 0.07);
+    --shine: rgba(255, 255, 255, 0.16);
+    --shade: rgba(0, 0, 0, 0.24);
+    --sheen: rgba(255, 255, 255, 0.022);
+    --lift: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 1px 1px rgba(0, 0, 0, 0.3), 0 10px 24px -14px rgba(0, 0, 0, 0.7);
+    --lift-high: 0 0 0 0.5px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.35), 0 18px 36px -18px rgba(0, 0, 0, 0.8);
+    --light-a: #4a66c8;
+    --light-b: #a8672e;
+    --light-c: #2c8a6b;
+    --light-strength: 0.2;
+  }
+}
+
+/* ---- Light behind everything: three wide, soft lamps that drift ---- */
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ambient i {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  opacity: var(--light-strength);
+  will-change: transform;
+}
+.ambient i:nth-child(1) {
+  left: -22vmax;
+  top: -30vmax;
+  background: radial-gradient(circle, var(--light-a) 0%, transparent 62%);
+  animation: drift-a 46s ease-in-out infinite alternate;
+}
+.ambient i:nth-child(2) {
+  right: -28vmax;
+  top: 10vmax;
+  background: radial-gradient(circle, var(--light-b) 0%, transparent 60%);
+  opacity: calc(var(--light-strength) * 0.55);
+  animation: drift-b 58s ease-in-out infinite alternate;
+}
+.ambient i:nth-child(3) {
+  left: 18vmax;
+  bottom: -44vmax;
+  background: radial-gradient(circle, var(--light-c) 0%, transparent 60%);
+  opacity: calc(var(--light-strength) * 0.5);
+  animation: drift-c 64s ease-in-out infinite alternate;
+}
+@keyframes drift-a {
+  to {
+    transform: translate3d(16vmax, 12vmax, 0) scale(1.15);
+  }
+}
+@keyframes drift-b {
+  to {
+    transform: translate3d(-18vmax, -10vmax, 0) scale(0.9);
+  }
+}
+@keyframes drift-c {
+  to {
+    transform: translate3d(12vmax, -14vmax, 0) scale(1.2);
+  }
+}
+/* While something is being worked on (a search, a reply), the room gets brighter and the light breathes. */
+html:has(.searchstatus.running, .working, [aria-busy='true'], .stage.now) .ambient {
+  animation: breathe 3.6s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    filter: brightness(1.2) saturate(1.1);
+  }
+}
+
+/* ---- Glass ---- */
+.rail,
+.page:has(> .workspace),
+.page:has(> .matches),
+.page:has(> .studio),
+section.block,
+.launch-group,
+.page > .empty,
+.page > .notice,
+.page > .card,
+.steps:not(.apply) > li,
+.addjob {
+  background: linear-gradient(to bottom, var(--sheen), transparent 72px), var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  box-shadow: var(--lift), var(--rim);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+}
+/* Inside a panel, what stays in place while the rest scrolls is a second, denser sheet. */
+.page:has(> .workspace),
+.page:has(> .matches),
+.page:has(> .studio),
+.addjob {
+  --chalk: var(--veil);
+  overflow: clip;
+}
+.filters,
+.detailpane .bar,
+.savebar,
+.panehead,
+.workbody > .tabs,
+.workfoot {
+  background: var(--veil);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+/* The table is a well set into the glass. Its heading row is frosted; the first column, which has many cells, is only a dense tint. */
+.tablewrap {
+  --chalk: color-mix(in srgb, var(--well) 90%, transparent);
+  background: color-mix(in srgb, var(--well) 45%, transparent);
+  border: 1px solid var(--edge-dim);
+  border-radius: 12px;
+}
+.tablewrap th {
+  background: color-mix(in srgb, var(--well) 60%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.tablewrap th:first-child,
+.tablewrap td:first-child {
+  padding-left: 12px;
+}
+.tablewrap th:last-child,
+.tablewrap td:last-child {
+  padding-right: 12px;
+}
+select option {
+  background: var(--solid);
+  color: var(--ink);
+}
+
+/* ---- The frame: a floating menu and a floating screen ---- */
+.shell {
+  grid-template-columns: 224px minmax(0, 1fr);
+}
+.rail {
+  margin: 12px 0 12px 12px;
+  height: calc(100vh - 24px);
+  top: 12px;
+  padding: 16px 10px 12px;
+  border-right: 1px solid var(--edge);
+}
+.rail .brand {
+  letter-spacing: -0.01em;
+  padding-bottom: 20px;
+}
+.rail .brand img {
+  filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--light-a) 40%, transparent));
+  animation: bob 7s ease-in-out infinite;
+}
+.rail a {
+  position: relative;
+  border-radius: 10px;
+  padding: 7px 12px;
+  color: var(--slate);
+  border: 1px solid transparent;
+  transition:
+    background-color 0.12s ease-out,
+    color 0.12s ease-out,
+    transform 0.3s var(--spring);
+}
+.rail a:hover {
+  color: var(--ink);
+  transform: translateX(1px);
+}
+.rail a[aria-current='page'] {
+  color: var(--ink);
+  background: var(--chosen);
+  border-color: var(--edge-dim);
+}
+.rail a[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--cobalt);
+  box-shadow: 0 0 8px -1px var(--cobalt);
+}
+.rail .group {
+  padding-top: 16px;
+}
+.rail a.searchstatus {
+  border: 1px solid var(--edge-dim);
+  border-radius: 12px;
+  background: var(--panel);
+  padding: 8px 12px;
+}
+.rail a.searchstatus.running {
+  border-color: color-mix(in srgb, var(--cobalt) 38%, transparent);
+}
+main:has(.workspace),
+main:has(.matches),
+main:has(.studio) {
+  padding: 12px;
+}
+main {
+  padding: 24px 28px 64px;
+}
+h1,
+h2 {
+  letter-spacing: -0.015em;
+}
+.page > h1,
+.page > .row:first-child > h1 {
+  font-size: 28px;
+  line-height: 36px;
+}
+
+/* ---- Cards on the pages that scroll ---- */
+section.block,
+.launch-group,
+.addjob {
+  padding: 20px;
+  border-top: 1px solid var(--edge);
+}
+.page > .empty {
+  padding: 32px 24px;
+}
+.page > .notice {
+  border-left: 3px solid var(--cobalt);
+  border-radius: 12px;
+}
+.page > .notice.error {
+  border-left-color: var(--danger);
+}
+.notice {
+  border-radius: 10px;
+}
+.steps:not(.apply) > li {
+  padding: 14px 16px 14px 48px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--edge);
+}
+.steps:not(.apply) > li::before {
+  left: 16px;
+  top: 14px;
+}
+
+/* ---- Controls ---- */
+button,
+.btn,
+input[type='text'],
+input[type='number'],
+input[type='password'],
+input[type='url'],
+input[type='search'],
+input[type='date'],
+select,
+textarea {
+  border-radius: 10px;
+  border-color: var(--edge-dim);
+  transition:
+    border-color 0.12s ease-out,
+    background-color 0.12s ease-out,
+    box-shadow 0.2s ease-out,
+    transform 0.28s var(--spring);
+}
+button,
+.btn {
+  box-shadow: var(--rim);
+}
+button:active:not(:disabled, .job, .pick, [role='tab'], .sort, .linklike),
+.btn:active {
+  transform: scale(0.975);
+}
+/* Filled things are tinted glass too, never a solid block. */
+button.primary,
+.btn.primary,
+.send,
+.seg button[aria-pressed='true'] {
+  background: var(--fill);
+  color: var(--fill-ink);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+button.primary,
+.btn.primary,
+.send {
+  border-color: color-mix(in srgb, var(--cobalt) 55%, transparent);
+  box-shadow:
+    0 4px 12px -8px color-mix(in srgb, var(--cobalt) 55%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 var(--shade);
+}
+button.primary:hover:not(:disabled),
+.btn.primary:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--cobalt) 75%, transparent);
+  box-shadow:
+    0 6px 16px -8px color-mix(in srgb, var(--cobalt) 65%, transparent),
+    0 0 20px -10px color-mix(in srgb, var(--light-a) 45%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 var(--shade);
+}
+button.primary:disabled {
+  box-shadow: none;
+}
+button.quiet,
+button.linklike,
+.tabs button,
+.job,
+.pick,
+button.sort,
+button.x {
+  box-shadow: none;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 0;
+  border-color: var(--cobalt);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--cobalt) 16%, transparent),
+    0 0 14px -6px color-mix(in srgb, var(--light-a) 40%, transparent);
+}
+.tag {
+  border-radius: 999px;
+}
+
+/* ---- Lists inside the panels: the chosen row lifts off the sheet ---- */
+.job,
+.targetrow,
+.qa,
+.runlist > li {
+  transition: background-color 0.12s ease-out;
+}
+.job:hover:not(:disabled),
+.targetrow:hover {
+  background: color-mix(in srgb, var(--chosen) 55%, transparent);
+}
+.job[aria-current='true'],
+.targetrow[aria-current='true'] {
+  background: var(--chosen);
+  box-shadow: inset 2px 0 0 var(--cobalt);
+}
+/* Matches: the bands that stay in place and the rows run from one edge of their pane to the other. */
+@media (min-width: 901px) {
+  .listpane .filters {
+    margin: 0 -12px 0 -20px;
+    padding: 12px 12px 12px 20px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .listpane .job {
+    width: calc(100% + 32px);
+    margin: 0 -12px 0 -20px;
+    padding-left: 20px;
+    padding-right: 24px;
+  }
+  .detailpane .bar {
+    margin: 0 -20px 0 -24px;
+    padding: 12px 20px 12px 24px;
+  }
+}
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--cobalt);
+  text-shadow: 0 0 18px color-mix(in srgb, var(--cobalt) 60%, transparent);
+}
+.profilepane {
+  background: color-mix(in srgb, var(--glass-strong) 50%, transparent);
+}
+.gauge i,
+.meter i,
+.ratebar i {
+  opacity: 0.85;
+}
+.gauge i,
+.meter i {
+  box-shadow: 0 0 6px -1px color-mix(in srgb, currentColor 35%, transparent);
+}
+
+/* ---- Messages in the corner ---- */
+.toast {
+  background: var(--glass-strong);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  box-shadow: var(--lift-high), var(--rim);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+}
+.toast.error {
+  background: color-mix(in srgb, var(--danger) 22%, var(--glass-strong));
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+.toast button {
+  color: var(--cobalt);
+  text-decoration: none;
+  box-shadow: none;
+}
+
+/* ---- Work in progress shows as light, and the light reaches what is beside it ---- */
+.rail a.searchstatus.running,
+.working,
+button[aria-busy='true'],
+.stages > .stage.now > .mark,
+.runlist > li.reading,
+.runlist > li.running {
+  position: relative;
+  isolation: isolate;
+}
+.rail a.searchstatus.running::after,
+.working::after,
+button[aria-busy='true']::after,
+.runlist > li.reading::after,
+.runlist > li.running::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--cobalt) 38%, transparent),
+    0 0 12px -3px color-mix(in srgb, var(--light-a) 55%, transparent),
+    0 0 32px -12px color-mix(in srgb, var(--light-b) 30%, transparent);
+  animation: glow 2.4s ease-in-out infinite;
+}
+.stages > .stage.now > .mark {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--cobalt) 16%, transparent),
+    0 0 12px -2px color-mix(in srgb, var(--light-a) 55%, transparent);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+.working {
+  align-self: flex-start;
+  padding: 8px 14px 8px 12px;
+  border-radius: 12px;
+  background: var(--glass);
+}
+.composer textarea,
+.composer textarea:focus-visible {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.runlist > li.reading,
+.runlist > li.running {
+  border-radius: 10px;
+}
+/* Neighbours catch some of it. */
+.runlist > li:has(+ li.reading),
+.runlist > li:has(+ li.running),
+.runlist > li.reading + li,
+.runlist > li.running + li,
+.stage:has(+ .stage.now),
+.stage.now + .stage {
+  background-image: radial-gradient(
+    120% 100% at 0% 50%,
+    color-mix(in srgb, var(--light-a) 10%, transparent),
+    transparent 70%
+  );
+}
+.studio:has(.working) .composer {
+  border-color: color-mix(in srgb, var(--cobalt) 38%, transparent);
+  box-shadow: 0 0 20px -10px color-mix(in srgb, var(--light-a) 50%, transparent);
+}
+@keyframes glow {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+@keyframes pulse {
+  50% {
+    transform: scale(1.15);
+  }
+}
+/* A screen that is still being fetched: a slow sweep of light where it will be. */
+main:empty::before {
+  content: '';
+  display: block;
+  height: calc(100vh - 48px);
+  border-radius: var(--radius);
+  border: 1px solid var(--edge);
+  background:
+    linear-gradient(
+        100deg,
+        transparent 20%,
+        color-mix(in srgb, var(--light-a) 22%, transparent) 42%,
+        color-mix(in srgb, var(--light-b) 14%, transparent) 55%,
+        transparent 75%
+      )
+      0 0 / 300% 100%,
+    var(--glass);
+  animation: sweep 2.2s var(--glide) infinite;
+}
+@keyframes sweep {
+  from {
+    background-position:
+      120% 0,
+      0 0;
+  }
+  to {
+    background-position:
+      -60% 0,
+      0 0;
+  }
+}
+
+/* ---- Movement: screens settle in, cards rise under the pointer, small things float ---- */
+/*
+ * Glass cannot see through a parent that is fading: the blur and the light behind would only appear when the fade ends.
+ * So a pane of glass fades itself, and anything that merely holds glass only slides (no opacity).
+ */
+main > .page:is(:has(> .workspace), :has(> .matches), :has(> .studio)) {
+  animation: settle 0.4s var(--spring) both;
+  transform-origin: 50% 0;
+}
+.page:not(.wide):not(:has(> .matches, > .studio)) > *,
+.page > section > .launch-group,
+.page .steps:not(.apply) > li {
+  animation: settle 0.42s var(--spring) both;
+}
+.page:not(.wide):not(:has(> .matches, > .studio))
+  > :is(.steps:not(.apply), :has(.launch-group, .steps:not(.apply) > li, section.block, .card, .addjob)) {
+  animation-name: rise;
+}
+/* Glass inside a holder that already slides only needs the fade. */
+.page > section > .launch-group,
+.page .steps:not(.apply) > li {
+  animation-name: appear;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(10px);
+  }
+}
+.page:not(.wide) > :nth-child(2) {
+  animation-delay: 30ms;
+}
+.page:not(.wide) > :nth-child(3) {
+  animation-delay: 60ms;
+}
+.page:not(.wide) > :nth-child(4) {
+  animation-delay: 90ms;
+}
+.page:not(.wide) > :nth-child(5) {
+  animation-delay: 120ms;
+}
+.page:not(.wide) > :nth-child(n + 6) {
+  animation-delay: 150ms;
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+}
+section.block,
+.launch-group,
+.steps:not(.apply) > li {
+  transition:
+    transform 0.45s var(--spring),
+    box-shadow 0.3s ease-out;
+}
+section.block:hover,
+.launch-group:hover,
+.steps:not(.apply) > li:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--lift-high), var(--rim);
+}
+.toast {
+  animation: pop 0.36s var(--spring) both;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+.page > .empty,
+.hello {
+  animation: bob 9s ease-in-out infinite;
+}
+@keyframes bob {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+[role='tabpanel']:not([hidden]) > .paneinner,
+.detailpane > * {
+  animation: fadein 0.32s var(--glide) both;
+}
+@keyframes fadein {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* ---- Narrow screens: the menu is a bar across the top ---- */
+@media (max-width: 800px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+  .rail {
+    margin: 8px 8px 0;
+    height: auto;
+    top: 0;
+  }
+  main,
+  main:has(.workspace),
+  main:has(.matches),
+  main:has(.studio) {
+    padding: 8px;
+  }
+  .rail a:hover {
+    transform: none;
+  }
+}
+
+/* ---- Calm: the same glass, nothing moves ---- */
+html[data-fx='calm'] *,
+html[data-fx='calm'] *::before,
+html[data-fx='calm'] *::after,
+html[data-fx='off'] *,
+html[data-fx='off'] *::before,
+html[data-fx='off'] *::after {
+  animation: none !important;
+  transition-duration: 0.01ms !important;
+}
+html[data-fx='calm']
+  :is(section.block, .launch-group, .steps:not(.apply) > li, .rail a, button, .btn):is(:hover, :active),
+html[data-fx='off']
+  :is(section.block, .launch-group, .steps:not(.apply) > li, .rail a, button, .btn):is(:hover, :active) {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---- Off: plain panels. No blur, no lamps, no glows: nothing the graphics card has to work for. ---- */
+html[data-fx='off'] {
+  --sheen: transparent;
+  --glass: var(--solid);
+  --glass-strong: var(--solid);
+  --veil: var(--solid);
+  --blur: none;
+  --lift: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --lift-high: 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+html[data-fx='off'] .ambient {
+  display: none;
+}
+html[data-fx='off'] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  text-shadow: none !important;
+}
+html[data-fx='off'] :is(.rail a.searchstatus.running, .working, button[aria-busy='true'], .runlist > li)::after {
+  box-shadow: 0 0 0 1px var(--cobalt);
+  opacity: 1;
+}
+html[data-fx='off'] :is(button.primary, .btn.primary, .send, .seg button[aria-pressed='true']),
+html[data-fx='off'] :is(button.primary, .btn.primary):hover {
+  background: var(--cobalt);
+  color: var(--cobalt-ink);
+  box-shadow: none;
+}
+html[data-fx='off'] .tablewrap {
+  --chalk: var(--well);
+  background: var(--well);
+}
+html[data-fx='off'] .tablewrap th {
+  background: var(--well);
+}
+html[data-fx='off'] :is(.gauge i, .meter i, .ratebar i) {
+  opacity: 1;
+}
+
+/* ---- Search: the controls, the run on show and the past runs are three sheets ---- */
+.page.roomy {
+  max-width: 920px;
+}
+.page > .card {
+  padding: 20px;
+}
+.page > .card:empty {
+  display: none;
+}
+.card .row > select {
+  flex: 1 1 240px;
+  width: auto;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--edge-dim);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--rim);
+  transition: transform 0.45s var(--spring);
+}
+.tile:hover {
+  transform: translateY(-2px);
+}
+.tile b {
+  font: 600 26px/32px var(--display);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.tile span {
+  color: var(--slate);
+  font-size: 13px;
+  line-height: 18px;
+}
+/* A running search: light travels round the edge of its card and spills onto the cards beside it. */
+@property --turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.card.live {
+  position: relative;
+  border-color: transparent;
+  background: linear-gradient(to bottom, var(--sheen), transparent 72px), var(--glass-strong);
+  box-shadow:
+    var(--lift-high),
+    var(--rim),
+    0 0 28px -14px color-mix(in srgb, var(--light-a) 55%, transparent),
+    0 0 64px -32px color-mix(in srgb, var(--light-b) 35%, transparent);
+}
+/* The travelling light is a 1px ring cut out of a gradient, so none of it tints the glass inside. */
+.card.live::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--turn),
+    transparent 0deg,
+    var(--light-a) 60deg,
+    var(--light-c) 120deg,
+    transparent 180deg,
+    var(--light-b) 280deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: turn 5s linear infinite;
+}
+@keyframes turn {
+  to {
+    --turn: 360deg;
+  }
+}
+.card.live .tile {
+  animation: tilebob 4s ease-in-out infinite;
+}
+.card.live .tile:nth-child(2) {
+  animation-delay: 0.25s;
+}
+.card.live .tile:nth-child(3) {
+  animation-delay: 0.5s;
+}
+.card.live .tile:nth-child(4) {
+  animation-delay: 0.75s;
+}
+@keyframes tilebob {
+  50% {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--cobalt) 45%, transparent);
+  }
+}
+.page:has(> .card.live) > .card:not(.live) {
+  border-color: color-mix(in srgb, var(--light-a) 22%, var(--edge));
+  box-shadow:
+    var(--lift),
+    0 0 28px -18px color-mix(in srgb, var(--light-a) 45%, transparent),
+    var(--rim);
+}
+html[data-fx='off'] .card.live {
+  background: var(--solid);
+  border-color: var(--cobalt);
+}
+html[data-fx='off'] .card.live::before {
+  display: none;
+}
+
+/* ---- Launch pad: each place is its own sheet, with even room inside and between ---- */
+.page > section:has(> .launch-group) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.page > section:has(> .launch-group) > h2 {
+  margin: 0;
+}
+.launch-group {
+  padding: 16px 20px 20px;
+}
+.launch-group h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.launch-links {
+  gap: 8px;
+}
+.launch-links a {
+  padding: 3px 12px;
+  line-height: 20px;
+  border-color: var(--edge-dim);
+  transition:
+    background-color 0.12s ease-out,
+    border-color 0.12s ease-out;
+}
+.launch-links a:hover {
+  background: var(--chosen);
+  border-color: color-mix(in srgb, var(--cobalt) 38%, transparent);
+}

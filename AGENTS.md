@@ -20,14 +20,14 @@ Status: backend milestones B0-B6 are implemented (API, schema, target drafting, 
 ```
 backend/    API + SQLite + scraping + LLM. Own package.json. Run all npm commands from here.
 frontend/logo.svg is the app's logo; `node scripts/make-icons.ts` (in backend/) redraws it as the extension's PNG icons, and launcher/build.ps1 and launcher/icon.svg repeat it. Change them together.
-launcher/   Optional window that starts the app and shows its log: Launcher.cs (Windows, built by build.ps1 into "Job matches.exe", gitignored) and launcher.py (Linux, GTK 3). Keep both alike.
+launcher/   Optional window that starts the app and shows its log: Launcher.cs (Windows, built by build.ps1 into "Job matches.exe", gitignored) and launcher.py (Linux, GTK 3). Closing or minimizing the window hides it as an icon beside the clock while the app stays on; Quit (in the window and in the icon's menu) stops everything. Keep both alike.
 frontend/   Separate app that only consumes the backend API: dependency-free static HTML/CSS/ES modules. Design decisions in frontend-plan.md.
 PLAN.md, frontend-plan.md   plans
 ```
 
 The frontend never imports backend code or touches the DB. To run the app: `npm start` in `backend/` and in `frontend/` (two terminals), then open http://localhost:5173. On a new machine: `./setup.sh` (Linux) or `setup.ps1` (Windows) checks Node, installs packages, runs migrations and can schedule the daily search (`--daily HH:MM` / `-DailyAt HH:mm`, through `backend/scripts/register-daily-task.sh|.ps1`: a systemd user timer on Linux, a scheduled task on Windows); `./start.sh` / `start.ps1` start both parts. The launcher window does the same plus the Claude bridge when a saved model uses it, and shows whatever the parts print: log with plain `console.log` / `console.error` sentences the user can understand, never secrets or personal answers.
 
-Frontend rules: no dependencies or build step; build DOM with `h()` from `js/dom.js` (text nodes only, never `innerHTML` with API data); use `fill()` rather than `replaceChildren`; views live in `js/views/`; API calls go only through `js/api.js`; colors and fonts are CSS variables at the top of `styles.css`. Format from `frontend/` with `../backend/node_modules/.bin/prettier --single-quote --print-width 120 --write .`.
+Frontend rules: no dependencies or build step; build DOM with `h()` from `js/dom.js` (text nodes only, never `innerHTML` with API data); use `fill()` rather than `replaceChildren`; views live in `js/views/`; API calls go only through `js/api.js`; colors and fonts are CSS variables at the top of `styles.css`. `glass.css` adds the frosted panels, the light behind them and the motion on top of that layout; `html[data-fx]` (`full` / `calm` / `off`, chosen under Settings > Appearance and kept in `localStorage` by `js/effects.js`) turns the costly parts off, so put any new blur, glow or animation in `glass.css` and make sure `off` removes it. No web fonts or other outside files. Format from `frontend/` with `../backend/node_modules/.bin/prettier --single-quote --print-width 120 --write .`.
 
 ## Stack (backend)
 
@@ -74,7 +74,7 @@ src/domain/filters/           location.ts (remote policy/regions/cities), title.
 src/domain/scoring/           deterministic.ts, llm-fit.ts, score-target.ts, weights.ts (all tunable weights)
 src/domain/cv/                validate.ts (master CV validator), summary.ts (PII-free CV text for scoring), build.ts (writing model, or the everyday one when none is set: profile draft from material and chat, lenient normalizer), redact.ts (contact details out of text before a model sees it)
 src/documents/pdf.ts          ONLY file importing unpdf: the text of a PDF
-src/runs/profile-build.ts     profile builder: readMaterial (text / PDF / picture / link, no model, saves nothing) and buildTurn (one model call per turn; honours `privacy.shareContactDetails` and the model's `images` flag)
+src/runs/profile-build.ts     profile builder: readMaterial (text / PDF / picture / link, no model, saves nothing) and buildTurn (one model call per turn; honours `privacy.shareContactDetails` and the model's `images` flag; when the person says what job they want, it also drafts a target through target-draft.ts, saved only from the chat's button)
 src/domain/prompts/application.ts   resume / cover-letter prompt (export or API)
 src/domain/apply.ts           how to apply for a job (email / company form / board), from links and text; saved in jobs.apply_*
 src/domain/posting.ts         one posting from any page: link -> board id, JSON-LD JobPosting, page text through the cheap LLM, repost detection

@@ -54,5 +54,6 @@ The frontend is a separate application that only consumes the backend JSON API d
 
 - Settings has a "Models" section: saved models (generated "Provider / model" labels) with Add, Edit, Test and Remove, plus "Everyday model" and "Writing model" selects that both accept "None". A notice appears when the everyday model is empty; removing a model asks first and says which slot becomes empty.
 - Search: a note and a disabled "Replace the ratings" button (under More options) when there is no everyday model; the button asks for confirmation because it replaces ratings.
+- Search: the latest search (or one picked with "Show" under Recent searches) is drawn as its stages in order (`js/search-stages.js`): the job boards with what each is doing or gave, then each target with found / fit / new / seen before / rated, then how it ended. The stage a failed search stopped at is marked.
 - Matches: job detail shows which model rated it; a model picker sits next to "Write with API" (default: the writing model).
 - Targets form: the AI buttons are disabled, with a link to settings, when there is no everyday model.

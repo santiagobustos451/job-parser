@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { fill, errorNotice, h, toast } from '../dom.js';
+import { EFFECTS, getEffects, setEffects } from '../effects.js';
 
 const BASE_URLS = [
   ['https://api.openai.com/v1', 'OpenAI'],
@@ -599,6 +600,30 @@ export async function render(root) {
           'Leaving this off means more typing for you: pictures cannot be used, because the app cannot check them, and any contact detail the app misses you fill in by hand. Turn it on if you do not mind the model seeing them.',
         ),
         saveButton('Privacy', sectionBody.privacy),
+      ),
+      h(
+        'section',
+        { class: 'block' },
+        h(
+          'div',
+          null,
+          h('h2', null, 'Appearance'),
+          h(
+            'p',
+            { class: 'help' },
+            'The frosted glass, the moving light and the springy motion ask more of the computer. Turn them down if the app feels slow or the fan starts. This is kept in this browser and applies at once.',
+          ),
+        ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, 'Visual effects'),
+          h(
+            'select',
+            { value: getEffects(), onchange: (event) => setEffects(event.target.value) },
+            EFFECTS.map(([value, label]) => h('option', { value }, label)),
+          ),
+        ),
       ),
       h(
         'datalist',

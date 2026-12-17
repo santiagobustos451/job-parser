@@ -6,9 +6,9 @@ export const MANUAL = {
       'Open the job-parser folder and double-click "Job matches.exe".',
       'Wait until the three dots are green.',
       'Press Open the app. It opens in your browser.',
-      'Leave the window open, minimized if you like.',
+      'Close or minimize the window when it is in the way: it becomes an icon beside the clock and the app stays on. Click the icon to see the window again.',
     ],
-    tip: 'To have it at hand, right-click its icon in the taskbar and pin it. Do not move the file out of the folder; use a shortcut instead. If the file is not there, run setup.ps1.',
+    tip: 'Windows may keep the icon behind the small arrow beside the clock; drag it out to have it always in view. To have the program at hand, right-click its icon in the taskbar and pin it. Do not move the file out of the folder; use a shortcut instead. If the file is not there, run setup.ps1.',
   },
   log: {
     how: [
@@ -22,7 +22,7 @@ export const MANUAL = {
   },
   stop: {
     how: [
-      'Press Stop to turn the app off and keep the window, or close the window to turn off everything.',
+      'Press Stop to turn the app off and keep the window, or Quit to turn off everything. Quit is also in the menu of the icon beside the clock: right-click it. Closing the window does not stop the app.',
       'Press Restart to turn it off and on again in one step: after an update, or when something stopped by itself.',
     ],
     tip: 'It asks first if a search is running. "Elsewhere" means the app was already running, for example in a terminal: the launcher leaves that copy alone.',
@@ -76,12 +76,12 @@ export const MANUAL = {
   },
   targets: {
     how: [
-      'Open Target jobs and press Edit on one.',
-      'Change the lists by hand, one item per line. "Job titles to keep" decides which jobs stay; "Search words" are what the boards are asked for.',
-      'Or write what you want in "What should change?", press Suggest changes, and review the result.',
-      'Press Save target. Nothing changes before that.',
+      'Open Target jobs and pick one in the list on the left. It opens on the right.',
+      'Under "What to search for", change the lists by hand, one item per line. "Job titles to keep" decides which jobs stay; "Search words" are what the boards are asked for. "Where you can work" has the places.',
+      'Or open "Write it with AI", write what you want in "What should change?", press Suggest changes, and review what it lists. Undo takes it back.',
+      'Press Save target at the top, or Ctrl+S. Nothing changes before that; "Not saved" beside the button tells you.',
     ],
-    tip: 'To pause a target, press Pause beside it in the list; paused ones wait under "Paused" with their settings kept, and Resume brings one back. Each target shows how many of its jobs wait in your lists. Delete is at the bottom of the Edit page. To start a new one, press Add a target job, describe it, and press Suggest search settings.',
+    tip: 'To pause a target, press Pause beside it in the list; paused ones wait under "Paused" with their settings kept, and Resume brings one back. Each target shows how many of its jobs wait in your lists. "Delete this target" is at the bottom of the open target. To start a new one, press Add, describe it, press Suggest search settings, and save. With no model, or to use an AI chat of your own, press Copy the prompt, paste it there, paste its answer back and press Use this answer.',
   },
   profile: {
     how: [
@@ -91,6 +91,7 @@ export const MANUAL = {
       'Answer its questions one at a time, or write "skip". You can also ask for changes, such as "add my new job at…".',
       'In the profile, click a job or study to open it and correct any field by hand. + Add starts a new one and × removes one.',
       'Press Save profile. Nothing replaces your CV before that, and Undo changes goes back to what was saved.',
+      'To set up a job search from here, tell it what you are looking for ("I am looking for…"). It shows the search under its answer; press Save this job search, then review it in Target jobs.',
     ],
     tip: 'The app reads PDFs, links and text itself, and what you add is not kept. By default the AI never sees your email, phone or links: the app takes them out and fills those fields itself, and pictures cannot be used. Settings, Privacy changes that. A scanned PDF has no text to read: add its pages as pictures or paste the text. "Upload a JSON file instead", at the bottom of the profile, is still there for a ready-made file.',
   },
@@ -101,7 +102,7 @@ export const MANUAL = {
       'Tick the job boards to search.',
       'Press Save at the end of that section. Each section of Settings saves by itself.',
     ],
-    tip: 'If searches take too long, lower "Search words per board, per search". If you want older jobs, raise "Only jobs from the last (hours)". With a Claude plan and no API key, press Add a model, then "Claude Code (your Claude plan)". Test also tells you whether a model reads pictures. Privacy decides whether the profile builder may show the AI your contact details.',
+    tip: 'If searches take too long, lower "Search words per board, per search". If you want older jobs, raise "Only jobs from the last (hours)". With a Claude plan and no API key, press Add a model, then "Claude Code (your Claude plan)". Test also tells you whether a model reads pictures. Privacy decides whether the profile builder may show the AI your contact details. Appearance sets how much glass, light and motion the app shows: choose "Plain" if it feels slow.',
   },
   answers: {
     how: [
@@ -350,7 +351,7 @@ export const MANUAL = {
     how: [
       'Open the Mint menu, type "Job matches" and press Enter. The setup adds it there.',
       'Wait for the green dots and press Open the app.',
-      'Close the window to stop the app.',
+      'Press Quit to stop the app. Closing the window only hides it as an icon beside the clock; on a desktop with no place for such icons, closing the window stops the app.',
     ],
     tip: 'Prefer the terminal? Run ./start.sh and open http://localhost:5173. To keep your jobs and answers, close the app on both computers and copy backend/data/jobs.db over before the first start.',
   },

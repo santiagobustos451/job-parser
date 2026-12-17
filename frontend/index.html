@@ -6,9 +6,15 @@
     <title>Job matches</title>
     <link rel="icon" type="image/svg+xml" href="logo.svg" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="glass.css" />
+    <script>
+      // Before the first paint: how much glass and motion the person chose in Settings.
+      document.documentElement.dataset.fx = localStorage.getItem('fx') || 'full';
+    </script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
+    <div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="shell">
       <nav class="rail" aria-label="Main" id="nav"></nav>
       <main id="main" tabindex="-1"></main>

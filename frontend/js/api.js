@@ -95,6 +95,7 @@ export const api = {
   stats: () => request('GET', '/api/stats'),
   launchpad: () => request('GET', '/api/launchpad'),
   learnWeights: () => request('POST', '/api/scoring/learn'),
+  setWeights: (weights) => request('PUT', '/api/scoring/weights', weights),
   resetWeights: () => request('DELETE', '/api/scoring/learn'),
   jobs: (params) => request('GET', `/api/jobs${qs(params)}`),
   jobCounts: (target) => request('GET', `/api/jobs/counts${qs({ target })}`),

@@ -234,7 +234,7 @@ export function setDraftQueue(queue: DraftQueue): void {
   writeKey('bot.queue', queue);
 }
 
-/** Keyword-score weights learned from the user's ratings, or null for the defaults. */
+/** Keyword-score weights learned from the user's ratings or set by hand, or null for the defaults. */
 export type LearnedWeights = {
   weights: Record<
     'title' | 'keywords' | 'skills' | 'recency' | 'location',
@@ -243,6 +243,8 @@ export type LearnedWeights = {
   positives: number;
   negatives: number;
   learnedAt: string;
+  /** Set by the user in Stats instead of learned; `learnedAt` is then when they saved them. */
+  manual?: boolean;
 };
 
 export function getLearnedWeights(): LearnedWeights | null {

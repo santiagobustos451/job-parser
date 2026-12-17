@@ -702,7 +702,29 @@ test('stats: outcomes per board and target, and learning needs enough ratings', 
   const learn = await call('POST', '/api/scoring/learn');
   assert.equal(learn.status, 409);
   assert.equal(learn.body.error.code, 'not_enough_ratings');
+
+  const mine = {
+    title: 50,
+    keywords: 20,
+    skills: 20,
+    recency: 0,
+    location: 10,
+  };
+  for (const bad of [
+    { ...mine, title: 60 },
+    { ...mine, title: -10, keywords: 80 },
+    { title: 100 },
+  ]) {
+    assert.equal((await call('PUT', '/api/scoring/weights', bad)).status, 400);
+  }
+  assert.equal((await call('PUT', '/api/scoring/weights', mine)).status, 200);
+  const tuned = (await call('GET', '/api/stats')).body.scoring.learned;
+  assert.deepEqual(tuned.weights, mine);
+  assert.equal(tuned.manual, true);
+
   assert.equal((await call('DELETE', '/api/scoring/learn')).status, 204);
+  const back = await call('GET', '/api/stats');
+  assert.equal(back.body.scoring.learned, null);
 });
 
 test('capture: saves wanted cards, fills descriptions later, and lists launch links', async () => {

@@ -50,6 +50,7 @@ import {
   learnWeights,
   MIN_EACH,
 } from '../domain/scoring/learn.ts';
+import type { Weights } from '../domain/scoring/learn.ts';
 import { scoreTarget } from '../domain/scoring/score-target.ts';
 import { DET_WEIGHTS } from '../domain/scoring/weights.ts';
 import { listSources } from '../jobs/source.ts';
@@ -137,6 +138,35 @@ function asObject(body: unknown, what = 'Body'): Obj {
     throw new ApiError(400, 'invalid_body', `${what} must be a JSON object`);
   }
   return body as Obj;
+}
+
+/** The five keyword-score weights set by hand: each 0 to 100, 100 together. */
+function parseWeights(body: unknown): Weights {
+  const o = asObject(body);
+  const weights = {} as Weights;
+  let total = 0;
+  for (const part of Object.keys(DET_WEIGHTS) as (keyof Weights)[]) {
+    const value = o[part];
+    if (
+      typeof value !== 'number' ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      value > 100
+    ) {
+      throw new ApiError(
+        400,
+        'invalid_body',
+        `"${part}" must be a number from 0 to 100`,
+      );
+    }
+    weights[part] = value;
+    total += value;
+  }
+  // Learned weights are rounded to one decimal, so their sum can be a little off.
+  if (Math.abs(total - 100) > 0.5) {
+    throw new ApiError(400, 'invalid_body', 'The weights must add up to 100');
+  }
+  return weights;
 }
 
 function parseId(value: string | undefined): number {
@@ -808,6 +838,23 @@ export const routes: Route[] = [
     for (const target of targets)
       await scoreTarget(target, profile, { llm: null, llmTopN: 0 });
     return { body: learned };
+  }),
+
+  route('PUT', '/api/scoring/weights', async ({ body }) => {
+    const weights = parseWeights(body);
+    setLearnedWeights({
+      weights,
+      positives: 0,
+      negatives: 0,
+      learnedAt: new Date().toISOString(),
+      manual: true,
+    });
+    const profile = getProfile();
+    if (profile) {
+      for (const target of listTargets())
+        await scoreTarget(target, profile, { llm: null, llmTopN: 0 });
+    }
+    return { body: { weights } };
   }),
 
   route('DELETE', '/api/scoring/learn', async () => {

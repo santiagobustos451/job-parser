@@ -554,8 +554,16 @@ export const es = {
   'Weights updated and jobs re-scored': 'Pesos actualizados y empleos puntuados de nuevo',
   'Default weights restored': 'Pesos predeterminados restaurados',
   '{have} of {needed} needed': '{have} de {needed} necesarios',
-  'The keyword score is built from five parts. Learning shifts their weights toward the parts that separate the jobs you liked (rated a good match, or marked interested or applied) from the ones you turned down (poor match, or skipped).':
-    'El puntaje por palabras clave se arma con cinco partes. El aprendizaje mueve sus pesos hacia las partes que separan los empleos que te gustaron (calificados como buena coincidencia, o marcados como Interesa o Postulado) de los que rechazaste (mala coincidencia, o descartados).',
+  'The keyword score is built from five parts that share 100 points. Drag a bar to make a part count more or less; the others make room.':
+    'El puntaje por palabras clave se arma con cinco partes que se reparten 100 puntos. Arrastra una barra para que una parte pese más o menos; las demás se ajustan.',
+  'Save weights': 'Guardar pesos',
+  'You set these weights on {date}. The mark on each bar is the default.':
+    'Elegiste estos pesos el {date}. La marca en cada barra es el valor predeterminado.',
+  'Learn them from your ratings': 'Aprenderlos de tus calificaciones',
+  'The app can set the weights for you, from what sets apart the jobs you liked (rated a good match, or marked interested or applied) and the ones you turned down (poor match, or skipped). This replaces the weights above.':
+    'La app puede ajustar los pesos por ti, según lo que distingue a los empleos que te gustaron (calificados como buena coincidencia, o marcados como Interesa o Postulado) de los que rechazaste (mala coincidencia, o descartados). Esto reemplaza los pesos de arriba.',
+  'The keyword score uses the weights you set on {date}.':
+    'El puntaje por palabras clave usa los pesos que elegiste el {date}.',
   'Jobs you liked': 'Empleos que te gustaron',
   'Jobs you turned down': 'Empleos que rechazaste',
   'Part of the score': 'Parte del puntaje',

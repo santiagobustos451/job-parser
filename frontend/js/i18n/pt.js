@@ -551,8 +551,16 @@ export const pt = {
   'Weights updated and jobs re-scored': 'Pesos atualizados e vagas pontuadas de novo',
   'Default weights restored': 'Pesos padrão restaurados',
   '{have} of {needed} needed': '{have} de {needed} necessárias',
-  'The keyword score is built from five parts. Learning shifts their weights toward the parts that separate the jobs you liked (rated a good match, or marked interested or applied) from the ones you turned down (poor match, or skipped).':
-    'A pontuação por palavras-chave é formada por cinco partes. O aprendizado desloca os pesos para as partes que separam as vagas que você gostou (avaliadas como boa compatibilidade, ou marcadas como Interessa ou Enviada) das que você recusou (baixa compatibilidade, ou descartadas).',
+  'The keyword score is built from five parts that share 100 points. Drag a bar to make a part count more or less; the others make room.':
+    'A pontuação por palavras-chave é formada por cinco partes que dividem 100 pontos. Arraste uma barra para que uma parte pese mais ou menos; as outras se ajustam.',
+  'Save weights': 'Salvar pesos',
+  'You set these weights on {date}. The mark on each bar is the default.':
+    'Você definiu estes pesos em {date}. A marca em cada barra é o padrão.',
+  'Learn them from your ratings': 'Aprender com suas avaliações',
+  'The app can set the weights for you, from what sets apart the jobs you liked (rated a good match, or marked interested or applied) and the ones you turned down (poor match, or skipped). This replaces the weights above.':
+    'O app pode ajustar os pesos para você, a partir do que diferencia as vagas que você gostou (avaliadas como boa compatibilidade, ou marcadas como Interessa ou Enviada) das que você recusou (baixa compatibilidade, ou descartadas). Isso substitui os pesos acima.',
+  'The keyword score uses the weights you set on {date}.':
+    'A pontuação por palavras-chave usa os pesos que você definiu em {date}.',
   'Jobs you liked': 'Vagas que você gostou',
   'Jobs you turned down': 'Vagas que você recusou',
   'Part of the score': 'Parte da pontuação',

@@ -10,6 +10,22 @@ const PARTS = [
   ['location', mark('Location')],
 ];
 
+/**
+ * The weights after one is set to `value`: the others keep their proportions and all are whole numbers that add up to
+ * 100. `from` is how they stood before this one was touched, so dragging there and back changes nothing.
+ */
+function rebalance(from, key, value) {
+  const rest = PARTS.map(([part]) => part).filter((part) => part !== key);
+  const sum = rest.reduce((total, part) => total + from[part], 0);
+  const exact = rest.map((part) => (sum ? (from[part] / sum) * (100 - value) : (100 - value) / rest.length));
+  const next = { [key]: value };
+  rest.forEach((part, i) => (next[part] = Math.floor(exact[i])));
+  let left = 100 - Object.values(next).reduce((a, b) => a + b, 0);
+  const byRemainder = rest.map((part, i) => [part, exact[i] % 1]).sort((a, b) => b[1] - a[1]);
+  for (const [part] of byRemainder) if (left-- > 0) next[part] += 1;
+  return next;
+}
+
 const OUTCOMES = [
   ['digested', mark('In a digest')],
   ['interested', mark('Interested')],
@@ -262,7 +278,7 @@ export async function render(root) {
     const s = stats.scoring;
     const current = s.learned?.weights ?? s.defaults;
     const ready = s.positives >= s.minEach && s.negatives >= s.minEach;
-    const learn = h('button', { class: 'primary', disabled: ready ? null : '' }, t('Learn from my ratings'));
+    const learn = h('button', { disabled: ready ? null : '' }, t('Learn from my ratings'));
     const reset = h('button', { class: 'quiet' }, t('Back to the default weights'));
     learn.onclick = async () => {
       learn.disabled = true;
@@ -284,7 +300,58 @@ export async function render(root) {
         toast(error.message);
       }
     };
-    const widest = Math.max(...PARTS.flatMap(([key]) => [s.defaults[key], current[key]]), 1);
+
+    // One slider per part. Moving one shares the rest of the 100 among the others.
+    const reach = Math.max(60, ...PARTS.map(([key]) => Math.ceil(current[key])));
+    let weights = { ...current };
+    let held = null; // the slider being moved, and the weights before it was touched
+    const sliders = {};
+    const figures = {};
+    const save = h('button', { class: 'primary' }, t('Save weights'));
+    const undo = h('button', { class: 'quiet' }, t('Undo changes'));
+    const drawWeights = () => {
+      for (const [key] of PARTS) {
+        if (held?.key !== key) sliders[key].value = weights[key];
+        sliders[key].style.setProperty('--at', weights[key] / reach);
+        figures[key].textContent = weights[key];
+      }
+      const changed = PARTS.some(([key]) => weights[key] !== current[key]);
+      save.disabled = !changed;
+      undo.hidden = !changed;
+      reset.hidden = changed || !s.learned;
+    };
+    for (const [key, label] of PARTS) {
+      sliders[key] = h('input', {
+        type: 'range',
+        min: 0,
+        max: reach,
+        step: 1,
+        'aria-label': t(label),
+        oninput: () => {
+          if (held?.key !== key) held = { key, from: weights };
+          weights = rebalance(held.from, key, Number(sliders[key].value));
+          drawWeights();
+        },
+      });
+      figures[key] = h('span', { class: 'num' });
+    }
+    undo.onclick = () => {
+      held = null;
+      weights = { ...current };
+      drawWeights();
+    };
+    save.onclick = async () => {
+      save.disabled = true;
+      try {
+        await api.setWeights(weights);
+        toast(t('Weights updated and jobs re-scored'));
+        await draw();
+      } catch (error) {
+        toast(error.message);
+        save.disabled = false;
+      }
+    };
+    drawWeights();
     const need = (label, have) =>
       h(
         'div',
@@ -307,14 +374,8 @@ export async function render(root) {
           'p',
           { class: 'lead' },
           t(
-            'The keyword score is built from five parts. Learning shifts their weights toward the parts that separate the jobs you liked (rated a good match, or marked interested or applied) from the ones you turned down (poor match, or skipped).',
+            'The keyword score is built from five parts that share 100 points. Drag a bar to make a part count more or less; the others make room.',
           ),
-        ),
-        h(
-          'div',
-          { class: 'needs' },
-          need(t('Jobs you liked'), s.positives),
-          need(t('Jobs you turned down'), s.negatives),
         ),
         h(
           'div',
@@ -334,30 +395,49 @@ export async function render(root) {
               h('span', null, t(label)),
               h(
                 'span',
-                { class: 'meter wide', 'aria-hidden': 'true' },
-                h('i', { style: `width:${percent(current[key], widest)}%` }),
-                h('b', { style: `left:${percent(s.defaults[key], widest)}%` }),
+                { class: 'slider', style: `--default:${s.defaults[key] / reach}` },
+                sliders[key],
+                h('b', { 'aria-hidden': 'true' }),
               ),
               h('span', { class: 'num zero' }, String(s.defaults[key])),
-              h('span', { class: 'num' }, String(current[key])),
+              figures[key],
             ),
           ),
         ),
         h(
           'p',
           { class: 'help' },
-          s.learned
-            ? t(
-                'Learned {date} from {liked} liked and {turnedDown} turned-down jobs. The mark on each bar is the default.',
-                {
-                  date: formatDateTime(s.learned.learnedAt),
-                  liked: s.learned.positives,
-                  turnedDown: s.learned.negatives,
-                },
-              )
-            : t('The default weights are in use.'),
+          s.learned?.manual
+            ? t('You set these weights on {date}. The mark on each bar is the default.', {
+                date: formatDateTime(s.learned.learnedAt),
+              })
+            : s.learned
+              ? t(
+                  'Learned {date} from {liked} liked and {turnedDown} turned-down jobs. The mark on each bar is the default.',
+                  {
+                    date: formatDateTime(s.learned.learnedAt),
+                    liked: s.learned.positives,
+                    turnedDown: s.learned.negatives,
+                  },
+                )
+              : t('The default weights are in use.'),
         ),
-        h('div', { class: 'row' }, learn, s.learned ? reset : null),
+        h('div', { class: 'row' }, save, undo, reset),
+        h('h3', null, t('Learn them from your ratings')),
+        h(
+          'p',
+          { class: 'help' },
+          t(
+            'The app can set the weights for you, from what sets apart the jobs you liked (rated a good match, or marked interested or applied) and the ones you turned down (poor match, or skipped). This replaces the weights above.',
+          ),
+        ),
+        h(
+          'div',
+          { class: 'needs' },
+          need(t('Jobs you liked'), s.positives),
+          need(t('Jobs you turned down'), s.negatives),
+        ),
+        h('div', { class: 'row' }, learn),
       ),
     );
 
@@ -515,28 +595,30 @@ export async function render(root) {
     const moreLiked = Math.max(0, s.minEach - s.positives);
     const moreTurnedDown = Math.max(0, s.minEach - s.negatives);
     findings.push([
-      s.learned
-        ? t('The keyword score uses weights learned from your ratings on {date}.', {
-            date: formatDateTime(s.learned.learnedAt),
-          })
-        : ready
-          ? t('You have rated enough jobs for the app to learn what you like.')
-          : moreLiked && moreTurnedDown
-            ? t('Learning from your ratings needs {liked} more liked and {turnedDown} more turned-down jobs.', {
-                liked: moreLiked,
-                turnedDown: moreTurnedDown,
-              })
-            : moreLiked
-              ? tn(
-                  moreLiked,
-                  'Learning from your ratings needs {n} more liked job.',
-                  'Learning from your ratings needs {n} more liked jobs.',
-                )
-              : tn(
-                  moreTurnedDown,
-                  'Learning from your ratings needs {n} more turned-down job.',
-                  'Learning from your ratings needs {n} more turned-down jobs.',
-                ),
+      s.learned?.manual
+        ? t('The keyword score uses the weights you set on {date}.', { date: formatDateTime(s.learned.learnedAt) })
+        : s.learned
+          ? t('The keyword score uses weights learned from your ratings on {date}.', {
+              date: formatDateTime(s.learned.learnedAt),
+            })
+          : ready
+            ? t('You have rated enough jobs for the app to learn what you like.')
+            : moreLiked && moreTurnedDown
+              ? t('Learning from your ratings needs {liked} more liked and {turnedDown} more turned-down jobs.', {
+                  liked: moreLiked,
+                  turnedDown: moreTurnedDown,
+                })
+              : moreLiked
+                ? tn(
+                    moreLiked,
+                    'Learning from your ratings needs {n} more liked job.',
+                    'Learning from your ratings needs {n} more liked jobs.',
+                  )
+                : tn(
+                    moreTurnedDown,
+                    'Learning from your ratings needs {n} more turned-down job.',
+                    'Learning from your ratings needs {n} more turned-down jobs.',
+                  ),
       go('learning', s.learned || !ready ? t('See learning') : t('Learn now')),
     ]);
 

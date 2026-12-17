@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Single-user, local, plug-and-play job matcher for one candidate (Córdoba, Argentina). The user supplies a structured master CV (JSON), describes target positions and location preferences, and the app scrapes job boards, filters, scores, and ranks jobs. For chosen jobs it either exports an application prompt (CV + job description) or generates tailored material through an API model.
+Single-user, local, plug-and-play job matcher. The user supplies a structured master CV (JSON), describes target positions and location preferences, and the app scrapes job boards, filters, scores, and ranks jobs. For chosen jobs it either exports an application prompt (CV + job description) or generates tailored material through an API model.
 
 The roadmap is in `PLAN.md` (backend, milestones B0-B6) and `frontend-plan.md`. Read `PLAN.md` before starting any milestone.
 

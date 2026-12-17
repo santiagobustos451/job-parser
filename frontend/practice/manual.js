@@ -205,7 +205,7 @@ export const MANUAL = {
       ),
     ],
     tip: mark(
-      'Jobs listed in another Argentine city stay only if they say they are remote. Office days there, or having to live there, rule them out.',
+      'Jobs listed in another city of your country stay only if they say they are remote. Office days there, or having to live there, rule them out.',
     ),
   },
   away: {
@@ -223,7 +223,7 @@ export const MANUAL = {
   },
   passport: {
     how: [
-      mark('Check that Form answers has Italian under "EU citizenship".'),
+      mark('Check that Form answers has your country under "EU citizenship", such as Italian or Spanish.'),
       mark('Open a European job in Matches, go down to "Apply", choose Cover letter only, and press Write with API.'),
     ],
     tip: mark('CVs get it too, under your name. Applications outside Europe never mention it.'),

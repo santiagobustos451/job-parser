@@ -1128,8 +1128,8 @@ export const pt = {
     'Esses botões dão a versão mais nova. Para obter uma anterior, abra-a na lista abaixo deles e pressione o Baixar PDF dela.',
   'Check your four active targets: job titles, words to skip, and regions.':
     'Confira seus quatro alvos ativos: títulos de vaga, palavras a ignorar e regiões.',
-  'They describe jobs you would take. Europe and Brazil are in the regions.':
-    'Eles descrevem vagas que você aceitaria. Europe e Brazil estão nas regiões.',
+  'They describe jobs you would take, and the regions are the ones you can work from.':
+    'Eles descrevem vagas que você aceitaria, e as regiões são aquelas de onde você pode trabalhar.',
   'Open Target jobs': 'Abrir Vagas-alvo',
   'Open Target jobs and pick one in the list on the left. It opens on the right.':
     'Abra Vagas-alvo e escolha um na lista à esquerda. Ele abre à direita.',
@@ -1205,18 +1205,18 @@ export const pt = {
     'Quando terminar, veja o resultado de cada site e depois abra Vagas compatíveis.',
   'The side menu shows how the search is going on every page, and a message tells you when it ends. Under More options, Rate saved jobs scores what you already have without asking the boards (use it after changing a target), and Replace the ratings asks your model to rate your best jobs again (use it after changing your model or your CV).':
     'O menu lateral mostra como vai a busca em todas as páginas, e uma mensagem avisa quando ela termina. Em Mais opções, Avaliar vagas salvas pontua o que você já tem sem consultar os sites (use depois de alterar um alvo), e Substituir as avaliações pede ao seu modelo que avalie de novo suas melhores vagas (use depois de trocar seu modelo ou seu currículo).',
-  'Check that no job in Matches needs you in another Argentine city.':
-    'Verifique que nenhuma vaga de Vagas compatíveis precise de você em outra cidade argentina.',
-  'Every job is remote, in Córdoba, or marked as needing a move abroad. If one is not, note its title here.':
-    'Cada vaga é remota, fica em Córdoba, ou está marcada como exigindo mudança para o exterior. Se alguma não for, anote o título dela aqui.',
+  'Check that no job in Matches needs you in a city you did not choose.':
+    'Verifique que nenhuma vaga de Vagas compatíveis precise de você em uma cidade que você não escolheu.',
+  'Every job is remote, in one of your cities, or marked as needing a move abroad. If one is not, note its title here.':
+    'Cada vaga é remota, fica em uma das suas cidades, ou está marcada como exigindo mudança para o exterior. Se alguma não for, anote o título dela aqui.',
   'Open Matches and look at the place under each title.':
     'Abra Vagas compatíveis e veja o lugar abaixo de cada título.',
   'If it names a city other than yours, open the job and look for "remote" in the description.':
     'Se ele cita uma cidade que não é a sua, abra a vaga e procure "remote" ou "remoto" na descrição.',
   'To add a city where you would go to an office, open Target jobs, press Edit, and add it under "Cities for office jobs".':
     'Para adicionar uma cidade onde você iria a um escritório, abra Vagas-alvo, pressione Editar e adicione-a em "Cidades para vagas presenciais".',
-  'Jobs listed in another Argentine city stay only if they say they are remote. Office days there, or having to live there, rule them out.':
-    'As vagas anunciadas em outra cidade argentina só ficam se dizem que são remotas. Dias de escritório lá, ou ter que morar lá, as eliminam.',
+  'Jobs listed in another city of your country stay only if they say they are remote. Office days there, or having to live there, rule them out.':
+    'As vagas anunciadas em outra cidade do seu país só ficam se dizem que são remotas. Dias de escritório lá, ou ter que morar lá, as eliminam.',
   'Find jobs marked "Requires moving" or "May require living there" in Matches.':
     'Procure em Vagas compatíveis vagas marcadas "Exige mudança" ou "Pode exigir morar lá".',
   'They are in Europe or Brazil, score 75 or more, and need only Spanish or English. There may be none on some days.':
@@ -1230,12 +1230,12 @@ export const pt = {
     'Para deixar de vê-las, abra Vagas-alvo, pressione Editar e remova Europe ou Brazil das regiões.',
   'Below 75 points they go to Archived by themselves, unless you marked, rated or noted them. Cover letters for office jobs abroad say that you would relocate.':
     'Abaixo de 75 pontos elas vão sozinhas para Arquivada, a não ser que você as tenha marcado, avaliado ou anotado. As cartas de apresentação para vagas presenciais no exterior dizem que você se mudaria.',
-  'Have the AI write a cover letter for one of the European jobs.':
-    'Peça à IA que escreva uma carta de apresentação para uma das vagas europeias.',
-  'It says you are an EU citizen with an Italian passport, and does not say you live in Europe.':
-    'Ela diz que você é cidadão da UE com passaporte italiano, e não diz que você mora na Europa.',
-  'Check that Form answers has Italian under "EU citizenship".':
-    'Verifique que Respostas de formulários tenha Italian em "Cidadania da UE".',
+  'If you are an EU citizen, have the AI write a cover letter for a job in Europe. If not, skip this.':
+    'Se você é cidadão da UE, peça à IA uma carta de apresentação para uma vaga na Europa. Se não, pule este passo.',
+  'It says you are an EU citizen and need no visa, and does not say you live in Europe.':
+    'Ela diz que você é cidadão da UE e não precisa de visto, e não diz que você mora na Europa.',
+  'Check that Form answers has your country under "EU citizenship", such as Italian or Spanish.':
+    'Verifique que Respostas de formulários tenha seu país em "Cidadania da UE", por exemplo Italian ou Spanish.',
   'Open a European job in Matches, go down to "Apply", choose Cover letter only, and press Write with API.':
     'Abra uma vaga europeia em Vagas compatíveis, desça até "Candidatar-se", escolha Só a carta de apresentação e pressione Escrever com a API.',
   'CVs get it too, under your name. Applications outside Europe never mention it.':

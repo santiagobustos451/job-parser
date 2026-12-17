@@ -65,7 +65,7 @@ const SECTIONS = [
       {
         id: 'targets',
         do: mark('Check your four active targets: job titles, words to skip, and regions.'),
-        expect: mark('They describe jobs you would take. Europe and Brazil are in the regions.'),
+        expect: mark('They describe jobs you would take, and the regions are the ones you can work from.'),
         link: [mark('Open Target jobs'), '/#/targets'],
       },
       {
@@ -104,9 +104,9 @@ const SECTIONS = [
       },
       {
         id: 'place',
-        do: mark('Check that no job in Matches needs you in another Argentine city.'),
+        do: mark('Check that no job in Matches needs you in a city you did not choose.'),
         expect: mark(
-          'Every job is remote, in Córdoba, or marked as needing a move abroad. If one is not, note its title here.',
+          'Every job is remote, in one of your cities, or marked as needing a move abroad. If one is not, note its title here.',
         ),
         link: [mark('Open Matches'), '/#/matches'],
       },
@@ -120,8 +120,8 @@ const SECTIONS = [
       },
       {
         id: 'passport',
-        do: mark('Have the AI write a cover letter for one of the European jobs.'),
-        expect: mark('It says you are an EU citizen with an Italian passport, and does not say you live in Europe.'),
+        do: mark('If you are an EU citizen, have the AI write a cover letter for a job in Europe. If not, skip this.'),
+        expect: mark('It says you are an EU citizen and need no visa, and does not say you live in Europe.'),
         link: [mark('Open Matches'), '/#/matches'],
       },
       {

@@ -1132,8 +1132,8 @@ export const es = {
     'Esos botones te dan la versión más nueva. Para obtener una anterior, ábrela en la lista de abajo y presiona su propio Descargar PDF.',
   'Check your four active targets: job titles, words to skip, and regions.':
     'Revisa tus cuatro objetivos activos: títulos de empleo, palabras a omitir y regiones.',
-  'They describe jobs you would take. Europe and Brazil are in the regions.':
-    'Describen empleos que aceptarías. Europe y Brazil están en las regiones.',
+  'They describe jobs you would take, and the regions are the ones you can work from.':
+    'Describen empleos que aceptarías, y las regiones son aquellas desde las que puedes trabajar.',
   'Open Target jobs': 'Abrir Empleos objetivo',
   'Open Target jobs and pick one in the list on the left. It opens on the right.':
     'Abre Empleos objetivo y elige uno en la lista de la izquierda. Se abre a la derecha.',
@@ -1209,17 +1209,17 @@ export const es = {
     'Cuando termine, mira el resultado de cada portal y luego abre Coincidencias.',
   'The side menu shows how the search is going on every page, and a message tells you when it ends. Under More options, Rate saved jobs scores what you already have without asking the boards (use it after changing a target), and Replace the ratings asks your model to rate your best jobs again (use it after changing your model or your CV).':
     'El menú lateral muestra cómo va la búsqueda en todas las páginas, y un mensaje te avisa cuando termina. En Más opciones, Calificar empleos guardados puntúa lo que ya tienes sin consultar a los portales (úsalo después de cambiar un objetivo), y Reemplazar las calificaciones le pide a tu modelo que califique de nuevo tus mejores empleos (úsalo después de cambiar tu modelo o tu CV).',
-  'Check that no job in Matches needs you in another Argentine city.':
-    'Comprueba que ningún empleo de Coincidencias te necesite en otra ciudad argentina.',
-  'Every job is remote, in Córdoba, or marked as needing a move abroad. If one is not, note its title here.':
-    'Cada empleo es remoto, está en Córdoba, o está marcado como que requiere mudarse al exterior. Si alguno no, anota su título aquí.',
+  'Check that no job in Matches needs you in a city you did not choose.':
+    'Comprueba que ningún empleo de Coincidencias te pida estar en una ciudad que no elegiste.',
+  'Every job is remote, in one of your cities, or marked as needing a move abroad. If one is not, note its title here.':
+    'Cada empleo es remoto, está en una de tus ciudades, o está marcado como que requiere mudarse al exterior. Si alguno no, anota su título aquí.',
   'Open Matches and look at the place under each title.': 'Abre Coincidencias y mira el lugar debajo de cada título.',
   'If it names a city other than yours, open the job and look for "remote" in the description.':
     'Si nombra una ciudad que no es la tuya, abre el empleo y busca "remote" o "remoto" en la descripción.',
   'To add a city where you would go to an office, open Target jobs, press Edit, and add it under "Cities for office jobs".':
     'Para agregar una ciudad donde irías a una oficina, abre Empleos objetivo, presiona Editar y agrégala en "Ciudades para empleos presenciales".',
-  'Jobs listed in another Argentine city stay only if they say they are remote. Office days there, or having to live there, rule them out.':
-    'Los empleos publicados en otra ciudad argentina se quedan solo si dicen que son remotos. Los días de oficina allí, o tener que vivir allí, los descartan.',
+  'Jobs listed in another city of your country stay only if they say they are remote. Office days there, or having to live there, rule them out.':
+    'Los empleos publicados en otra ciudad de tu país se quedan solo si dicen que son remotos. Los días de oficina allí, o tener que vivir allí, los descartan.',
   'Find jobs marked "Requires moving" or "May require living there" in Matches.':
     'Busca en Coincidencias empleos marcados "Requiere mudarse" o "Puede exigir vivir allí".',
   'They are in Europe or Brazil, score 75 or more, and need only Spanish or English. There may be none on some days.':
@@ -1233,12 +1233,12 @@ export const es = {
     'Para dejar de verlos, abre Empleos objetivo, presiona Editar y quita Europe o Brazil de las regiones.',
   'Below 75 points they go to Archived by themselves, unless you marked, rated or noted them. Cover letters for office jobs abroad say that you would relocate.':
     'Por debajo de 75 puntos pasan solos a Archivado, salvo que los hayas marcado, calificado o anotado. Las cartas de presentación para empleos presenciales en el exterior dicen que te mudarías.',
-  'Have the AI write a cover letter for one of the European jobs.':
-    'Haz que la IA escriba una carta de presentación para uno de los empleos europeos.',
-  'It says you are an EU citizen with an Italian passport, and does not say you live in Europe.':
-    'Dice que eres ciudadano de la UE con pasaporte italiano, y no dice que vives en Europa.',
-  'Check that Form answers has Italian under "EU citizenship".':
-    'Comprueba que Respuestas de formularios tenga Italian en "Ciudadanía de la UE".',
+  'If you are an EU citizen, have the AI write a cover letter for a job in Europe. If not, skip this.':
+    'Si eres ciudadano de la UE, haz que la IA escriba una carta de presentación para un empleo en Europa. Si no, omite este paso.',
+  'It says you are an EU citizen and need no visa, and does not say you live in Europe.':
+    'Dice que eres ciudadano de la UE y no necesitas visa, y no dice que vives en Europa.',
+  'Check that Form answers has your country under "EU citizenship", such as Italian or Spanish.':
+    'Comprueba que Respuestas de formularios tenga tu país en "Ciudadanía de la UE", por ejemplo Italian o Spanish.',
   'Open a European job in Matches, go down to "Apply", choose Cover letter only, and press Write with API.':
     'Abre un empleo europeo en Coincidencias, baja hasta "Postularse", elige Solo la carta de presentación y presiona Escribir con la API.',
   'CVs get it too, under your name. Applications outside Europe never mention it.':

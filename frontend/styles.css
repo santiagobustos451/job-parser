@@ -373,8 +373,7 @@ section.block {
   padding: 12px 2px;
   background: var(--chalk);
 }
-.filters input,
-.filters select:nth-child(2) {
+.filters input {
   grid-column: 1 / -1;
 }
 /* Each pane scrolls on its own, so the list keeps its place while a job is read. */
@@ -564,8 +563,6 @@ section.block {
 }
 .desc {
   white-space: pre-wrap;
-  max-height: 420px;
-  overflow: auto;
   font-size: 14px;
   border: 1px solid var(--rule);
   background: var(--panel);
@@ -737,4 +734,96 @@ th.num {
 }
 .row input[type='date'] {
   width: auto;
+}
+
+/* Matches: lists, facts and the steps of applying */
+.tabs {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--rule);
+}
+.tabs button {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 6px 10px;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--slate);
+  white-space: nowrap;
+}
+.tabs button[aria-selected='true'] {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--cobalt);
+}
+.tabs .count {
+  margin-left: 6px;
+  color: var(--slate);
+  font-weight: 400;
+  font-size: 13px;
+}
+.tabs select {
+  width: auto;
+  margin-left: auto;
+  border: 0;
+  background-color: transparent;
+  color: var(--slate);
+  font-size: 13px;
+}
+.tabs select.on {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tag.fresh {
+  border-color: var(--cobalt);
+  color: var(--cobalt);
+}
+.tag.stage,
+.tag.warn {
+  border-color: var(--mid);
+  color: var(--mid);
+}
+.tag.stage.replied,
+.tag.stage.interview,
+.tag.stage.offer {
+  border-color: var(--high);
+  color: var(--high);
+}
+.tag.stage.rejected {
+  border-color: var(--rule);
+  color: var(--slate);
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.facts .tag {
+  margin-left: 0;
+  font-size: 13px;
+  padding: 1px 8px;
+}
+.desc.clamped {
+  max-height: 300px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent);
+  mask-image: linear-gradient(#000 70%, transparent);
+}
+.steps.apply li {
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+}
+.steps.apply li:last-child {
+  border-bottom: 0;
+}
+.steps.apply .other summary {
+  cursor: pointer;
+  color: var(--slate);
+  font-size: 13px;
+}
+.steps.apply .other .stack {
+  padding-top: 10px;
 }

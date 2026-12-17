@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { fill, copyText, downloadPdf, downloadText, errorNotice, formatDate, h, toast } from '../dom.js';
 import { addJobPanel } from './add-job.js';
-import { stageSelect } from './applications.js';
+import { STAGES, stageSelect } from './applications.js';
 
 const PAGE_SIZE = 50;
 const MODE_LABEL = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On-site' };
@@ -13,6 +13,59 @@ const STATUSES = [
   ['skipped', 'Skipped'],
 ];
 const KIND_LABEL = { resume: 'Resume', cover_letter: 'Cover letter' };
+/** The lists of the page, one per decision; the last two sit under "More". */
+const TABS = ['new', 'interested', 'applied'];
+const MORE = [
+  ['skipped', 'Skipped'],
+  ['archived', 'Archived'],
+];
+const TAB_LABEL = { new: 'To review', interested: 'Shortlist', applied: 'Applied' };
+const ELIGIBILITY = {
+  unclear: ['Check who can apply', 'Remote, but the posting does not say whether people in your region can apply'],
+  away: ['May require living there', 'Remote, but limited to a region you do not live in'],
+  move: ['Requires moving', 'An office job abroad, kept because it scores high'],
+};
+const EMPTY = {
+  new: ['Nothing new to review', 'Run a search to find and rank more jobs.'],
+  interested: [
+    'Your shortlist is empty',
+    'Mark a job as Interested to keep it here while you prepare the application.',
+  ],
+  applied: ['No applications yet', 'Mark a job as Applied and it shows here, with how long you have been waiting.'],
+  skipped: ['Nothing skipped', 'Jobs you skip are kept here.'],
+  archived: ['Nothing archived', 'Old postings move here by themselves.'],
+};
+const DAY_MS = 24 * 3600 * 1000;
+
+/** Whole days since a calendar day. */
+const daysSince = (day) => Math.max(0, Math.floor((Date.now() - new Date(`${day}T00:00`)) / DAY_MS));
+
+/** "Waiting 9 days", "Interview" and so on, for an applied job. */
+function stageText(application) {
+  if (application.stage !== 'applied') {
+    return STAGES.find(([value]) => value === application.stage)?.[1] ?? application.stage;
+  }
+  const days = daysSince(application.appliedOn);
+  return days === 0 ? 'Applied today' : `Waiting ${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
+/**
+ * When the user last came to this page before this visit, so that jobs found
+ * since then can be marked. Reloads within half an hour count as one visit.
+ */
+function previousVisit() {
+  const KEY = 'matches.visit';
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {};
+  } catch {
+    // An unreadable value is the same as none.
+  }
+  const now = Date.now();
+  const prev = saved.at && now - saved.at > 30 * 60 * 1000 ? saved.at : (saved.prev ?? null);
+  localStorage.setItem(KEY, JSON.stringify({ prev, at: now }));
+  return prev;
+}
 
 /** How to apply, in words; null when the board does not say. */
 function applyText({ method, email, system }) {
@@ -28,7 +81,14 @@ export async function render(root) {
   let targets = [];
   let items = [];
   // "#/matches?job=12" opens that job, even when the list below does not show it.
-  const linkedId = Number(new URLSearchParams(location.hash.split('?')[1]).get('job')) || null;
+  const params = new URLSearchParams(location.hash.split('?')[1]);
+  const linkedId = Number(params.get('job')) || null;
+  /** The list that is showing. */
+  let tab = [...TABS, 'skipped', 'archived'].includes(params.get('tab')) ? params.get('tab') : 'new';
+  let counts = null;
+  /** Where the open job was in the list before a decision moved it to another one. */
+  let gapAt = null;
+  const lastVisit = previousVisit();
   // Stays open even when the list below does not show it.
   let keptId = linkedId;
   let selectedId = linkedId;
@@ -50,17 +110,15 @@ export async function render(root) {
     h('option', { value: '' }, 'All targets'),
     targets.map((t) => h('option', { value: t.id }, t.name)),
   );
-  const statusSelect = h(
-    'select',
-    { 'aria-label': 'Status', value: 'active' },
-    h('option', { value: 'active' }, 'Hide skipped'),
-    h('option', { value: 'all' }, 'All'),
-    STATUSES.map(([v, l]) => h('option', { value: v }, l)),
-    h('option', { value: 'archived' }, 'Archived'),
-  );
+  const tabButtons = TABS.map((value) => h('button', { role: 'tab', onclick: () => setTab(value) }));
+  const moreSelect = h('select', { 'aria-label': 'More lists' });
+  moreSelect.addEventListener('change', () => setTab(moreSelect.value || 'new'));
+  const tabBar = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Lists' }, tabButtons, moreSelect);
+  const appliedOrder = h('option', { value: 'applied' }, 'Latest applied first');
   const sortSelect = h(
     'select',
     { 'aria-label': 'Order' },
+    appliedOrder,
     h('option', { value: 'score' }, 'Best match first'),
     h('option', { value: 'date' }, 'Newest first'),
     h('option', { value: 'pay' }, 'Pay in USD/EUR first'),
@@ -80,7 +138,7 @@ export async function render(root) {
   const listPane = h(
     'div',
     { class: 'listpane' },
-    h('div', { class: 'filters' }, searchBox, targetSelect, statusSelect, sortSelect),
+    h('div', { class: 'filters' }, tabBar, searchBox, targetSelect, sortSelect),
     listHost,
   );
   const panes = h('div', { class: 'matches' }, listPane, detail);
@@ -112,16 +170,24 @@ export async function render(root) {
   function drawPosition() {
     const shown = visible();
     const at = indexOfSelected();
-    position.textContent = at < 0 ? '' : `${at + 1} of ${shown.length}${exhausted ? '' : '+'}`;
+    if (at < 0) {
+      // The open job moved to another list: Next goes on from where it was.
+      position.textContent = '';
+      previous.disabled = gapAt === null || gapAt <= 0;
+      next.disabled = gapAt === null || (gapAt >= shown.length && exhausted);
+      return;
+    }
+    position.textContent = `${at + 1} of ${shown.length}${exhausted ? '' : '+'}`;
     previous.disabled = at <= 0;
-    next.disabled = at < 0 || (at === shown.length - 1 && exhausted);
+    next.disabled = at === shown.length - 1 && exhausted;
   }
 
   async function step(by, focusRow = false) {
     const at = indexOfSelected();
-    if (at < 0) return;
-    if (at + by >= visible().length && !exhausted) await load(true);
-    const target = visible()[at + by];
+    if (at < 0 && gapAt === null) return;
+    const goal = at >= 0 ? at + by : by > 0 ? gapAt : gapAt - 1;
+    if (goal >= visible().length && !exhausted) await load(true);
+    const target = visible()[goal];
     if (!target) return;
     const done = select(target.job.id);
     const button = rows.get(target.job.id);
@@ -137,8 +203,43 @@ export async function render(root) {
     step(by, true);
   }
 
+  /** The loaded jobs still in the open list: a decision moves a job to another one. */
   function visible() {
-    return statusSelect.value === 'active' ? items.filter((i) => i.status.status !== 'skipped') : items;
+    return tab === 'archived' ? items : items.filter((i) => i.status.status === tab);
+  }
+
+  function drawTabs() {
+    const count = (value) => (counts ? String(counts[value]) : '');
+    tabButtons.forEach((button, i) => {
+      fill(button, TAB_LABEL[TABS[i]], h('span', { class: 'count' }, count(TABS[i])));
+      button.setAttribute('aria-selected', String(tab === TABS[i]));
+    });
+    fill(
+      moreSelect,
+      h('option', { value: '' }, 'More'),
+      MORE.map(([value, label]) => h('option', { value }, `${label} ${count(value)}`.trim())),
+    );
+    moreSelect.value = TABS.includes(tab) ? '' : tab;
+    moreSelect.classList.toggle('on', !TABS.includes(tab));
+    // Applications read best by date; the other lists by score.
+    appliedOrder.hidden = appliedOrder.disabled = tab !== 'applied';
+  }
+
+  async function refreshCounts() {
+    try {
+      counts = await api.jobCounts(targetSelect.value);
+      drawTabs();
+    } catch {
+      // The tabs keep their last numbers.
+    }
+  }
+
+  function setTab(value, keep = false) {
+    tab = value;
+    if (tab === 'applied') sortSelect.value = 'applied';
+    else if (sortSelect.value === 'applied') sortSelect.value = 'score';
+    drawTabs();
+    if (!keep) onFilter();
   }
 
   /** Why the list is empty, and what to do about it. */
@@ -149,20 +250,17 @@ export async function render(root) {
         'div',
         { class: 'empty' },
         h('h2', null, `Nothing found for "${words}"`),
-        h('p', null, 'Only jobs in the target and status chosen above are searched.'),
+        h('p', null, 'Only the list and the target chosen above are searched.'),
         h('button', { onclick: clearSearch }, 'Clear the search'),
       );
     }
+    const [title, text] = EMPTY[tab];
     return h(
       'div',
       { class: 'empty' },
-      h('h2', null, 'No matches yet'),
-      h(
-        'p',
-        null,
-        items.length ? 'Everything here is skipped or filtered out.' : 'Run a search to find and rank jobs.',
-      ),
-      h('a', { class: 'btn primary', href: '#/search' }, 'Go to search'),
+      h('h2', null, title),
+      h('p', null, text),
+      tab === 'new' ? h('a', { class: 'btn primary', href: '#/search' }, 'Go to search') : null,
     );
   }
 
@@ -193,28 +291,30 @@ export async function render(root) {
         'span',
         null,
         h('span', { class: 'title' }, item.job.title),
-        item.status.status === 'new'
-          ? null
-          : h('span', { class: 'tag' }, STATUSES.find(([v]) => v === item.status.status)[1]),
-        item.notes?.eligibility === 'unclear'
+        tab === 'new' && lastVisit && new Date(`${item.job.createdAt.replace(' ', 'T')}Z`) > lastVisit
+          ? h('span', { class: 'tag fresh', title: 'Found since your last visit' }, 'Just in')
+          : null,
+        item.application
           ? h(
               'span',
-              { class: 'tag', title: 'Remote, but the posting does not say whether people in your region can apply' },
-              'Check who can apply',
+              {
+                class: `tag stage ${item.application.stage}`,
+                title: `Applied on ${formatDate(item.application.appliedOn)}`,
+              },
+              stageText(item.application),
             )
-          : item.notes?.eligibility === 'away'
-            ? h(
-                'span',
-                { class: 'tag', title: 'Remote, but limited to a region you do not live in' },
-                'May require living there',
-              )
-            : item.notes?.eligibility === 'move'
-              ? h(
-                  'span',
-                  { class: 'tag', title: 'An office job abroad, kept because it scores high' },
-                  'Requires moving',
-                )
-              : null,
+          : null,
+        // The archive mixes every decision.
+        tab === 'archived' && item.status.status !== 'new'
+          ? h('span', { class: 'tag' }, STATUSES.find(([v]) => v === item.status.status)[1])
+          : null,
+        ELIGIBILITY[item.notes?.eligibility]
+          ? h(
+              'span',
+              { class: 'tag', title: ELIGIBILITY[item.notes.eligibility][1] },
+              ELIGIBILITY[item.notes.eligibility][0],
+            )
+          : null,
         meta ? h('span', { class: 'meta', style: 'display:block' }, meta) : null,
         h(
           'span',
@@ -245,7 +345,7 @@ export async function render(root) {
     try {
       const batch = await api.jobs({
         target: targetSelect.value,
-        status: ['active', 'all'].includes(statusSelect.value) ? '' : statusSelect.value,
+        status: tab,
         sort: sortSelect.value,
         search: searchBox.value.trim(),
         limit: PAGE_SIZE,
@@ -255,6 +355,7 @@ export async function render(root) {
       if (turn !== loadId) return;
       items = append ? items.concat(batch) : batch;
       exhausted = batch.length < PAGE_SIZE;
+      if (!append) refreshCounts();
       drawList();
       if (!append && (keptId === null || selectedId !== keptId) && !visible().some((i) => i.job.id === selectedId)) {
         const first = visible()[0];
@@ -268,6 +369,7 @@ export async function render(root) {
 
   async function select(id) {
     selectedId = id;
+    gapAt = null;
     for (const [rowId, button] of rows) {
       if (rowId === id) button.setAttribute('aria-current', 'true');
       else button.removeAttribute('aria-current');
@@ -296,6 +398,7 @@ export async function render(root) {
       run: async () => {
         try {
           updateItem(id, await api.patchJob(id, { status: before }));
+          refreshCounts();
           await select(id);
           rows.get(id)?.scrollIntoView({ block: 'nearest' });
         } catch (error) {
@@ -309,10 +412,11 @@ export async function render(root) {
     }
   }
 
-  function updateItem(id, patch) {
+  function updateItem(id, patch, application) {
     const item = items.find((i) => i.job.id === id);
     if (item) {
       item.status = { ...item.status, ...patch };
+      if (application !== undefined) item.application = application;
       drawList();
     }
   }
@@ -322,6 +426,7 @@ export async function render(root) {
     let status = d.status;
     let application = d.application;
     const applicationHost = h('div');
+    const stepsHost = h('div');
     const best = d.scores[0];
     const kind = h(
       'select',
@@ -376,14 +481,23 @@ export async function render(root) {
         segButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(status.status === STATUSES[i][0])));
         thumbs.forEach((b, i) => b.setAttribute('aria-pressed', String(status.rating === [1, -1][i])));
         updateItem(job.id, status);
-        if (change.status === 'skipped' && before !== 'skipped' && at >= 0 && indexOfSelected() < 0) {
+        if (!change.status || status.status === before) return;
+        refreshCounts();
+        const left = at >= 0 && indexOfSelected() < 0;
+        if (left && status.status === 'skipped') {
           afterSkip(job.id, before, at);
           return;
         }
-        if (change.status) {
-          application = (await api.job(job.id)).application;
-          drawApplication();
+        if (left) {
+          // It stays open; Next goes on from where it was in the list.
+          gapAt = at;
+          drawPosition();
+          const to = TAB_LABEL[status.status] ?? STATUSES.find(([value]) => value === status.status)[1];
+          toast(`Moved to ${to}`);
         }
+        application = (await api.job(job.id)).application;
+        updateItem(job.id, {}, application);
+        drawSteps();
       } catch (error) {
         toast(error.message, 'error');
       }
@@ -392,6 +506,7 @@ export async function render(root) {
     async function patchApplication(change) {
       try {
         application = await api.patchApplication(job.id, change);
+        updateItem(job.id, {}, application);
         toast('Saved');
       } catch (error) {
         toast(error.message, 'error');
@@ -418,7 +533,10 @@ export async function render(root) {
 
     function drawApplication() {
       if (status.status !== 'applied' || !application) {
-        fill(applicationHost);
+        fill(
+          applicationHost,
+          h('button', { class: 'primary', onclick: () => patch({ status: 'applied' }) }, 'I applied'),
+        );
         return;
       }
       const date = h('input', { type: 'date', value: application.appliedOn });
@@ -472,7 +590,7 @@ export async function render(root) {
       button.textContent = 'Writing...';
       try {
         for (const k of kinds) await api.tailor(job.id, k, modelPicker.value || undefined);
-        toast('Done. Your draft is below');
+        toast('Done. Your documents are ready to download');
         drawDetail(await api.job(job.id));
       } catch (error) {
         toast(error.message, 'error');
@@ -535,7 +653,114 @@ export async function render(root) {
       ),
     );
 
+    /** One numbered step of applying; a done one shows a tick. */
+    const stepItem = (done, title, ...body) =>
+      h('li', { class: done ? 'done' : null }, h('div', { class: 'stack' }, h('div', { class: 'what' }, title), body));
+
+    function drawSteps() {
+      drawApplication();
+      const sent = status.status === 'applied';
+      fill(
+        stepsHost,
+        h(
+          'ol',
+          { class: 'steps apply' },
+          stepItem(
+            docs.length > 0,
+            'Write your CV and cover letter',
+            h(
+              'div',
+              { class: 'row' },
+              kind,
+              strongReady ? modelPicker : null,
+              h(
+                'button',
+                {
+                  class: docs.length ? null : 'primary',
+                  onclick: generate,
+                  disabled: !strongReady,
+                  title: strongReady ? '' : 'Add a model in settings to use this',
+                },
+                docs.length ? 'Write again' : 'Write with API',
+              ),
+            ),
+            strongReady ? null : h('p', { class: 'help' }, 'To write them here, add a model in settings.'),
+            h(
+              'details',
+              { class: 'other' },
+              h('summary', null, 'Other ways'),
+              h(
+                'div',
+                { class: 'stack' },
+                h(
+                  'p',
+                  { class: 'help' },
+                  'Copy a prompt with your full CV and this job, and paste it into any AI site.',
+                ),
+                h(
+                  'div',
+                  { class: 'row' },
+                  h('button', { onclick: copyPrompt }, 'Copy prompt'),
+                  h('label', { class: 'row' }, asFile, 'Ask for a PDF/DOCX file'),
+                ),
+                promptHost,
+              ),
+            ),
+          ),
+          stepItem(
+            sent && docs.length > 0,
+            'Download them and read them',
+            docs.length ? docsHost : h('p', { class: 'help' }, 'Nothing written for this job yet.'),
+          ),
+          stepItem(
+            sent,
+            'Send your application',
+            h(
+              'p',
+              null,
+              applyText(job.apply) ?? 'The posting does not say how to apply.',
+              ' ',
+              /^https?:/.test(job.apply.url)
+                ? h(
+                    'a',
+                    { href: job.apply.url, target: '_blank', rel: 'noopener noreferrer' },
+                    job.apply.method === 'company_form' && job.apply.url !== job.url
+                      ? 'Open the form'
+                      : 'Open the posting',
+                  )
+                : null,
+            ),
+          ),
+          stepItem(sent, sent ? 'Keep track of it' : 'Mark it as applied', applicationHost),
+        ),
+      );
+    }
+
+    const description = h('div', { class: 'desc' }, job.description || 'No description was listed.');
+    const long = (job.description ?? '').length > 1800;
+    if (long) description.classList.add('clamped');
+    const showAll = h(
+      'button',
+      {
+        class: 'quiet',
+        onclick: () => {
+          const clamped = description.classList.toggle('clamped');
+          showAll.textContent = clamped ? 'Show all of it' : 'Show less';
+        },
+      },
+      'Show all of it',
+    );
+
+    const facts = [
+      MODE_LABEL[d.facts?.workMode],
+      d.facts?.pay,
+      job.datePosted ? `Posted ${formatDate(job.datePosted)}` : 'Date not listed',
+      job.source === 'link' ? 'Added by you' : `Found on ${job.source}`,
+    ].filter(Boolean);
+    const warning = ELIGIBILITY[d.facts?.eligibility];
+
     const meta = [job.company, job.location].filter(Boolean).join(', ');
+    drawSteps();
     fill(
       detail,
       h(
@@ -552,9 +777,13 @@ export async function render(root) {
         h('p', null, meta || 'Company and location not listed'),
         h(
           'p',
-          { class: 'help' },
-          `${job.isRemote ? 'Remote. ' : ''}${formatDate(job.datePosted)}. ${job.source === 'link' ? 'Added by you from a link' : `Found on ${job.source}`}.`,
+          { class: 'facts' },
+          facts.map((fact) => h('span', { class: 'tag' }, fact)),
+          warning ? h('span', { class: 'tag warn', title: warning[1] }, warning[0]) : null,
         ),
+        d.archived
+          ? h('div', { class: 'notice row' }, 'This job is archived.', h('button', { onclick: restore }, 'Restore it'))
+          : null,
         h(
           'div',
           null,
@@ -594,60 +823,22 @@ export async function render(root) {
       h(
         'section',
         { class: 'stack' },
+        h('h3', null, 'Job description'),
+        description,
+        long ? h('div', null, showAll) : null,
+      ),
+      h('section', { class: 'stack' }, h('h3', null, 'Apply'), stepsHost),
+      h(
+        'section',
+        { class: 'stack' },
         h('h3', null, 'Your notes'),
         h(
           'div',
           { class: 'row' },
+          h('span', { class: 'help' }, 'Was the app right to show you this job?'),
           h('div', { class: 'seg', role: 'group', 'aria-label': 'Rating' }, thumbs),
-          d.archived ? h('button', { class: 'quiet', onclick: restore }, 'Restore from archive') : null,
         ),
-        applicationHost,
         notes,
-      ),
-      h(
-        'section',
-        { class: 'stack' },
-        h('h3', null, 'Apply'),
-        h(
-          'p',
-          null,
-          applyText(job.apply) ?? 'The board does not say how to apply. ',
-          ' ',
-          /^https?:/.test(job.apply.url)
-            ? h(
-                'a',
-                { href: job.apply.url, target: '_blank', rel: 'noopener noreferrer' },
-                job.apply.method === 'company_form' && job.apply.url !== job.url ? 'Open the form' : 'Open the posting',
-              )
-            : null,
-        ),
-        h('p', { class: 'help' }, 'Copy a prompt with your full CV and this job, or have your writing model draft it.'),
-        h(
-          'div',
-          { class: 'row' },
-          kind,
-          strongReady ? modelPicker : null,
-          h('button', { class: 'primary', onclick: copyPrompt }, 'Copy prompt'),
-          h('label', { class: 'row' }, asFile, 'Ask for a PDF/DOCX file'),
-          h(
-            'button',
-            {
-              onclick: generate,
-              disabled: !strongReady,
-              title: strongReady ? '' : 'Add a model in settings to use this',
-            },
-            'Write with API',
-          ),
-        ),
-        strongReady ? null : h('p', { class: 'help' }, 'To write drafts here, add a model in settings.'),
-        promptHost,
-        docsHost,
-      ),
-      h(
-        'section',
-        { class: 'stack' },
-        h('h3', null, 'Job description'),
-        h('div', { class: 'desc' }, job.description || 'No description was listed.'),
       ),
     );
   }
@@ -657,10 +848,21 @@ export async function render(root) {
     searchBox.value = '';
     keptId = id;
     selectedId = id;
+    await showTabOf(id);
     await load(false);
     showDetail();
     await select(id);
     rows.get(id)?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Switches to the list a job is in. */
+  async function showTabOf(id) {
+    try {
+      const data = await api.job(id);
+      setTab(data.archived ? 'archived' : data.status.status, true);
+    } catch {
+      // The job opens anyway, beside whatever list is showing.
+    }
   }
 
   const adder = addJobPanel(openJob);
@@ -687,7 +889,6 @@ export async function render(root) {
     onFilter();
   }
   targetSelect.addEventListener('change', onFilter);
-  statusSelect.addEventListener('change', onFilter);
   sortSelect.addEventListener('change', onFilter);
 
   root.append(
@@ -699,7 +900,9 @@ export async function render(root) {
       panes,
     ),
   );
+  setTab(tab, true);
   if (linkedId) {
+    if (!params.get('tab')) await showTabOf(linkedId);
     showDetail();
     select(linkedId);
   }

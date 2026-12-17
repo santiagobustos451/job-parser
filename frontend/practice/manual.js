@@ -30,13 +30,14 @@ export const MANUAL = {
   matches: {
     how: [
       'Start the app with its launcher and open Matches.',
+      'The lists at the top hold your jobs by decision: To review (new ones), Shortlist (marked Interested) and Applied. The number beside each is how many it holds. "Just in" marks jobs found since your last visit.',
       'To find a job you remember, type part of its title, company or place in the search box. Esc clears it.',
       'Pick a target and an order at the top: Best match first, Newest first, Pay in USD/EUR first, or Remote first.',
-      'Press a job. Its details open with your decision at the top, "Why it ranks here", how to apply, and the description.',
+      'Press a job. Its details open with your decision at the top, then the main facts, "Why it ranks here", the description, and the steps to apply.',
       'Press Next and Previous, or the up and down arrow keys in the list, to go through the jobs one by one.',
       'Press "Open the original posting" to see it on its site.',
     ],
-    tip: 'The score goes from 0 to 100. It mixes keywords from your target and CV with how well the everyday model thinks you fit. Old jobs move to Archived; choose that in the status list to see them.',
+    tip: 'The score goes from 0 to 100. It mixes keywords from your target and CV with how well the everyday model thinks you fit. Old jobs move to Archived; choose it under More, beside the lists, to see them.',
   },
   addlink: {
     how: [
@@ -54,15 +55,15 @@ export const MANUAL = {
       'Press Good match or Poor match to say whether the app was right to show it. Press it again to take it off.',
       'Write anything you want to remember in the notes; they save when you click elsewhere.',
     ],
-    tip: 'Interested puts the job in the extension’s list. Skipped hides it and opens the next job; press Undo in the corner if it was a mistake. To see skipped jobs, choose Skipped in the status list.',
+    tip: 'Interested puts the job in the extension’s list. Skipped hides it and opens the next job; press Undo in the corner if it was a mistake. A job you mark moves to its list and stays open; Next goes on from where it was. To see skipped jobs, choose Skipped under More.',
   },
   draft: {
     how: [
       'In Matches, open the job and go down to "Apply".',
       'Choose what to write: Resume and cover letter, Resume only, or Cover letter only.',
-      'Press Write with API and wait. The AI adapts your CV to the job and writes a letter. Both appear below and stay saved with the job.',
+      'Press Write with API and wait. The AI adapts your CV to the job and writes a letter. Both appear in step 2, ready to download as PDF, and stay saved with the job.',
     ],
-    tip: 'Copy prompt does the same without using your model: it copies your CV and the job so you can paste them into any AI site.',
+    tip: 'Copy prompt, under "Other ways", does the same without using your model: it copies your CV and the job so you can paste them into any AI site.',
   },
   download: {
     how: [
@@ -310,11 +311,10 @@ export const MANUAL = {
   },
   stages: {
     how: [
-      'Open Applications.',
-      'When a company answers, change the stage: They replied, Interview, Offer or Rejected.',
-      'Use the list at the top to see one stage only.',
+      'In Matches, open the Applied list. Each job shows how long you have been waiting, or the stage it reached.',
+      'When a company answers, open the job, go down to step 4 of "Apply" and change the stage: They replied, Interview, Offer or Rejected.',
     ],
-    tip: 'In Matches, an applied job also lets you correct the date and which CV and letter you sent.',
+    tip: 'Step 4 also lets you correct the date and which CV and letter you sent.',
   },
   setup: {
     how: [

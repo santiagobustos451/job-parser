@@ -694,6 +694,27 @@ test('capture: saves wanted cards, fills descriptions later, and lists launch li
   );
 });
 
+test('jobs: counts per list, and applied jobs carry their application', async () => {
+  const before = (await call('GET', '/api/jobs/counts')).body;
+  const some = (await call('GET', '/api/jobs?status=new&limit=1')).body[0];
+  await call('PATCH', `/api/jobs/${some.job.id}`, { status: 'applied' });
+  const after = (await call('GET', '/api/jobs/counts')).body;
+  assert.equal(after.new, before.new - 1);
+  assert.equal(after.applied, before.applied + 1);
+  const applied = (await call('GET', '/api/jobs?status=applied&sort=applied'))
+    .body;
+  const mine = applied.find(
+    (i: { job: { id: number } }) => i.job.id === some.job.id,
+  );
+  assert.equal(mine.application.stage, 'applied');
+  assert.match(mine.application.appliedOn, /^\d{4}-\d{2}-\d{2}$/);
+  const detail = (await call('GET', `/api/jobs/${some.job.id}`)).body;
+  assert.ok('workMode' in detail.facts && 'eligibility' in detail.facts);
+  await call('PATCH', `/api/jobs/${some.job.id}`, { status: 'new' });
+  assert.deepEqual((await call('GET', '/api/jobs/counts')).body, before);
+  assert.equal((await call('GET', '/api/jobs/counts?target=nope')).body.new, 0);
+});
+
 test('jobs: the search finds words in any order, names before mentions', async () => {
   const jobs = [
     {

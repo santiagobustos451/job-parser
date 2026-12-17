@@ -272,14 +272,14 @@ const SECTIONS = [
       {
         id: 'real-send',
         do: 'Read it all once more and send it yourself. Then press I sent it in the extension.',
-        expect: 'The job appears in Applications with today’s date.',
-        link: ['Open Applications', '/#/applications'],
+        expect: 'The job appears in the Applied list of Matches, marked "Applied today".',
+        link: ['Open the Applied list', '/#/matches?tab=applied'],
       },
       {
         id: 'stages',
         do: 'Change the stage of an application, then change it back.',
-        expect: 'The new stage is still there after you reload the page.',
-        link: ['Open Applications', '/#/applications'],
+        expect: 'The new stage shows beside the job in the list, and is still there after you reload the page.',
+        link: ['Open the Applied list', '/#/matches?tab=applied'],
       },
     ],
   },

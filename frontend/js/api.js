@@ -66,6 +66,7 @@ export const api = {
   learnWeights: () => request('POST', '/api/scoring/learn'),
   resetWeights: () => request('DELETE', '/api/scoring/learn'),
   jobs: (params) => request('GET', `/api/jobs${qs(params)}`),
+  jobCounts: (target) => request('GET', `/api/jobs/counts${qs({ target })}`),
   job: (id) => request('GET', `/api/jobs/${id}`),
   readJobLink: (url, text) => request('POST', '/api/jobs/read', text ? { url, text } : { url }),
   addJob: (draft) => request('POST', '/api/jobs', draft),

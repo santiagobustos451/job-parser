@@ -499,7 +499,7 @@ export function setLlmScore(
 
 // --- Listing for the API ---
 
-export type JobSort = 'score' | 'date' | 'pay' | 'remote';
+export type JobSort = 'score' | 'date' | 'pay' | 'remote' | 'applied';
 
 /** ORDER BY for each sort. Built only from constants. Pay is sorted in code. */
 const ORDER_BY: Record<JobSort, string> = {
@@ -508,6 +508,7 @@ const ORDER_BY: Record<JobSort, string> = {
   pay: 'rank DESC, j.id DESC',
   remote:
     'CASE j.is_remote WHEN 1 THEN 0 WHEN 0 THEN 2 ELSE 1 END, rank DESC, j.id DESC',
+  applied: 'a.applied_on DESC, j.id DESC',
 };
 
 /** Foreign-currency pay first, then pesos, then unknown; within each, higher monthly pay first. */
@@ -535,6 +536,12 @@ export type JobListItem = {
   /** Extra fields worked out from the full job (the list leaves the description out). */
   notes: Record<string, string>;
   status: JobStatus;
+  /** For jobs marked applied: when, and how far it got. */
+  application: {
+    appliedOn: string;
+    stage: string;
+    stageChangedAt: string;
+  } | null;
   best: {
     targetId: string;
     rank: number | null;
@@ -563,11 +570,14 @@ export function listJobs(
               MAX(COALESCE(jt.rank, -1)) AS rank,
               COALESCE(s.status, 'new') AS st_status,
               COALESCE(s.rating, 0) AS st_rating,
-              COALESCE(s.notes, '') AS st_notes
+              COALESCE(s.notes, '') AS st_notes,
+              a.applied_on AS ap_on, a.stage AS ap_stage,
+              a.stage_changed_at AS ap_changed
        FROM jobs j
        JOIN job_targets jt ON jt.job_id = j.id
        JOIN targets t ON t.id = jt.target_id
        LEFT JOIN job_status s ON s.job_id = j.id
+       LEFT JOIN applications a ON a.job_id = j.id AND s.status = 'applied'
        WHERE j.duplicate_of IS NULL
          -- A disabled target's old scores count only for jobs the user acted on.
          AND (t.enabled = 1 OR jt.target_id = ? OR COALESCE(s.status, 'new') != 'new')
@@ -599,6 +609,9 @@ export function listJobs(
     st_status: JobStatusValue;
     st_rating: -1 | 0 | 1;
     st_notes: string;
+    ap_on: string | null;
+    ap_stage: string | null;
+    ap_changed: string | null;
   })[];
 
   let ordered = rows;
@@ -634,6 +647,14 @@ export function listJobs(
         rating: row.st_rating,
         notes: row.st_notes,
       },
+      application:
+        row.ap_on !== null
+          ? {
+              appliedOn: row.ap_on,
+              stage: row.ap_stage as string,
+              stageChangedAt: row.ap_changed as string,
+            }
+          : null,
       best: {
         targetId: row.target_id,
         rank: row.rank < 0 ? null : row.rank,
@@ -643,6 +664,39 @@ export function listJobs(
       },
     };
   });
+}
+
+export type JobCounts = Record<JobStatusValue | 'archived', number>;
+
+/** How many jobs each list holds; archived ones count apart. */
+export function countJobs(targetId?: string): JobCounts {
+  const rows = getDb()
+    .prepare(
+      `SELECT CASE WHEN j.archived_at IS NOT NULL THEN 'archived'
+                   ELSE COALESCE(s.status, 'new') END AS kind,
+              COUNT(DISTINCT j.id) AS n
+       FROM jobs j
+       JOIN job_targets jt ON jt.job_id = j.id
+       JOIN targets t ON t.id = jt.target_id
+       LEFT JOIN job_status s ON s.job_id = j.id
+       WHERE j.duplicate_of IS NULL
+         AND (t.enabled = 1 OR jt.target_id = ? OR COALESCE(s.status, 'new') != 'new')
+         AND (? IS NULL OR jt.target_id = ?)
+       GROUP BY kind`,
+    )
+    .all(targetId ?? null, targetId ?? null, targetId ?? null) as {
+    kind: keyof JobCounts;
+    n: number;
+  }[];
+  const counts: JobCounts = {
+    new: 0,
+    interested: 0,
+    applied: 0,
+    skipped: 0,
+    archived: 0,
+  };
+  for (const row of rows) counts[row.kind] = row.n;
+  return counts;
 }
 
 export type JobTargetScore = {

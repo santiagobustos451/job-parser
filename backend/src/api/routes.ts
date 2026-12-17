@@ -1,4 +1,5 @@
 import {
+  countJobs,
   getJob,
   getJobScores,
   getJobStatus,
@@ -797,11 +798,11 @@ export const routes: Route[] = [
       );
     }
     const sort = query.get('sort') ?? 'score';
-    if (!['score', 'date', 'pay', 'remote'].includes(sort)) {
+    if (!['score', 'date', 'pay', 'remote', 'applied'].includes(sort)) {
       throw new ApiError(
         400,
         'invalid_query',
-        '"sort" must be score, date, pay or remote',
+        '"sort" must be score, date, pay, remote or applied',
       );
     }
     const minScoreRaw = query.get('minScore');
@@ -848,13 +849,27 @@ export const routes: Route[] = [
     status: 201,
     body: await addJob(asObject(body), tryGetLLM('cheap')),
   })),
+  route('GET', '/api/jobs/counts', ({ query }) => ({
+    body: countJobs(query.get('target') || undefined),
+  })),
   route('GET', '/api/jobs/:id', ({ params }) => {
     const job = requireJob(parseId(params.id));
+    const scores = getJobScores(job.id);
     return {
       body: {
         job,
         status: getJobStatus(job.id),
-        scores: getJobScores(job.id),
+        scores,
+        // The same facts the list shows, worked out from the full text.
+        facts: {
+          workMode: workMode(job) ?? null,
+          pay: payFacts(job).text ?? null,
+          eligibility: remoteEligibility(
+            job,
+            listTargets().find((t) => t.id === scores[0]?.targetId)
+              ?.remoteRegions ?? [],
+          ),
+        },
         documents: listDocuments(job.id),
         copies: listCopies(job.id),
         archived: isArchived(job.id),

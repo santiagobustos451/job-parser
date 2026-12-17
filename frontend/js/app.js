@@ -1,6 +1,5 @@
 import { api } from './api.js';
 import { fill, errorNotice, h } from './dom.js';
-import * as applications from './views/applications.js';
 import * as launchpad from './views/launchpad.js';
 import * as matches from './views/matches.js';
 import * as profile from './views/profile.js';
@@ -12,7 +11,6 @@ import * as targets from './views/targets.js';
 
 const ROUTES = {
   matches: { label: 'Matches', view: matches },
-  applications: { label: 'Applications', view: applications },
   search: { label: 'Search', view: search },
   targets: { label: 'Target jobs', view: targets },
   stats: { label: 'Stats', view: stats },
@@ -33,8 +31,8 @@ function setupDone(health) {
 }
 
 function renderNav(current, health) {
-  const links = ['matches', 'applications', 'search', 'launchpad', 'targets', 'stats', 'profile', 'settings'].map(
-    (key) => h('a', { href: `#/${key}`, 'aria-current': key === current ? 'page' : null }, ROUTES[key].label),
+  const links = ['matches', 'search', 'launchpad', 'targets', 'stats', 'profile', 'settings'].map((key) =>
+    h('a', { href: `#/${key}`, 'aria-current': key === current ? 'page' : null }, ROUTES[key].label),
   );
   const incomplete = health && !setupDone(health);
   fill(
@@ -67,6 +65,11 @@ async function route() {
   }
   if (id !== renderId) return;
 
+  // Applications are a list of Matches now; old links still work.
+  if (key === 'applications') {
+    key = 'matches';
+    history.replaceState(null, '', '#/matches?tab=applied');
+  }
   if (!ROUTES[key]) {
     key = setupDone(health) ? 'matches' : 'setup';
     history.replaceState(null, '', `#/${key}`);

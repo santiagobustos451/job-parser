@@ -1,5 +1,5 @@
 import { getDb } from '../client.ts';
-import { normalizeText } from '../../domain/text.ts';
+import { normalizeText, searchMatcher } from '../../domain/text.ts';
 import { monthlyPay, payFacts } from '../../domain/job-facts.ts';
 import { applyInfo } from '../../domain/apply.ts';
 import type { ApplyMethod } from '../../domain/apply.ts';
@@ -523,6 +523,8 @@ export type JobListFilters = {
   minScore?: number;
   /** True lists only archived jobs; otherwise they are left out. */
   archived?: boolean;
+  /** Words to find in the title, company, place or description. */
+  search?: string;
   sort: JobSort;
   limit: number;
   offset: number;
@@ -550,8 +552,10 @@ export function listJobs(
   ) => Record<string, string> = () => ({}),
 ): JobListItem[] {
   const orderBy = ORDER_BY[filters.sort];
-  // Pay is read from the text too, so that sort needs every row; lists are small.
-  const inCode = filters.sort === 'pay';
+  // Pay is read from the text too, and the search ignores accents, so both
+  // need every row; lists are small.
+  const matches = searchMatcher(filters.search ?? '');
+  const inCode = filters.sort === 'pay' || matches !== null;
 
   const rows = getDb()
     .prepare(
@@ -597,13 +601,27 @@ export function listJobs(
     st_notes: string;
   })[];
 
-  const ordered = inCode
-    ? rows
-        .map((row) => ({ row, key: payOrder(toStoredJob(row)) }))
-        .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1])
-        .map((entry) => entry.row)
-        .slice(filters.offset, filters.offset + filters.limit)
-    : rows;
+  let ordered = rows;
+  if (filters.sort === 'pay') {
+    ordered = ordered
+      .map((row) => ({ row, key: payOrder(toStoredJob(row)) }))
+      .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1])
+      .map((entry) => entry.row);
+  }
+  if (matches) {
+    // Jobs named like the search come before those that only mention it.
+    const head = (row: JobRow) =>
+      [row.title, row.company, row.location].join(' ');
+    const named = ordered.filter((row) => matches(head(row)));
+    const mentioned = ordered.filter(
+      (row) =>
+        !matches(head(row)) && matches(`${head(row)} ${row.description}`),
+    );
+    ordered = [...named, ...mentioned];
+  }
+  if (inCode) {
+    ordered = ordered.slice(filters.offset, filters.offset + filters.limit);
+  }
 
   return ordered.map((row) => {
     const full = toStoredJob(row);

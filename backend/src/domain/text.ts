@@ -22,6 +22,24 @@ export function containsTerm(text: string, term: string): boolean {
   return pattern.test(normalizeText(text));
 }
 
+/**
+ * A matcher for a search box: every word typed must start a word of the text,
+ * in any order, case- and accent-insensitive. Null when nothing was typed.
+ */
+export function searchMatcher(
+  query: string,
+): ((text: string) => boolean) | null {
+  const words = normalizeText(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return null;
+  const patterns = words.map(
+    (word) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(word)}`, 'u'),
+  );
+  return (text) => {
+    const normalized = normalizeText(text);
+    return patterns.every((pattern) => pattern.test(normalized));
+  };
+}
+
 export function uniqueStrings(values: string[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];

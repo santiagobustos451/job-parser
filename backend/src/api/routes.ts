@@ -819,6 +819,7 @@ export const routes: Route[] = [
           status: (status as JobStatusValue | null) ?? undefined,
           minScore,
           archived,
+          search: (query.get('search') ?? '').slice(0, 200),
           sort: sort as JobSort,
           limit: intParam(query, 'limit', 50, 1, 200),
           offset: intParam(query, 'offset', 0, 0, 1_000_000),

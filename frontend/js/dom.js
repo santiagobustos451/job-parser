@@ -31,10 +31,27 @@ export function fill(el, ...children) {
   return el;
 }
 
-export function toast(message, kind = 'info') {
-  const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, message);
+/** A short message in the corner. `action` ({ label, run }) adds a button, such as Undo, and keeps it longer. */
+export function toast(message, kind = 'info', action = null) {
+  const el = h(
+    'div',
+    { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' },
+    message,
+    action
+      ? h(
+          'button',
+          {
+            onclick: () => {
+              el.remove();
+              action.run();
+            },
+          },
+          action.label,
+        )
+      : null,
+  );
   document.getElementById('toasts').append(el);
-  setTimeout(() => el.remove(), kind === 'error' ? 7000 : 3000);
+  setTimeout(() => el.remove(), kind === 'error' || action ? 7000 : 3000);
 }
 
 export async function copyText(text) {

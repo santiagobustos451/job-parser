@@ -66,109 +66,193 @@ export async function render(root) {
     h('option', { value: 'pay' }, 'Pay in USD/EUR first'),
     h('option', { value: 'remote' }, 'Remote first'),
   );
-  const list = h('ul', { class: 'jobs' });
+  const searchBox = h('input', {
+    type: 'search',
+    placeholder: 'Search title, company, place or text',
+    'aria-label': 'Search your matches',
+  });
+  const list = h('ul', { class: 'jobs', onkeydown: onListKey });
+  /** Job id -> its button in the list. */
+  const rows = new Map();
   const more = h('button', { onclick: () => load(true) }, 'Show more');
   const listHost = h('div');
-  const detail = h('div', { class: 'detailpane' });
+  const detail = h('div', { class: 'detailpane', tabindex: '-1', 'aria-label': 'Job details' });
+  const listPane = h(
+    'div',
+    { class: 'listpane' },
+    h('div', { class: 'filters' }, searchBox, targetSelect, statusSelect, sortSelect),
+    listHost,
+  );
+  const panes = h('div', { class: 'matches' }, listPane, detail);
+  // On narrow screens only one pane shows at a time (see styles.css).
+  const narrow = matchMedia('(max-width: 900px)');
+  let listScroll = 0;
+
+  function showDetail() {
+    if (panes.classList.contains('open')) return;
+    listScroll = scrollY;
+    panes.classList.add('open');
+    if (narrow.matches) scrollTo(0, 0);
+  }
+
+  function showList() {
+    panes.classList.remove('open');
+    scrollTo(0, listScroll);
+    rows.get(selectedId)?.focus({ preventScroll: true });
+  }
+
+  /** Where the open job is in the list, and how to move to its neighbours. */
+  const position = h('span', { class: 'help', role: 'status' });
+  const previous = h('button', { onclick: () => step(-1), title: 'Previous job in the list' }, 'Previous');
+  const next = h('button', { onclick: () => step(1), title: 'Next job in the list' }, 'Next');
+  const backToList = h('button', { class: 'back', onclick: showList }, 'Back to list');
+
+  const indexOfSelected = () => visible().findIndex((i) => i.job.id === selectedId);
+
+  function drawPosition() {
+    const shown = visible();
+    const at = indexOfSelected();
+    position.textContent = at < 0 ? '' : `${at + 1} of ${shown.length}${exhausted ? '' : '+'}`;
+    previous.disabled = at <= 0;
+    next.disabled = at < 0 || (at === shown.length - 1 && exhausted);
+  }
+
+  async function step(by, focusRow = false) {
+    const at = indexOfSelected();
+    if (at < 0) return;
+    if (at + by >= visible().length && !exhausted) await load(true);
+    const target = visible()[at + by];
+    if (!target) return;
+    const done = select(target.job.id);
+    const button = rows.get(target.job.id);
+    button?.scrollIntoView({ block: 'nearest' });
+    if (focusRow) button?.focus({ preventScroll: true });
+    await done;
+  }
+
+  function onListKey(event) {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!by || narrow.matches) return;
+    event.preventDefault();
+    step(by, true);
+  }
 
   function visible() {
     return statusSelect.value === 'active' ? items.filter((i) => i.status.status !== 'skipped') : items;
   }
 
+  /** Why the list is empty, and what to do about it. */
+  function emptyNotice() {
+    const words = searchBox.value.trim();
+    if (words) {
+      return h(
+        'div',
+        { class: 'empty' },
+        h('h2', null, `Nothing found for "${words}"`),
+        h('p', null, 'Only jobs in the target and status chosen above are searched.'),
+        h('button', { onclick: clearSearch }, 'Clear the search'),
+      );
+    }
+    return h(
+      'div',
+      { class: 'empty' },
+      h('h2', null, 'No matches yet'),
+      h(
+        'p',
+        null,
+        items.length ? 'Everything here is skipped or filtered out.' : 'Run a search to find and rank jobs.',
+      ),
+      h('a', { class: 'btn primary', href: '#/search' }, 'Go to search'),
+    );
+  }
+
   function drawList() {
     const shown = visible();
+    rows.clear();
     fill(list, ...shown.map(row));
-    fill(
-      listHost,
-      shown.length === 0
-        ? h(
-            'div',
-            { class: 'empty' },
-            h('h2', null, 'No matches yet'),
-            h(
-              'p',
-              null,
-              items.length ? 'Everything here is skipped or filtered out.' : 'Run a search to find and rank jobs.',
-            ),
-            h('a', { class: 'btn primary', href: '#/search' }, 'Go to search'),
-          )
-        : [list, exhausted ? null : more],
-    );
+    drawPosition();
+    fill(listHost, shown.length === 0 ? emptyNotice() : [list, exhausted ? null : more]);
   }
 
   function row(item) {
     const rank = item.best.rank;
-    const meta = [item.job.company, item.job.location].filter(Boolean);
-    return h(
-      'li',
-      null,
-      h(
-        'button',
-        {
-          class: `job ${band(rank)}`,
-          'aria-current': item.job.id === selectedId ? 'true' : null,
-          onclick: () => select(item.job.id),
+    const meta = [item.job.company, item.job.location].filter(Boolean).join(' · ');
+    const button = h(
+      'button',
+      {
+        class: `job ${band(rank)}`,
+        'aria-current': item.job.id === selectedId ? 'true' : null,
+        onclick: () => {
+          showDetail();
+          select(item.job.id);
         },
-        h('span', { class: 'gauge', 'aria-hidden': 'true' }, h('i', { style: `height:${rank ?? 0}%` })),
-        h('span', { class: 'score', title: 'Fit score out of 100' }, rank === null ? '-' : Math.round(rank)),
-        h(
-          'span',
-          null,
-          h('span', { class: 'title' }, item.job.title),
-          item.status.status === 'new'
-            ? null
-            : h('span', { class: 'tag' }, STATUSES.find(([v]) => v === item.status.status)[1]),
-          item.notes?.eligibility === 'unclear'
+      },
+      h('span', { class: 'gauge', 'aria-hidden': 'true' }, h('i', { style: `height:${rank ?? 0}%` })),
+      h('span', { class: 'score', title: 'Fit score out of 100' }, rank === null ? '-' : Math.round(rank)),
+      h(
+        'span',
+        null,
+        h('span', { class: 'title' }, item.job.title),
+        item.status.status === 'new'
+          ? null
+          : h('span', { class: 'tag' }, STATUSES.find(([v]) => v === item.status.status)[1]),
+        item.notes?.eligibility === 'unclear'
+          ? h(
+              'span',
+              { class: 'tag', title: 'Remote, but the posting does not say whether people in your region can apply' },
+              'Check who can apply',
+            )
+          : item.notes?.eligibility === 'away'
             ? h(
                 'span',
-                { class: 'tag', title: 'Remote, but the posting does not say whether people in your region can apply' },
-                'Check who can apply',
+                { class: 'tag', title: 'Remote, but limited to a region you do not live in' },
+                'May require living there',
               )
-            : item.notes?.eligibility === 'away'
+            : item.notes?.eligibility === 'move'
               ? h(
                   'span',
-                  { class: 'tag', title: 'Remote, but limited to a region you do not live in' },
-                  'May require living there',
+                  { class: 'tag', title: 'An office job abroad, kept because it scores high' },
+                  'Requires moving',
                 )
-              : item.notes?.eligibility === 'move'
-                ? h(
-                    'span',
-                    { class: 'tag', title: 'An office job abroad, kept because it scores high' },
-                    'Requires moving',
-                  )
+              : null,
+        meta ? h('span', { class: 'meta', style: 'display:block' }, meta) : null,
+        h(
+          'span',
+          { class: 'meta', style: 'display:block' },
+          [
+            MODE_LABEL[item.notes?.workMode] ?? null,
+            item.job.apply.method === 'email'
+              ? 'Apply by email'
+              : item.job.apply.method === 'company_form'
+                ? 'Company form'
                 : null,
-          meta.map((m) => h('span', { class: 'meta', style: 'display:block' }, m)),
-          h(
-            'span',
-            { class: 'meta', style: 'display:block' },
-            [
-              MODE_LABEL[item.notes?.workMode] ?? null,
-              item.job.apply.method === 'email'
-                ? 'Apply by email'
-                : item.job.apply.method === 'company_form'
-                  ? 'Company form'
-                  : null,
-              item.notes?.pay || null,
-              item.job.datePosted ? formatDate(item.job.datePosted) : 'Date not listed',
-            ]
-              .filter(Boolean)
-              .join(' · '),
-          ),
-          item.best.llmReason ? h('span', { class: 'why', style: 'display:block' }, item.best.llmReason) : null,
+            item.notes?.pay || null,
+            item.job.datePosted ? formatDate(item.job.datePosted) : 'Date not listed',
+          ]
+            .filter(Boolean)
+            .join(' · '),
         ),
+        item.best.llmReason ? h('span', { class: 'why' }, item.best.llmReason) : null,
       ),
     );
+    rows.set(item.job.id, button);
+    return h('li', null, button);
   }
 
+  let loadId = 0;
   async function load(append = false) {
+    const turn = ++loadId;
     try {
       const batch = await api.jobs({
         target: targetSelect.value,
         status: ['active', 'all'].includes(statusSelect.value) ? '' : statusSelect.value,
         sort: sortSelect.value,
+        search: searchBox.value.trim(),
         limit: PAGE_SIZE,
         offset: append ? items.length : 0,
       });
+      // The filters or the search changed while this loaded.
+      if (turn !== loadId) return;
       items = append ? items.concat(batch) : batch;
       exhausted = batch.length < PAGE_SIZE;
       drawList();
@@ -184,11 +268,44 @@ export async function render(root) {
 
   async function select(id) {
     selectedId = id;
-    drawList();
+    for (const [rowId, button] of rows) {
+      if (rowId === id) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+    }
+    drawPosition();
     try {
-      drawDetail(await api.job(id));
+      const data = await api.job(id);
+      // Another job was opened while this one loaded.
+      if (selectedId !== id) return;
+      // So that reloading the page comes back to this job.
+      if (location.hash.startsWith('#/matches')) history.replaceState(null, '', `#/matches?job=${id}`);
+      drawDetail(data);
+      detail.scrollTop = 0;
+      if (narrow.matches && panes.classList.contains('open')) scrollTo(0, 0);
     } catch (error) {
-      fill(detail, errorNotice(error));
+      if (selectedId === id) fill(detail, errorNotice(error));
+    }
+  }
+
+  /** A skipped job leaves the list, so the one after it opens; Undo brings it back. */
+  function afterSkip(id, before, at) {
+    const shown = visible();
+    const following = shown[Math.min(at, shown.length - 1)];
+    toast('Skipped', 'info', {
+      label: 'Undo',
+      run: async () => {
+        try {
+          updateItem(id, await api.patchJob(id, { status: before }));
+          await select(id);
+          rows.get(id)?.scrollIntoView({ block: 'nearest' });
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+      },
+    });
+    if (following) {
+      select(following.job.id);
+      rows.get(following.job.id)?.scrollIntoView({ block: 'nearest' });
     }
   }
 
@@ -252,11 +369,17 @@ export async function render(root) {
     notes.addEventListener('change', () => patch({ notes: notes.value }));
 
     async function patch(change) {
+      const before = status.status;
+      const at = indexOfSelected();
       try {
         status = await api.patchJob(job.id, change);
         segButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(status.status === STATUSES[i][0])));
         thumbs.forEach((b, i) => b.setAttribute('aria-pressed', String(status.rating === [1, -1][i])));
         updateItem(job.id, status);
+        if (change.status === 'skipped' && before !== 'skipped' && at >= 0 && indexOfSelected() < 0) {
+          afterSkip(job.id, before, at);
+          return;
+        }
         if (change.status) {
           application = (await api.job(job.id)).application;
           drawApplication();
@@ -417,6 +540,13 @@ export async function render(root) {
       detail,
       h(
         'div',
+        { class: 'bar' },
+        backToList,
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'Your decision' }, segButtons),
+        h('div', { class: 'row steps-nav' }, position, previous, next),
+      ),
+      h(
+        'div',
         { class: 'head' },
         h('h2', null, job.title),
         h('p', null, meta || 'Company and location not listed'),
@@ -464,11 +594,10 @@ export async function render(root) {
       h(
         'section',
         { class: 'stack' },
-        h('h3', null, 'Your decision'),
+        h('h3', null, 'Your notes'),
         h(
           'div',
           { class: 'row' },
-          h('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, segButtons),
           h('div', { class: 'seg', role: 'group', 'aria-label': 'Rating' }, thumbs),
           d.archived ? h('button', { class: 'quiet', onclick: restore }, 'Restore from archive') : null,
         ),
@@ -525,15 +654,38 @@ export async function render(root) {
 
   /** Opens a job that was just added, or that a link turned out to be. */
   async function openJob(id) {
+    searchBox.value = '';
     keptId = id;
     selectedId = id;
     await load(false);
+    showDetail();
     await select(id);
-    detail.scrollIntoView({ block: 'nearest' });
+    rows.get(id)?.scrollIntoView({ block: 'nearest' });
   }
 
   const adder = addJobPanel(openJob);
-  const onFilter = () => load(false);
+  const onFilter = () => {
+    keptId = null;
+    listPane.scrollTop = 0;
+    load(false);
+  };
+  let typing = 0;
+  searchBox.addEventListener('input', () => {
+    clearTimeout(typing);
+    typing = setTimeout(onFilter, 250);
+  });
+  searchBox.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && searchBox.value) {
+      event.preventDefault();
+      clearSearch();
+    }
+  });
+  function clearSearch() {
+    clearTimeout(typing);
+    searchBox.value = '';
+    searchBox.focus();
+    onFilter();
+  }
   targetSelect.addEventListener('change', onFilter);
   statusSelect.addEventListener('change', onFilter);
   sortSelect.addEventListener('change', onFilter);
@@ -544,19 +696,13 @@ export async function render(root) {
       { class: 'page wide' },
       h('div', { class: 'titlebar' }, h('h1', null, 'Matches'), adder.toggle),
       adder.panel,
-      h(
-        'div',
-        { class: 'matches' },
-        h(
-          'div',
-          { class: 'listpane' },
-          h('div', { class: 'filters' }, targetSelect, statusSelect, sortSelect),
-          listHost,
-        ),
-        detail,
-      ),
+      panes,
     ),
   );
-  if (linkedId) select(linkedId);
+  if (linkedId) {
+    showDetail();
+    select(linkedId);
+  }
   await load(false);
+  rows.get(selectedId)?.scrollIntoView({ block: 'nearest' });
 }

@@ -30,8 +30,10 @@ export const MANUAL = {
   matches: {
     how: [
       'Start the app with its launcher and open Matches.',
+      'To find a job you remember, type part of its title, company or place in the search box. Esc clears it.',
       'Pick a target and an order at the top: Best match first, Newest first, Pay in USD/EUR first, or Remote first.',
-      'Press a job. Its details open with "Why it ranks here", your decision, how to apply, and the description.',
+      'Press a job. Its details open with your decision at the top, "Why it ranks here", how to apply, and the description.',
+      'Press Next and Previous, or the up and down arrow keys in the list, to go through the jobs one by one.',
       'Press "Open the original posting" to see it on its site.',
     ],
     tip: 'The score goes from 0 to 100. It mixes keywords from your target and CV with how well the everyday model thinks you fit. Old jobs move to Archived; choose that in the status list to see them.',
@@ -48,11 +50,11 @@ export const MANUAL = {
   rate: {
     how: [
       'Open a job in Matches.',
-      'Under "Your decision", press Interested, Applied or Skipped to say what you will do with it.',
+      'At the top of the job, press Interested, Applied or Skipped to say what you will do with it.',
       'Press Good match or Poor match to say whether the app was right to show it. Press it again to take it off.',
       'Write anything you want to remember in the notes; they save when you click elsewhere.',
     ],
-    tip: 'Interested puts the job in the extension’s list. Skipped hides it. To see skipped jobs, choose Skipped in the status list.',
+    tip: 'Interested puts the job in the extension’s list. Skipped hides it and opens the next job; press Undo in the corner if it was a mistake. To see skipped jobs, choose Skipped in the status list.',
   },
   draft: {
     how: [

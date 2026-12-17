@@ -694,6 +694,32 @@ test('capture: saves wanted cards, fills descriptions later, and lists launch li
   );
 });
 
+test('jobs: the search finds words in any order, names before mentions', async () => {
+  const jobs = [
+    {
+      sourceId: 's1',
+      title: 'React Frontend Developer',
+      description: 'Zyxtrel is a client.',
+    },
+    { sourceId: 's2', title: 'Frontend Developer', company: 'Zyxtrél Labs' },
+  ].map((job) => ({
+    company: 'Other Co',
+    location: 'Córdoba, Argentina',
+    url: `https://example.com/jobs/${job.sourceId}`,
+    ...job,
+  }));
+  await call('POST', '/api/capture', { source: 'linkedin', jobs });
+  const find = async (words: string) =>
+    (
+      await call('GET', `/api/jobs?search=${encodeURIComponent(words)}`)
+    ).body.map((i: { job: { sourceId: string } }) => i.job.sourceId);
+  assert.deepEqual(await find('zyxtrel'), ['s2', 's1']);
+  assert.deepEqual(await find('  CORDOBA zyx react '), ['s1']);
+  // Beginnings of words count, middles do not; symbols are plain text.
+  assert.deepEqual(await find('yxtrel'), []);
+  assert.deepEqual(await find('zyxtrel ('), []);
+});
+
 test('forms: saved answers, matching, recognizing and drafting', async () => {
   const bad = await call('PUT', '/api/forms/answers', { salaryUsd: '2.000' });
   assert.equal(bad.status, 400);

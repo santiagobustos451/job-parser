@@ -3063,15 +3063,18 @@ a.btn.primary {
 }
 .pastlist ul {
   list-style: none;
-  margin: 8px 0 0;
+  display: grid;
+  gap: 2px;
+  margin: 8px -12px 0;
   padding: 0;
-  border-top: 1px solid var(--rule);
 }
+/* One row is one rounded surface: the delete button sits inside it. */
 .pastlist li {
   display: flex;
   align-items: center;
   gap: 4px;
-  border-bottom: 1px solid var(--rule);
+  padding-right: 8px;
+  border-radius: 10px;
 }
 .pastopen {
   flex: 1;
@@ -3081,7 +3084,7 @@ a.btn.primary {
   align-items: center;
   column-gap: 16px;
   height: auto;
-  padding: 10px 8px;
+  padding: 10px 4px 10px 12px;
   border: 0;
   border-radius: 10px;
   background: none;

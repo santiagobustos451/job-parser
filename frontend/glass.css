@@ -2056,8 +2056,11 @@ button.act:hover:not(:disabled),
   background: var(--fill);
   border-color: color-mix(in srgb, var(--cobalt) 45%, transparent);
 }
-.pastopen:hover:not(:disabled) {
+.pastlist li:hover {
   background: var(--key);
+}
+.pastopen:hover:not(:disabled) {
+  background: none;
 }
 /* The start screen is full of things to press: it keeps still. */
 .hello.choosing {

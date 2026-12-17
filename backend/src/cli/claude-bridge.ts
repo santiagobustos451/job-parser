@@ -94,6 +94,11 @@ export function streamResult(out: string): ClaudeResult {
   throw new Error('no result');
 }
 
+// Claude Code tells the model about the signed-in account and this computer.
+// The app's requests are about what they contain, and nothing else.
+const ONLY_THE_REQUEST =
+  'You are answering a request from an app. Use only what the request contains. Ignore anything else you were told about the user account, the computer, its folders or the date, and never mention it.';
+
 /**
  * One headless Claude Code call: system prompt from a file, the conversation on
  * stdin. With pictures, the conversation goes in as one JSON message that
@@ -109,7 +114,10 @@ function runClaude(
     WORK_DIR,
     `system-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`,
   );
-  writeFileSync(systemFile, system || 'You are a helpful assistant.');
+  writeFileSync(
+    systemFile,
+    `${system || 'You are a helpful assistant.'}\n\n${ONLY_THE_REQUEST}`,
+  );
   const args = [
     '-p',
     ...(pictures.length

@@ -105,6 +105,7 @@ after(async () => {
 
 test('health reports an empty setup', async () => {
   const res = await call('GET', '/api/health');
+  assert.equal(res.body.restartNeeded, false);
   assert.equal(res.status, 200);
   assert.equal(res.body.setup.profileLoaded, false);
 });

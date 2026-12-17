@@ -138,7 +138,15 @@ export async function render(root) {
   const listPane = h(
     'div',
     { class: 'listpane' },
-    h('div', { class: 'filters' }, tabBar, searchBox, targetSelect, sortSelect),
+    h(
+      'div',
+      { class: 'filters' },
+      tabBar,
+      searchBox,
+      targetSelect,
+      sortSelect,
+      h('p', { class: 'help keys' }, 'Keys: J next, K previous, I interested, S skip, / search'),
+    ),
     listHost,
   );
   const panes = h('div', { class: 'matches' }, listPane, detail);
@@ -161,8 +169,8 @@ export async function render(root) {
 
   /** Where the open job is in the list, and how to move to its neighbours. */
   const position = h('span', { class: 'help', role: 'status' });
-  const previous = h('button', { onclick: () => step(-1), title: 'Previous job in the list' }, 'Previous');
-  const next = h('button', { onclick: () => step(1), title: 'Next job in the list' }, 'Next');
+  const previous = h('button', { onclick: () => step(-1), title: 'Previous job in the list (K)' }, 'Previous');
+  const next = h('button', { onclick: () => step(1), title: 'Next job in the list (J)' }, 'Next');
   const backToList = h('button', { class: 'back', onclick: showList }, 'Back to list');
 
   const indexOfSelected = () => visible().findIndex((i) => i.job.id === selectedId);
@@ -426,6 +434,7 @@ export async function render(root) {
     let status = d.status;
     let application = d.application;
     const applicationHost = h('div');
+    keys = { patch };
     const stepsHost = h('div');
     const best = d.scores[0];
     const kind = h(
@@ -450,7 +459,15 @@ export async function render(root) {
     modelPicker.value = llm.slots.strong ?? llm.models[0]?.id ?? '';
 
     const segButtons = STATUSES.map(([value, label]) =>
-      h('button', { 'aria-pressed': String(status.status === value), onclick: () => patch({ status: value }) }, label),
+      h(
+        'button',
+        {
+          'aria-pressed': String(status.status === value),
+          title: { interested: 'Shortcut: I', skipped: 'Shortcut: S' }[value] ?? null,
+          onclick: () => patch({ status: value }),
+        },
+        label,
+      ),
     );
     const thumbs = [
       [1, 'Good match'],
@@ -843,6 +860,28 @@ export async function render(root) {
     );
   }
 
+  /** The actions of the open job, for the keyboard. */
+  let keys = null;
+  function onKey(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    // Not while typing, choosing from a list, or with a window on top.
+    if (
+      event.target.closest?.('input, textarea, select, [contenteditable]') ||
+      document.querySelector('dialog[open]')
+    ) {
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (key === '/') searchBox.focus();
+    else if (key === 'j') step(1);
+    else if (key === 'k') step(-1);
+    else if (key === 'i' && keys) keys.patch({ status: 'interested' });
+    else if (key === 's' && keys) keys.patch({ status: 'skipped' });
+    else return;
+    event.preventDefault();
+  }
+  document.addEventListener('keydown', onKey);
+
   /** Opens a job that was just added, or that a link turned out to be. */
   async function openJob(id) {
     searchBox.value = '';
@@ -908,4 +947,5 @@ export async function render(root) {
   }
   await load(false);
   rows.get(selectedId)?.scrollIntoView({ block: 'nearest' });
+  return () => document.removeEventListener('keydown', onKey);
 }

@@ -6,7 +6,7 @@ Errors: `{ "error": { "code", "message", "details"? } }`. Common codes: `invalid
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/health` | `{status, setup:{llmCheapConfigured, llmStrongConfigured, profileLoaded, targetCount}}`; drives the setup checklist |
+| GET | `/api/health` | `{status, restartNeeded (the code on disk is newer than the running app), setup:{llmCheapConfigured, llmStrongConfigured, profileLoaded, targetCount}}`; drives the setup checklist |
 | GET | `/api/profile` | `{masterCv, hash, updatedAt}`; 404 `profile_missing` if none |
 | PUT | `/api/profile` | Body = master CV JSON (`identity`, `experience`, `education`, `skills`, `languages`). 400 `invalid_profile` with `details: [{path, message}]` |
 | GET | `/api/settings` | `{llm:{models:[{id,label,baseUrl,model,hasKey}], slots:{cheap,strong}}, search, browser, supportedPlatforms:[{id,label,needsBrowser,available,reason?}]}`. Platform ids are job sources (one per JobSpy site, more later); unavailable ones cannot be selected. `label` is generated ("Groq / openai/gpt-oss-20b"); API keys are never returned. Either slot may be null (no model): searches then rank by keywords and the AI features return 409 `llm_not_configured` |

@@ -35,6 +35,7 @@ export const MANUAL = {
       'Pick a target and an order at the top: Best match first, Newest first, Pay in USD/EUR first, or Remote first.',
       'Press a job. Its details open with your decision at the top, then the main facts, "Why it ranks here", the description, and the steps to apply.',
       'Press Next and Previous, or the up and down arrow keys in the list, to go through the jobs one by one.',
+      'Keyboard: J opens the next job and K the previous one, I marks it Interested, S skips it, and / jumps to the search box. The keys do nothing while you type in a box.',
       'Press "Open the original posting" to see it on its site.',
     ],
     tip: 'The score goes from 0 to 100. It mixes keywords from your target and CV with how well the everyday model thinks you fit. Old jobs move to Archived; choose it under More, beside the lists, to see them.',

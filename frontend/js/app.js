@@ -87,6 +87,14 @@ function renderNav(current, health) {
     h('div', { class: 'brand' }, 'Job matches'),
     ...links,
     h('div', { class: 'spacer' }),
+    health?.restartNeeded
+      ? h(
+          'p',
+          { class: 'restart', role: 'status' },
+          h('strong', null, 'The app was updated.'),
+          ' Press Stop, then Start in its window to finish.',
+        )
+      : null,
     health ? searchStatus : null,
     incomplete
       ? h('a', { href: '#/setup', 'aria-current': current === 'setup' ? 'page' : null }, 'Finish setup')

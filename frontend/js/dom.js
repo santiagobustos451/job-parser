@@ -101,6 +101,13 @@ export function formatDate(value) {
     : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** A day and a time, for things that happen more than once a day. */
+export function formatDateTime(value) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return 'Date unknown';
+  return `${formatDate(date.toISOString())}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+}
+
 export function errorNotice(error) {
   const details = Array.isArray(error.details)
     ? h(

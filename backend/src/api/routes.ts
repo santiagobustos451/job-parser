@@ -18,6 +18,7 @@ import {
 } from '../db/repos/applications.ts';
 import type { Stage } from '../db/repos/applications.ts';
 import { payFacts, workMode } from '../domain/job-facts.ts';
+import { restartNeeded } from './stale.ts';
 import { captureJobs, parseCapture } from '../runs/capture.ts';
 import { addJob, readJobLink } from '../runs/add-job.ts';
 import { launchLinks } from '../domain/launchpad.ts';
@@ -395,6 +396,7 @@ export const routes: Route[] = [
   route('GET', '/api/health', () => ({
     body: {
       status: 'ok',
+      restartNeeded: restartNeeded(),
       setup: {
         llmCheapConfigured: getSettings().llmCheap !== null,
         llmStrongConfigured: getSettings().llmStrong !== null,

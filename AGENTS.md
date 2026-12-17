@@ -63,7 +63,7 @@ node path/to/file.ts   # run one file
 
 ```
 src/server.ts                 entry: migrate, fail stale runs, listen
-src/api/                      http.ts (router/body/errors), routes.ts (all endpoints + validation), server.ts (host/CORS checks), errors.ts
+src/api/                      http.ts (router/body/errors), routes.ts (all endpoints + validation), server.ts (host/CORS checks), errors.ts, stale.ts (code on disk newer than the running app: the pages ask for a restart)
 src/runs/search-run.ts        prepareSearch / executeSearch / startSearch: scrape -> filter -> insert -> score, per target
 src/domain/text.ts            accent/case-insensitive whole-term matching
 src/domain/targets.ts         target validation, query cleaning, search locations

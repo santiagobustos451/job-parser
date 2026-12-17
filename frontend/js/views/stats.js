@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { fill, errorNotice, h, toast } from '../dom.js';
+import { fill, errorNotice, formatDateTime, h, toast } from '../dom.js';
 
 const PARTS = [
   ['title', 'Job title'],
@@ -272,7 +272,7 @@ export async function render(root) {
           ? h(
               'p',
               { class: 'help' },
-              `Learned ${new Date(s.learned.learnedAt).toLocaleString()} from ${s.learned.positives} liked and ${s.learned.negatives} turned-down jobs.`,
+              `Learned ${formatDateTime(s.learned.learnedAt)} from ${s.learned.positives} liked and ${s.learned.negatives} turned-down jobs.`,
             )
           : null,
         h('div', { class: 'row' }, learn, s.learned ? reset : null),

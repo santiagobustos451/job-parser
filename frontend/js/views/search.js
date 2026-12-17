@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { fill, errorNotice, h, toast } from '../dom.js';
+import { fill, errorNotice, formatDateTime, h, toast } from '../dom.js';
 import { progressText, resultText } from '../search-status.js';
 
 const SOURCE_STATUS = {
@@ -228,7 +228,7 @@ export async function render(root) {
                   h(
                     'tr',
                     null,
-                    h('td', null, new Date(r.startedAt.replace(' ', 'T') + 'Z').toLocaleString()),
+                    h('td', null, formatDateTime(r.startedAt.replace(' ', 'T') + 'Z')),
                     h('td', null, STATE[r.state] ?? r.state),
                     h('td', null, r.progress.scrape === false ? 'Rated saved jobs' : 'Searched job boards'),
                   ),

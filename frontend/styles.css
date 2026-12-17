@@ -898,3 +898,22 @@ th.num {
     display: none;
   }
 }
+
+/* Restart notice, keyboard hint */
+.rail .restart {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  border-left: 3px solid var(--mid);
+  background: var(--wash);
+}
+.filters .keys {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .filters .keys {
+    display: none;
+  }
+}

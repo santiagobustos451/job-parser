@@ -788,9 +788,22 @@ th.num {
 .addjob[hidden] {
   display: none;
 }
-.addjob .entry {
+/* What each link turned into, one under the other. Nothing here while no link was read. */
+.addjob .found {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.addjob .found:empty {
+  display: none;
+}
+.addjob .found > div {
   border-top: 1px solid var(--rule);
   padding-top: 16px;
+}
+.addjob input[type='date'] {
+  width: auto;
+  align-self: flex-start;
 }
 .addjob .link {
   overflow-wrap: anywhere;

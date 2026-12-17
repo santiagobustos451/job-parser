@@ -32,7 +32,7 @@ export function addJobPanel(openJob) {
     'aria-label': 'Links to job postings',
   });
   const read = h('button', { class: 'primary', onclick: readAll }, 'Read');
-  const entries = h('div', { class: 'stack', 'aria-live': 'polite' });
+  const entries = h('div', { class: 'found', 'aria-live': 'polite' });
   const panel = h(
     'section',
     { class: 'addjob stack', hidden: true, 'aria-label': 'Add a job from a link' },
@@ -68,7 +68,7 @@ export function addJobPanel(openJob) {
     links.value = '';
     read.disabled = true;
     const queue = found.map((url) => {
-      const entry = h('div', { class: 'entry stack' });
+      const entry = h('div', { class: 'stack' });
       entries.append(entry);
       waiting(entry, url, 'Waiting...');
       return { url, entry };
@@ -114,7 +114,17 @@ export function addJobPanel(openJob) {
       return;
     }
     if (result.known) {
-      const done = doneWith(result.known);
+      // A job still waiting for review: pasting its link says the user wants it.
+      let moved = false;
+      if (result.known.status === 'new' && !result.known.archived) {
+        try {
+          await api.patchJob(result.known.jobId, { status: 'interested' });
+          moved = true;
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+      }
+      const done = moved ? 'now marked as interested' : doneWith(result.known);
       fill(
         entry,
         h('p', null, `Already in your list: ${nameOf(result.known)}${done ? ` (${done})` : ''}.`),
@@ -160,7 +170,7 @@ export function addJobPanel(openJob) {
   }
 
   function drawForm(entry, draft, { similar, warnings = [] }) {
-    const field = (label, input) => h('label', { class: 'stack' }, h('span', { class: 'field-title' }, label), input);
+    const field = (label, input) => h('label', { class: 'field' }, h('span', null, label), input);
     const title = h('input', { type: 'text', value: draft.title });
     const company = h('input', { type: 'text', value: draft.company ?? '' });
     const place = h('input', { type: 'text', value: draft.location ?? '' });

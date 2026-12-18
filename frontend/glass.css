@@ -360,21 +360,11 @@ select[data-open] {
 .rail a:not(.searchstatus):hover {
   transform: translateX(1px);
 }
+/* The page you are on is a lit key: a blue-tinted fill and edge, the same for a one-line link and a taller card. */
 .rail a[aria-current='page'] {
   color: var(--ink);
-  background: var(--chosen);
-  border-color: var(--edge-dim);
-}
-.rail a[aria-current='page']::before {
-  content: '';
-  position: absolute;
-  left: -1px;
-  top: 9px;
-  bottom: 9px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--cobalt);
-  box-shadow: 0 0 8px -1px var(--cobalt);
+  background: color-mix(in srgb, var(--cobalt) 12%, var(--chosen));
+  border-color: color-mix(in srgb, var(--cobalt) 30%, transparent);
 }
 .rail .group {
   padding-top: 16px;
@@ -395,6 +385,11 @@ select[data-open] {
 }
 .rail a.searchstatus.running {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cobalt) 38%, transparent);
+}
+/* The cards have no border of their own: the page you are on lights them like a link. */
+.rail a.searchstatus[aria-current='page'] {
+  background: color-mix(in srgb, var(--cobalt) 12%, var(--chosen));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cobalt) 30%, transparent);
 }
 main:has(.workspace),
 main:has(.matches),
@@ -690,7 +685,6 @@ textarea:focus-visible {
 .rail a.searchstatus.running,
 .working,
 button[aria-busy='true'],
-.stages > .stage.now > .mark,
 .runlist > li.reading,
 .runlist > li.running {
   position: relative;
@@ -713,6 +707,7 @@ button[aria-busy='true']::after,
     0 0 32px -12px color-mix(in srgb, var(--light-b) 30%, transparent);
   animation: glow 2.4s ease-in-out infinite;
 }
+/* The mark keeps its own place on the line: only its light changes. */
 .stages > .stage.now > .mark {
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--cobalt) 16%, transparent),
@@ -731,9 +726,16 @@ button[aria-busy='true']::after,
   border-radius: 0;
   box-shadow: none;
 }
-.runlist > li.reading,
-.runlist > li.running {
-  border-radius: 10px;
+/* The lit row follows the list's frame: square inside it, rounded only where it meets the frame's own corners. */
+.runlist > li.reading:first-child,
+.runlist > li.running:first-child {
+  border-top-left-radius: 5px;
+  border-top-right-radius: 5px;
+}
+.runlist > li.reading:last-child,
+.runlist > li.running:last-child {
+  border-bottom-left-radius: 5px;
+  border-bottom-right-radius: 5px;
 }
 /* Neighbours catch some of it. */
 .runlist > li:has(+ li.reading),

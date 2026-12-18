@@ -17,6 +17,7 @@ import type {
 export const defaultSearchSettings: SearchSettings = {
   platforms: ['indeed'],
   country: 'Argentina',
+  city: '',
   resultsWanted: 20,
   hoursOld: 72,
   llmTopN: 15,

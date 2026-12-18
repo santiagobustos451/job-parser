@@ -10,6 +10,7 @@ import { movePlaces } from './filters/regions.ts';
 import { EMPTY_ANSWERS, matchForm } from './forms/match.ts';
 import { payFacts } from './job-facts.ts';
 import { buildApplicationMessages } from './prompts/application.ts';
+import { withHomePlaces } from './targets.ts';
 
 afterEach(() => setHomeCountry(null));
 
@@ -165,4 +166,24 @@ test('pay is in the currency of the country', () => {
     ask('Sueldo pretendido', 'Quito, Ecuador', 'USD'),
     'USD 2000 per month',
   );
+});
+
+test('a new target with no places starts from where the person lives', () => {
+  const { id, createdAt, updatedAt, ...input } = fakeTarget({
+    remoteRegions: [],
+    onsiteCities: [],
+  });
+  setHomeCountry('Mexico');
+  let placed = withHomePlaces(input, 'Guadalajara, México');
+  assert.deepEqual(placed.remoteRegions, ['Mexico', 'LATAM']);
+  assert.deepEqual(placed.onsiteCities, ['Guadalajara']);
+  // A city in another country is not an office the person can reach.
+  assert.deepEqual(withHomePlaces(input, 'Madrid, Spain').onsiteCities, []);
+  setHomeCountry('Spain');
+  placed = withHomePlaces(input, 'Madrid');
+  assert.deepEqual(placed.remoteRegions, ['Spain']);
+  assert.deepEqual(placed.onsiteCities, ['Madrid']);
+  // Places the person set are kept as they are.
+  const own = { ...input, onsiteCities: ['Sevilla'] };
+  assert.equal(withHomePlaces(own, 'Madrid'), own);
 });

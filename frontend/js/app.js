@@ -74,6 +74,9 @@ function setupDone(health) {
   return setupProgress(health).ready;
 }
 
+/** The first steps stay in the menu until the first search is started. */
+const setupComplete = (health) => setupProgress(health).complete;
+
 // While the first steps are open: notice when one is finished on its page, and offer the next.
 let setupTimer = null;
 let setupSeen = null;
@@ -82,7 +85,7 @@ function watchSetup(health) {
   clearTimeout(setupTimer);
   const before = setupProgress(health);
   setupSeen = before.done;
-  if (before.ready) return;
+  if (before.complete) return;
   setupTimer = setTimeout(async () => {
     let now = health;
     try {
@@ -91,14 +94,22 @@ function watchSetup(health) {
       // Checked again on the next round.
     }
     const after = setupProgress(now);
-    if (after.done > setupSeen) {
+    if (after.complete) {
+      // The first search started: the steps leave the menu.
+      renderNav(location.hash.replace(/^#\//, '').split('?')[0], now);
+    } else if (after.done > setupSeen) {
       const finished = after.steps.find((step, i) => step.done && !before.steps[i].done);
       const next = after.next;
-      renderNav(location.hash.replace(/^#\//, '').split('?')[0], now);
-      toast(t('{finished} Next: {step}.', { finished: finished.finished, step: next.what }), 'info', {
-        label: next.cta,
-        run: () => (location.hash = next.href),
-      });
+      const page = location.hash.replace(/^#\//, '').split('?')[0];
+      // The Setup page shows the steps themselves: draw it again rather than tell it in a toast.
+      if (page === 'setup') route();
+      else {
+        renderNav(page, now);
+        toast(t('{finished} Next: {step}.', { finished: finished.finished, step: next.what }), 'info', {
+          label: next.cta,
+          run: () => (location.hash = next.href),
+        });
+      }
     }
     watchSetup(now);
   }, 4000);
@@ -121,7 +132,7 @@ function renderNav(current, health) {
     h('div', { class: 'group' }, t('Set up')),
     ...['targets', 'profile', 'answers', 'settings', 'stats'].map(link),
   ];
-  const incomplete = health && !setupDone(health);
+  const incomplete = health && !setupComplete(health);
   nav.setAttribute('aria-label', t('Main'));
   document.getElementById('skip').textContent = t('Skip to content');
   fill(

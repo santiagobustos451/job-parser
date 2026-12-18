@@ -114,7 +114,21 @@ export function toast(message, kind = 'info', action = null) {
   setTimeout(() => el.remove(), kind === 'error' || action ? 7000 : 3000);
 }
 
+/**
+ * Copies text. `text` may be a promise: Firefox and Safari only copy during the click itself,
+ * so the text still being fetched is handed to the clipboard as a promise.
+ */
 export async function copyText(text) {
+  if (typeof text !== 'string' && window.ClipboardItem && navigator.clipboard?.write) {
+    const blob = Promise.resolve(text).then((value) => new Blob([value], { type: 'text/plain' }));
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+      return true;
+    } catch {
+      // Not allowed this way: the plain ways below are tried with the text itself.
+    }
+  }
+  text = await text;
   try {
     await navigator.clipboard.writeText(text);
     return true;

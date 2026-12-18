@@ -628,8 +628,10 @@ export async function render(root) {
 
     async function copyPrompt() {
       try {
-        const { prompt } = await api.promptFor(job.id, kind.value, asFile.checked);
-        if (await copyText(prompt)) {
+        const asked = api.promptFor(job.id, kind.value, asFile.checked).then((r) => r.prompt);
+        const copied = await copyText(asked);
+        const prompt = await asked;
+        if (copied) {
           toast(t('Prompt copied. Paste it into your AI of choice'));
           fill(promptHost);
         } else {

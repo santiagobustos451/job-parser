@@ -34,6 +34,7 @@ function ctx(
     settings: {
       platforms: [],
       country: 'Argentina',
+      city: '',
       resultsWanted: 20,
       hoursOld: 72,
       llmTopN: 5,

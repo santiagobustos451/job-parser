@@ -1638,6 +1638,43 @@ button.x:hover:not(:disabled) {
 .panelbody .identity {
   gap: 12px;
 }
+/* The first draft through an online chat: three numbered steps, and the offer that opens them. */
+.panelbody .chatstep h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.stephead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+.stepnum {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--rule);
+  font: 600 12px/1 var(--sans);
+  color: var(--slate);
+  flex: none;
+}
+.hello .offer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.hello .offer p {
+  margin: 0 0 6px;
+}
 .panelbody .bigname,
 .panelbody .headline {
   border-color: transparent;
@@ -2647,6 +2684,66 @@ label.field > .fieldhead {
 .setupform [hidden] {
   display: none;
 }
+.boardpicks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px 16px;
+  margin-top: 4px;
+}
+.boardpick {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.boardpick input {
+  width: auto;
+  margin-top: 3px;
+}
+.boardpick > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.boardpick:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+.setuptips {
+  margin-top: 10px;
+  font-size: 0.9em;
+  color: var(--slate);
+}
+.setuptips summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.setuptips .tiplist {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 62ch;
+}
+.setuptips .tiplist p {
+  margin: 0;
+  padding-left: 14px;
+  position: relative;
+}
+.setuptips .tiplist p::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.6em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.autosaved:empty {
+  display: none;
+}
 .claudeoffer {
   border-top: 1px solid var(--rule);
   padding-top: 12px;
@@ -3313,4 +3410,10 @@ mark.blank {
     height: 36px;
     font-size: 13px;
   }
+}
+/* An answer the model wrote from the profile, until the person edits it. */
+textarea.prefilled,
+input.prefilled {
+  border-color: color-mix(in srgb, var(--cobalt) 45%, var(--rule));
+  background: var(--wash);
 }

@@ -1,7 +1,7 @@
 import { ApiError } from '../api/errors.ts';
 import { parseJsonObject } from '../llm/json.ts';
 import type { LLMProvider, Message } from '../llm/provider.ts';
-import { cleanQueries, safeExclusions } from './targets.ts';
+import { broadQueries, cleanQueries, safeExclusions } from './targets.ts';
 import { uniqueStrings } from './text.ts';
 
 export type TargetDraft = {
@@ -21,18 +21,18 @@ Return only JSON:
 {
   "coreRole": string,                // the main profession in 1-3 words, for example "Project Manager"
   "name": string,                    // short label, 2-4 words
-  "searchTerms": string[],           // 6-14 short job-title fragments, English and Spanish, 1-2 words each
+  "searchTerms": string[],           // 8-16 short job-title fragments, English and Spanish, 1-2 words each
   "preferredKeywords": string[],     // 4-10 technologies or skills that signal a good match
   "excludedTitleKeywords": string[], // 0-6 words that mark a clearly different profession, English and Spanish
-  "queries": string[],               // 2-5 general search words, in English
-  "queriesEs": string[]              // 2-5 general search words in Spanish
+  "queries": string[],               // 3-6 broad search words in English, one word each
+  "queriesEs": string[]              // 3-6 broad search words in Spanish, one word each
 }
 
 How searching works (this matters most):
-- The job boards are searched with ONE general word at a time ("developer", "analyst", "support"), and everything that comes back is filtered afterwards by job title. Specific searches miss most postings.
-- "queries": the few general words that cover this kind of job. 1 word each, 2 at most ("project manager"). Never technologies, tools, seniority, industries or locations. Good: "developer", "analyst". Bad: "Senior React Developer", "Technical Project Manager Python".
-- "queriesEs": the same in Spanish, as postings in Latin America word it: "desarrollador", "analista", "soporte". Not literal translations. Only Spanish there, except names postings in Spanish also use as they are ("full stack", "React", "PHP"): some boards are searched with this list alone. If the description is written in Spanish, still write "queries" in English.
-- "searchTerms" decide which of the found jobs are kept: a job is kept when its title contains one of them as a phrase. So write short fragments, 1-2 words, English and Spanish: "full stack", "fullstack", "desarrollador", "business analyst", "analista funcional". A long title such as "Senior Full Stack Web Developer" would match almost nothing.
+- Search wide, filter later. The job boards are searched with ONE broad word at a time ("developer", "analyst", "support", "sales"), and everything that comes back is filtered afterwards by job title, which costs nothing. A specific search only finds a slice of what the broad word finds, and misses postings worded another way.
+- "queries": broad words that bring in this kind of job, ONE word each. Drop every qualifier: "support", not "technical support"; "analyst", not "functional analyst"; "sales", not "sales executive". Two words only for a fixed name that means nothing split up ("full stack", "help desk"), or when the one word is used by every profession (manager, assistant, specialist, executive, officer): "project manager", since "manager" alone brings in every kind of manager and each word only brings back a limited number of jobs. Never technologies, tools, seniority, industries or locations. Never a word next to a longer form of itself. Good: "developer", "analyst", "coordinator". Bad: "Senior React Developer", "technical support" next to "support".
+- "queriesEs": the same in Spanish, as postings in Latin America word it, ONE word each: "desarrollador", "analista", "soporte", "ventas", "vendedor". Not "analista funcional" or "soporte técnico": "analista" and "soporte" already find those. Not literal translations. Only Spanish there, except names postings in Spanish also use as they are ("full stack", "React", "PHP"): some boards are searched with this list alone. If the description is written in Spanish, still write "queries" in English.
+- "searchTerms" decide which of the found jobs are kept: a job is kept when its title contains one of them as a phrase. So write short fragments, English and Spanish: "full stack", "fullstack", "desarrollador", "business analyst", "analista funcional". Use one word whenever that word alone names this job ("tester", "vendedor", "recruiter", "QA"); use two only when the single word would mostly keep other professions ("business analyst", since "analyst" alone also keeps accountants). A long title such as "Senior Full Stack Web Developer" would match almost nothing.
 - Cover the main role, its close synonyms, and one or two adjacent roles the person could also do.
 - No Boolean operators.
 
@@ -104,8 +104,8 @@ export async function draftTarget(
 export function parseDraft(content: string): TargetDraft {
   const parsed = content ? parseJsonObject(content) : null;
   const searchTerms = strings(parsed?.searchTerms);
-  const queries = cleanQueries(strings(parsed?.queries));
-  const queriesEs = cleanQueries(strings(parsed?.queriesEs));
+  const queries = broadQueries(cleanQueries(strings(parsed?.queries)));
+  const queriesEs = broadQueries(cleanQueries(strings(parsed?.queriesEs)));
 
   if (
     !parsed ||

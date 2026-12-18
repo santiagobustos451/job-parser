@@ -1,21 +1,13 @@
 import { api } from '../api.js';
 import { fill, copyText, errorNotice, h, listFromText, tabStrip, toast } from '../dom.js';
 import { t, tParts, mark } from '../i18n.js';
+import { changeLines } from '../target-changes.js';
 
 const POLICIES = [
   ['remote_ok', mark('Remote or in an office')],
   ['remote_only', mark('Remote only')],
   ['onsite_only', mark('In an office only')],
 ];
-
-const CHANGE_LABELS = {
-  name: mark('Name'),
-  searchTerms: mark('Job titles to keep'),
-  preferredKeywords: mark('Useful keywords'),
-  excludedTitleKeywords: mark('Skip titles containing'),
-  queries: mark('Search words'),
-  queriesEs: mark('Spanish search words'),
-};
 
 /** The most search words a target keeps in each language. */
 const MAX_WORDS = 10;
@@ -217,6 +209,19 @@ export async function render(root) {
     };
     const feedback = h('div', { class: 'workalert' });
     const changesHost = h('div', { class: 'workalert' });
+    /** Shows a problem where it can be seen: the panel may be scrolled down to the button. */
+    function showError(error) {
+      fill(feedback, errorNotice(error));
+      feedback.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+    /** The AI buttons need a few words about the job first; says so beside the box. */
+    function described(box = f.description) {
+      if (f.description.value.trim().length >= 10) return true;
+      toast(t('First describe the job you want, in a few words.'), 'error');
+      box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      box.focus({ preventScroll: true });
+      return false;
+    }
     /** Writes how many lines each list has. */
     const tallies = [];
     const tally = () => tallies.forEach((write) => write());
@@ -243,7 +248,16 @@ export async function render(root) {
       toast(t('Suggestions filled in. Review them, then save'));
     }
 
-    // The same request, for an AI chat outside the app: copy it there, paste the answer back.
+    // The same request, for an AI chat outside the app: describe, copy it there, paste the answer back.
+    // Its description box is the same description as the one beside it, so either can be typed in.
+    const otherDescription = h('textarea', {
+      rows: 3,
+      placeholder: f.description.placeholder,
+      'aria-label': t('The job you want, in your words'),
+      value: f.description.value,
+      oninput: () => (f.description.value = otherDescription.value),
+    });
+    f.description.addEventListener('input', () => (otherDescription.value = f.description.value));
     const answer = h('textarea', {
       rows: 4,
       placeholder: t('Paste the answer here'),
@@ -257,34 +271,42 @@ export async function render(root) {
     const useButton = h('button', { type: 'button', disabled: true, onclick: useAnswer }, t('Use this answer'));
 
     async function copyPrompt() {
+      if (!described(otherDescription)) return;
       try {
-        const { prompt } = await api.draftTargetPrompt(f.description.value);
+        const prompt = api.draftTargetPrompt(f.description.value).then((r) => r.prompt);
+        const copied = await copyText(prompt);
         fill(feedback);
-        if (await copyText(prompt)) toast(t('Prompt copied. Paste it into your AI chat'));
-        else toast(t('The prompt could not be copied'), 'error');
+        if (copied) toast(t('Prompt copied. Paste it into your AI chat'));
+        else {
+          const box = h('textarea', { rows: 6, readonly: true, value: await prompt });
+          fill(feedback, h('p', { class: 'help' }, t('Copying was blocked. Select all and copy it by hand.')), box);
+          box.select();
+        }
       } catch (error) {
-        fill(feedback, errorNotice(error));
+        showError(error);
       }
     }
 
     async function useAnswer() {
+      if (!described(otherDescription)) return;
       try {
         useDraft(await api.draftTargetFromAnswer(f.description.value, answer.value));
         answer.value = '';
         useButton.disabled = true;
       } catch (error) {
-        fill(feedback, errorNotice(error));
+        showError(error);
       }
     }
 
     async function draft() {
+      if (!described()) return;
       draftButton.disabled = true;
       draftButton.setAttribute('aria-busy', 'true');
       draftButton.textContent = t('Thinking...');
       try {
         useDraft(await api.draftTarget(f.description.value));
       } catch (error) {
-        fill(feedback, errorNotice(error));
+        showError(error);
       } finally {
         draftButton.disabled = !aiReady;
         draftButton.removeAttribute('aria-busy');
@@ -343,19 +365,7 @@ export async function render(root) {
         );
         f.name.value = result.target.name;
         for (const [k, el] of Object.entries(editable)) el.value = lines(result.target[k]);
-        const summary = result.changes.map((c) => {
-          const field = t(CHANGE_LABELS[c.field] ?? c.field);
-          if (c.field === 'name') return t('{field}: "{from}" to "{to}"', { field, from: c.from, to: c.to });
-          const added = c.added.join(', ');
-          const removed = c.removed.join(', ');
-          return added && removed
-            ? t('{field}: added {added}; removed {removed}', { field, added, removed })
-            : added
-              ? t('{field}: added {added}', { field, added })
-              : removed
-                ? t('{field}: removed {removed}', { field, removed })
-                : `${field}: `;
-        });
+        const summary = changeLines(result.changes);
         fill(
           changesHost,
           summary.length
@@ -395,7 +405,7 @@ export async function render(root) {
           strip.show('search');
         }
       } catch (error) {
-        fill(feedback, errorNotice(error));
+        showError(error);
       } finally {
         buttons.forEach((b) => (b.disabled = !aiReady));
         reviseButton.removeAttribute('aria-busy');
@@ -422,7 +432,14 @@ export async function render(root) {
       saveButton.disabled = true;
       try {
         const saved = current ? await api.updateTarget(current.id, body) : await api.createTarget(body);
-        toast(t('Target saved'));
+        const placed = !current && !body.remoteRegions.length && !body.onsiteCities.length;
+        toast(
+          placed
+            ? t('Target saved. It looks in {places}; change that under Where you can work.', {
+                places: [...saved.remoteRegions, ...saved.onsiteCities].join(', '),
+              })
+            : t('Target saved'),
+        );
         await load();
         current = targets.find((t) => t.id === saved.id) ?? saved;
         const tab = strip.current();
@@ -430,7 +447,7 @@ export async function render(root) {
         drawList();
         editor.querySelector(`#tab-${tab}`)?.click();
       } catch (error) {
-        fill(feedback, errorNotice(error));
+        showError(error);
         setDirty(true);
       }
     };
@@ -507,8 +524,18 @@ export async function render(root) {
                 'The prompt holds your description, your CV without name or contact details, and the rules for the answer. Paste it into any AI chat and bring the answer back.',
               ),
             ),
+            h('span', { class: 'stephead' }, h('span', { class: 'stepnum' }, '1'), t('Describe the job you want')),
+            otherDescription,
+            h(
+              'span',
+              { class: 'stephead' },
+              h('span', { class: 'stepnum' }, '2'),
+              t('Copy the prompt into the AI chat'),
+            ),
             h('div', { class: 'row' }, copyButton),
-            field(t('Its answer'), answer, t('Fills in the name and the lists. You review them before saving.')),
+            h('span', { class: 'stephead' }, h('span', { class: 'stepnum' }, '3'), t('Paste its answer here')),
+            answer,
+            h('p', { class: 'help' }, t('Fills in the name and the lists. You review them before saving.')),
             h('div', { class: 'row' }, useButton),
           ),
         ),

@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { countrySelect, covers } from '../countries.js';
+import { cityInput, countrySelect, covers } from '../countries.js';
 import { claudeLocator } from '../claude-locator.js';
 import { CLAUDE_CODE } from '../claude-plan.js';
 import { fill, errorNotice, h, toast } from '../dom.js';
@@ -329,6 +329,7 @@ export async function render(root) {
       p.text.textContent = p.usable ? p.label : t('{board} (unavailable: {reason})', { board: p.label, reason });
     }
   }
+  const city = cityInput(s.city);
   country.addEventListener('change', drawBoards);
   drawBoards();
   const num = (value, min, max) => h('input', { type: 'number', min, max, value });
@@ -442,33 +443,84 @@ export async function render(root) {
     }
   }
 
+  /** Downloads the saved profile as a file. */
+  async function exportProfile() {
+    try {
+      const { masterCv } = await api.getProfile();
+      const link = h('a', {
+        href: URL.createObjectURL(new Blob([JSON.stringify(masterCv, null, 2)], { type: 'application/json' })),
+        download: 'profile.json',
+      });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    } catch (error) {
+      toast(
+        error.code === 'profile_missing' ? t('There is no saved profile yet. Build it under Your CV.') : error.message,
+        'error',
+      );
+    }
+  }
+
   const shareContacts = h('input', { type: 'checkbox', checked: data.privacy.shareContactDetails });
 
-  /** One Save button per section: it sends only that section. */
-  function saveButton(name, body) {
+  /**
+   * Each section saves itself: a moment after a change, and at once when the person leaves the page
+   * or the browser tab. It sends only that section. `el` shows whether it worked.
+   */
+  const savers = [];
+  function autosave(name, body) {
     const error = h('div');
-    const button = h(
-      'button',
-      {
-        class: 'primary',
-        type: 'button',
-        onclick: async () => {
-          button.disabled = true;
-          try {
-            await api.putSettings(body());
-            if (name === 'Daily digest') botToken.value = '';
-            fill(error);
-            toast(t(SAVED[name]));
-          } catch (problem) {
-            fill(error, errorNotice(problem));
-          }
-          button.disabled = false;
-        },
+    const status = h('span', { class: 'help autosaved', 'aria-live': 'polite' });
+    let changed = false;
+    let timer = null;
+    let saving = Promise.resolve();
+    function save() {
+      clearTimeout(timer);
+      if (!changed) return saving;
+      changed = false;
+      saving = saving.then(async () => {
+        try {
+          await api.putSettings(body());
+          if (name === 'Daily digest') botToken.value = '';
+          fill(error);
+          status.textContent = t(SAVED[name]);
+        } catch (problem) {
+          changed = true;
+          status.textContent = '';
+          fill(error, errorNotice(problem));
+          if (!document.body.contains(error)) toast(problem.message, 'error');
+        }
+      });
+      return saving;
+    }
+    const saver = {
+      el: h('div', { class: 'stack' }, error, status),
+      /** Typing: saved when the field is left, or the page. */
+      typed() {
+        changed = true;
+        status.textContent = '';
       },
-      t('Save'),
-    );
-    return h('div', { class: 'stack' }, error, h('div', { class: 'row' }, button));
+      /** A finished change (a box ticked, a field left): saved after a moment. */
+      changed() {
+        changed = true;
+        clearTimeout(timer);
+        timer = setTimeout(save, 400);
+      },
+      save,
+    };
+    savers.push(saver);
+    return saver;
   }
+  const saveAll = () => Promise.all(savers.map((s) => s.save()));
+  /** Listens on a section: changes inside it save it. */
+  const watch = (saver) => ({
+    oninput: (event) => {
+      if (!('atOnce' in event.target.dataset)) saver.typed();
+    },
+    onchange: (event) => {
+      if (!('atOnce' in event.target.dataset)) saver.changed();
+    },
+  });
 
   const sectionBody = {
     models: () => ({ llm: { slots: models.readSlots() } }),
@@ -478,6 +530,7 @@ export async function render(root) {
           .filter((p) => p.box.checked && covers(p, data.countries, country.value))
           .map((p) => p.name),
         country: country.value,
+        city: city.value.trim(),
         resultsWanted: Number(results.value),
         hoursOld: Number(hours.value),
         llmTopN: Number(topN.value),
@@ -499,24 +552,26 @@ export async function render(root) {
     notify: () => ({ notify: notifyBody() }),
     privacy: () => ({ privacy: { shareContactDetails: shareContacts.checked } }),
   };
-  models.el.append(saveButton('Models', sectionBody.models));
+  const modelsSaver = autosave('Models', sectionBody.models);
+  models.el.append(modelsSaver.el);
+  const slotsWatch = watch(modelsSaver);
+  models.el.addEventListener('input', slotsWatch.oninput);
+  models.el.addEventListener('change', slotsWatch.onchange);
+  const searchSaver = autosave('Search settings', sectionBody.search);
+  const browserSaver = autosave('Browser window', sectionBody.browser);
+  const notifySaver = autosave('Daily digest', sectionBody.notify);
+  const privacySaver = autosave('Privacy', sectionBody.privacy);
 
-  // Typing in a field that waits for its Save button: a new language draws the page again and would lose it.
-  let edited = false;
   root.append(
     h(
       'div',
-      {
-        class: 'page',
-        oninput: (event) => {
-          if (!('atOnce' in event.target.dataset)) edited = true;
-        },
-      },
+      { class: 'page' },
       h('h1', null, t('Settings')),
+      h('p', { class: 'help' }, t('Changes here are saved as you make them.')),
       models.el,
       h(
         'section',
-        { class: 'block' },
+        { class: 'block', ...watch(searchSaver) },
         h('h2', null, t('Search')),
         h(
           'fieldset',
@@ -533,6 +588,17 @@ export async function render(root) {
             'span',
             { class: 'help' },
             t('Where you live. Decides which job boards can be used, which offices are near you and your currency.'),
+          ),
+        ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, t('City')),
+          city,
+          h(
+            'span',
+            { class: 'help' },
+            t('New target jobs look for office and hybrid jobs here. Each target keeps its own places.'),
           ),
         ),
         h(
@@ -589,11 +655,11 @@ export async function render(root) {
             ),
           ),
         ),
-        saveButton('Search settings', sectionBody.search),
+        searchSaver.el,
       ),
       h(
         'section',
-        { class: 'block' },
+        { class: 'block', ...watch(browserSaver) },
         h(
           'div',
           null,
@@ -614,11 +680,11 @@ export async function render(root) {
           h('button', { type: 'button', onclick: openWindow }, t('Open browser window')),
         ),
         h('span', { class: 'help' }, t('Use this to look at a site yourself, or to log in or accept cookies once.')),
-        saveButton('Browser window', sectionBody.browser),
+        browserSaver.el,
       ),
       h(
         'section',
-        { class: 'block' },
+        { class: 'block', ...watch(notifySaver) },
         h(
           'div',
           null,
@@ -653,11 +719,11 @@ export async function render(root) {
           minScore,
           h('span', { class: 'help' }, t('Jobs that score below this stay in the app and are not sent.')),
         ),
-        saveButton('Daily digest', sectionBody.notify),
+        notifySaver.el,
       ),
       h(
         'section',
-        { class: 'block' },
+        { class: 'block', ...watch(privacySaver) },
         h(
           'div',
           null,
@@ -678,7 +744,28 @@ export async function render(root) {
             'Leaving this off means more typing for you: pictures cannot be used, because the app cannot check them, and any contact detail the app misses you fill in by hand. Turn it on if you do not mind the model seeing them.',
           ),
         ),
-        saveButton('Privacy', sectionBody.privacy),
+        privacySaver.el,
+      ),
+      h(
+        'section',
+        { class: 'block' },
+        h(
+          'div',
+          null,
+          h('h2', null, t('Your profile file')),
+          h(
+            'p',
+            { class: 'help' },
+            t(
+              'Your saved profile as a JSON file: a copy to keep, or to load on another computer (Your CV, Upload a JSON file).',
+            ),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { type: 'button', onclick: exportProfile }, t('Export profile as JSON')),
+        ),
       ),
       h(
         'section',
@@ -714,15 +801,8 @@ export async function render(root) {
             {
               value: getLanguage(),
               'data-at-once': true,
-              onchange: (event) => {
-                const sure =
-                  !edited ||
-                  confirm(
-                    t('Changing the language draws this page again. Changes here that are not saved yet will be lost.'),
-                  );
-                if (sure) setLanguage(event.target.value);
-                else event.target.value = getLanguage();
-              },
+              // The page is drawn again in the new language, so what is typed is saved first.
+              onchange: (event) => saveAll().then(() => setLanguage(event.target.value)),
             },
             LANGUAGES.map(([value, label]) => h('option', { value }, label)),
           ),
@@ -740,4 +820,14 @@ export async function render(root) {
       ),
     ),
   );
+
+  // Leaving for another browser tab or closing it saves what is still waiting; so does leaving the page.
+  const onHide = () => {
+    if (document.visibilityState === 'hidden') saveAll();
+  };
+  document.addEventListener('visibilitychange', onHide);
+  return () => {
+    document.removeEventListener('visibilitychange', onHide);
+    saveAll();
+  };
 }

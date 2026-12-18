@@ -103,6 +103,13 @@ before(async () => {
           jobsWanted: raw.includes('I am looking for frontend work')
             ? ['Frontend developer with React, mid level', 'short']
             : [],
+          // Names in another case still find the saved search; unknown ones are dropped.
+          targetChanges: raw.includes('Change my tester search')
+            ? [
+                { target: 'CHAT TESTER', change: 'Also look for QA jobs' },
+                { target: 'No such search', change: 'Anything' },
+              ]
+            : [],
         });
       } else if (raw.includes('What colour is this square')) {
         content = 'Red';
@@ -476,6 +483,35 @@ test('targets: draft via cheap LLM, then CRUD', async () => {
   assert.equal(created.body.id, 'frontend-developer');
   assert.deepEqual(created.body.queriesEs, ['desarrollador frontend']);
   assert.equal((await call('POST', '/api/targets', draft.body)).status, 409);
+
+  // A new target with no places starts with the home country, Latin America and the profile's city.
+  const placeless = await call('POST', '/api/targets', {
+    ...draft.body,
+    name: 'No places yet',
+    remoteRegions: [],
+    onsiteCities: [],
+  });
+  assert.equal(placeless.status, 201);
+  assert.ok(placeless.body.remoteRegions.length > 0);
+  assert.equal(
+    (await call('DELETE', '/api/targets/no-places-yet')).status < 300,
+    true,
+  );
+  // The city from the first setup step comes before the profile's.
+  assert.equal(
+    (await call('PUT', '/api/settings', { search: { city: 'Rosario' } }))
+      .status,
+    200,
+  );
+  const nearHome = await call('POST', '/api/targets', {
+    ...draft.body,
+    name: 'Near home',
+    remoteRegions: [],
+    onsiteCities: [],
+  });
+  assert.deepEqual(nearHome.body.onsiteCities, ['Rosario']);
+  await call('DELETE', '/api/targets/near-home');
+  await call('PUT', '/api/settings', { search: { city: '' } });
 
   const updated = await call('PUT', '/api/targets/frontend-developer', {
     ...created.body,
@@ -1104,6 +1140,58 @@ test('profile builder: material is read, contact details stay private unless all
     400,
   );
 
+  // Without a model in the app: the same request as a prompt to copy into an online chat, and its answer pasted back.
+  const copied = await call('POST', '/api/profile/build/prompt', {
+    materials: [read.body],
+  });
+  assert.equal(copied.status, 200);
+  assert.match(copied.body.prompt, /master profile/);
+  assert.match(copied.body.prompt, /Tester at Acme/);
+  assert.ok(!copied.body.prompt.includes('ana@example.com'));
+  assert.deepEqual(copied.body.contacts.emails, ['ana@example.com']);
+  const pasted = await call('POST', '/api/profile/build/answer', {
+    contacts: copied.body.contacts,
+    answer:
+      'Here it is:\n```json\n' +
+      JSON.stringify({
+        profile: {
+          identity: {
+            name: 'Ana Example',
+            location: 'Córdoba, Argentina',
+            headline: 'QA tester',
+            email: '',
+            phone: '',
+          },
+          experience: [
+            {
+              type: 'employment',
+              organization: 'Acme',
+              role: 'Tester',
+              startDate: '2021',
+              endDate: null,
+              description: ['Tested the web app'],
+            },
+          ],
+          education: [],
+          skills: [{ category: 'Testing', items: ['Manual testing'] }],
+          languages: [{ language: 'Spanish', level: 'Native' }],
+        },
+        reply: 'Done.',
+      }) +
+      '\n```',
+  });
+  assert.equal(pasted.status, 200);
+  assert.equal(pasted.body.draft.identity.email, 'ana@example.com');
+  assert.equal(pasted.body.draft.experience[0].organization, 'Acme');
+  assert.equal(
+    (
+      await call('POST', '/api/profile/build/answer', {
+        answer: 'Sorry, I cannot help with that request.',
+      })
+    ).status,
+    400,
+  );
+
   const built = await call('POST', '/api/profile/build', {
     draft: null,
     materials: [read.body],
@@ -1143,6 +1231,35 @@ test('profile builder: material is read, contact details stay private unless all
     'frontend developer',
     'react developer',
   ]);
+
+  // Asking the chat to change a saved search works it out without saving it.
+  const tester = await call('POST', '/api/targets', {
+    name: 'Chat Tester',
+    searchTerms: ['tester'],
+    queries: ['tester'],
+    remoteRegions: ['Argentina'],
+  });
+  assert.equal(tester.status, 201);
+  const changed = await call('POST', '/api/profile/build', {
+    draft: built.body.draft,
+    materials: [],
+    messages: [{ role: 'user', content: 'Change my tester search' }],
+  });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.body.targetChanges, undefined);
+  assert.deepEqual(
+    changed.body.targetEdits.map((e: { id: string }) => e.id),
+    [tester.body.id],
+  );
+  assert.match(changed.body.reply, /Chat Tester/);
+  assert.ok(changed.body.targetEdits[0].changes.length > 0);
+  assert.deepEqual(
+    (await call('GET', '/api/targets')).body.find(
+      (t: { id: string }) => t.id === tester.body.id,
+    ).searchTerms,
+    ['tester'],
+  );
+  await call('DELETE', `/api/targets/${tester.body.id}`);
 
   const picture = await call('POST', '/api/profile/material', {
     kind: 'image',

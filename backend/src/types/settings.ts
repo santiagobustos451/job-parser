@@ -17,6 +17,8 @@ export type LlmSlots = { cheap: string | null; strong: string | null };
 export type SearchSettings = {
   platforms: string[];
   country: string;
+  /** The city the user lives in, for office jobs near them. Empty = not said. */
+  city: string;
   resultsWanted: number;
   hoursOld: number;
   /** How many top jobs per target get a cheap-LLM fit score. */

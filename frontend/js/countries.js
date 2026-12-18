@@ -54,6 +54,11 @@ export function countrySelect(countries, value) {
   );
 }
 
+/** A box for the city the person lives in. */
+export function cityInput(value) {
+  return h('input', { type: 'text', maxlength: 80, value: value ?? '', autocomplete: 'address-level2' });
+}
+
 /** Does the job board have jobs in the country of this name? */
 export function covers(platform, countries, country) {
   return !platform.countries || platform.countries.includes(countries.find((c) => c.name === country)?.code);

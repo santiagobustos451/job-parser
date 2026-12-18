@@ -13,6 +13,7 @@ const ctx: SourceContext = {
   settings: {
     platforms: [],
     country: 'Argentina',
+    city: '',
     resultsWanted: 5,
     hoursOld: 24,
     llmTopN: 5,

@@ -25,6 +25,7 @@ function context(overrides: Partial<SourceContext> = {}): SourceContext {
     settings: {
       platforms: ['linkedin'],
       country: 'argentina',
+      city: '',
       resultsWanted: 10,
       hoursOld: 48,
       llmTopN: 5,

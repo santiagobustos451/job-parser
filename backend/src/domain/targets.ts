@@ -1,5 +1,6 @@
 import { ApiError } from '../api/errors.ts';
 import type { RemotePolicy, Target, TargetInput } from '../types/target.ts';
+import { findCountry, homeCountry } from './countries.ts';
 import { normalizeText, uniqueStrings } from './text.ts';
 
 export const MAX_QUERIES = 10;
@@ -17,6 +18,24 @@ export function cleanQueries(queries: string[]): string[] {
   return uniqueStrings(queries.map((q) => q.replace(/^["']|["']$/g, '')))
     .filter((q) => q.length >= MIN_QUERY_LENGTH)
     .slice(0, MAX_QUERIES);
+}
+
+/**
+ * Search words a model drafted, without the ones that only narrow a broader word of the same list
+ * ("technical support" next to "support"): boards are searched broadly and the title filter narrows.
+ */
+export function broadQueries(queries: string[]): string[] {
+  const split = queries.map(words);
+  return queries.filter(
+    (_, i) =>
+      !split.some(
+        (other, j) =>
+          j !== i &&
+          other.length > 0 &&
+          other.length < split[i]!.length &&
+          other.every((word) => split[i]!.includes(word)),
+      ),
+  );
 }
 
 const LEVEL_WORDS = new Set([
@@ -63,6 +82,34 @@ export function excludesOwnJobs(keyword: string, titles: string[]): boolean {
 }
 
 /** Locations sent to the job boards. Remote regions are only used for filtering. */
+/**
+ * A target that names no places would keep almost nothing: only jobs that say "remote"
+ * and no place. It starts with remote work from the home country (and Latin America there)
+ * and offices in the person's own city, from the profile's "City, Country".
+ */
+export function withHomePlaces(
+  input: TargetInput,
+  location: string | null,
+): TargetInput {
+  if (input.remoteRegions.length > 0 || input.onsiteCities.length > 0) {
+    return input;
+  }
+  // Before a country is chosen the rules behave as for Argentina.
+  const country = homeCountry() ?? findCountry('Argentina');
+  if (!country) return input;
+  const remoteRegions = country.latinAmerica
+    ? [country.name, 'LATAM']
+    : [country.name];
+  const [city, ...rest] = (location ?? '').split(',').map((p) => p.trim());
+  const sameCountry =
+    rest.length === 0 || findCountry(rest.at(-1)!) === country;
+  const onsiteCities =
+    city && city.length >= MIN_QUERY_LENGTH && sameCountry && !findCountry(city)
+      ? [city]
+      : [];
+  return { ...input, remoteRegions, onsiteCities };
+}
+
 export function searchLocations(target: Target): string[] {
   const locations: string[] = [];
   if (target.remotePolicy !== 'remote_only') {

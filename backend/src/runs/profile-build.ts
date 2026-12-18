@@ -4,13 +4,22 @@
 import { ApiError } from '../api/errors.ts';
 import { readRenderedPage } from '../browser/session.ts';
 import { getSettings, setModelImages } from '../db/repos/settings.ts';
+import { listTargets } from '../db/repos/targets.ts';
+import { docxText } from '../documents/docx.ts';
 import { pdfText } from '../documents/pdf.ts';
 import { buildProfile, normalizeProfile } from '../domain/cv/build.ts';
 import type { BuildResult, ChatTurn, Material } from '../domain/cv/build.ts';
-import { emptyContacts, mergeContacts } from '../domain/cv/redact.ts';
+import {
+  emptyContacts,
+  mergeContacts,
+  redactContacts,
+} from '../domain/cv/redact.ts';
 import { cvSkills } from '../domain/cv/summary.ts';
 import { draftTarget } from '../domain/target-draft.ts';
 import type { TargetDraft } from '../domain/target-draft.ts';
+import { reviseTarget } from '../domain/target-revise.ts';
+import type { EditableTarget, TargetChange } from '../domain/target-revise.ts';
+import { normalizeText } from '../domain/text.ts';
 import { MIN_PAGE_TEXT, pageText } from '../domain/posting.ts';
 import type { LLMProvider } from '../llm/provider.ts';
 import { providerFor } from '../llm/slots.ts';
@@ -134,6 +143,29 @@ export async function readMaterial(
         : null,
     );
   }
+  if (kind === 'docx') {
+    // Kept as text: once read, a Word file is no different from pasted text.
+    let read: string;
+    try {
+      read = docxText(bytes(o.base64, MAX_PDF_BYTES, 'Word file'));
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      return done(
+        { kind: 'text', name: name || 'Word file', text: '' },
+        'This file could not be read as a Word document (.docx). Save it as PDF and add that instead.',
+      );
+    }
+    return done(
+      {
+        kind: 'text',
+        name: name || 'Word file',
+        text: read.slice(0, MAX_TEXT),
+      },
+      read.length < MIN_PDF_TEXT
+        ? 'This Word file has almost no text in it.'
+        : null,
+    );
+  }
   if (kind === 'image') {
     const type = text(o.type, 40).toLowerCase();
     if (!IMAGE_TYPES.includes(type)) {
@@ -164,7 +196,7 @@ export async function readMaterial(
       page.problem,
     );
   }
-  throw bad('"kind" must be text, pdf, image or link');
+  throw bad('"kind" must be text, pdf, docx, image or link');
 }
 
 function parseMaterials(value: unknown): Material[] {
@@ -212,12 +244,106 @@ function parseTurns(value: unknown): ChatTurn[] {
   });
 }
 
-export type TurnResult = Omit<BuildResult, 'jobsWanted'> & {
+/** A change to a saved target the chat worked out. Not saved: the page applies it on the person's word. */
+export type TargetEdit = {
+  id: string;
+  name: string;
+  /** What the person asked for, as the model put it. */
+  instruction: string;
+  target: EditableTarget;
+  changes: TargetChange[];
+};
+
+export type TurnResult = Omit<BuildResult, 'jobsWanted' | 'targetChanges'> & {
+  /** Changes to saved targets the person asked for. Not saved. */
+  targetEdits: TargetEdit[];
   /** Target drafts for the jobs the person said they want. Not saved. */
   targets: (TargetDraft & { description: string })[];
   /** Why a target could not be drafted, in words; the profile draft still stands. */
   targetsProblem: string | null;
 };
+
+/**
+ * The first draft through a chat the person runs themselves (ChatGPT, Claude...), for anyone without a
+ * model in the app: the same request the builder sends, as one prompt to copy. Pictures cannot go in a
+ * copied prompt. Contacts are kept out of it as they are from the app's model; the page keeps them and
+ * sends them back with the answer.
+ */
+export async function firstDraftPrompt(
+  body: unknown,
+): Promise<{ prompt: string; contacts: BuildResult['contacts'] }> {
+  const o = asObject(body);
+  const materials = parseMaterials(o.materials).filter((m) => !m.image);
+  if (materials.length === 0) {
+    throw bad('Add an old CV, a link or some notes first');
+  }
+  const contacts = emptyContacts();
+  const share = getSettings().privacy.shareContactDetails;
+  // Taken out here too, so the page gets them back to fill in after the answer is pasted.
+  if (!share) {
+    for (const m of materials) m.text = redactContacts(m.text, contacts);
+  }
+  let prompt = '';
+  const capture: LLMProvider = {
+    model: 'copied prompt',
+    label: 'copied prompt',
+    async complete(messages) {
+      prompt = messages
+        .map((m) => (typeof m.content === 'string' ? m.content : ''))
+        .join('\n\n');
+      throw new PromptCaptured();
+    },
+  };
+  try {
+    await buildProfile(capture, {
+      draft: null,
+      materials,
+      messages: [],
+      contacts,
+      shareContacts: share,
+    });
+  } catch (error) {
+    if (!(error instanceof PromptCaptured)) throw error;
+  }
+  return { prompt, contacts };
+}
+
+/** The answer the person pasted from that chat, read as the builder reads its model's. Saves nothing. */
+export async function readFirstDraft(body: unknown): Promise<TurnResult> {
+  const o = asObject(body);
+  const answer = typeof o.answer === 'string' ? o.answer : '';
+  if (answer.trim().length < 20)
+    throw bad('Paste the whole answer from the chat');
+  const contacts = emptyContacts();
+  mergeContacts(contacts, asObject(o.contacts ?? {}));
+  const pasted: LLMProvider = {
+    model: 'pasted answer',
+    label: 'pasted answer',
+    complete: async () => ({ content: answer, finishReason: 'stop' }),
+  };
+  let result: BuildResult;
+  try {
+    result = await buildProfile(pasted, {
+      draft: null,
+      materials: [],
+      messages: [],
+      contacts,
+      shareContacts: getSettings().privacy.shareContactDetails,
+    });
+  } catch {
+    throw bad(
+      'That answer has no profile in it. Copy the whole answer, including the part between { and }.',
+    );
+  }
+  const { jobsWanted: _wanted, targetChanges: _changes, ...turn } = result;
+  const settings = getSettings();
+  if (!turn.draft.identity.location && settings.search.city) {
+    turn.draft.identity.location = `${settings.search.city}, ${settings.search.country}`;
+  }
+  return { ...turn, targetEdits: [], targets: [], targetsProblem: null };
+}
+
+class PromptCaptured extends Error {}
 
 /** One turn of the builder: the draft so far, anything new, and the conversation. */
 export async function buildTurn(
@@ -260,6 +386,7 @@ export async function buildTurn(
   mergeContacts(contacts, asObject(o.contacts ?? {}));
 
   const llm: LLMProvider = provide(model);
+  const saved = listTargets();
   console.log(
     `Profile builder: ${materials.length} new item${materials.length === 1 ? '' : 's'}, asking ${model.label}`,
   );
@@ -270,9 +397,14 @@ export async function buildTurn(
       messages,
       contacts,
       shareContacts: share,
+      targets: saved.map((target) => target.name),
     });
     if (pictures && model.images !== true) setModelImages(model.id, true);
-    const { jobsWanted, ...turn } = result;
+    const { jobsWanted, targetChanges, ...turn } = result;
+    // The city from the first setup step, when the material did not say where the person lives.
+    if (!turn.draft.identity.location && settings.search.city) {
+      turn.draft.identity.location = `${settings.search.city}, ${settings.search.country}`;
+    }
     // Targets are drafted the same way as on the Target jobs page.
     const targets: TurnResult['targets'] = [];
     let targetsProblem: string | null = null;
@@ -289,7 +421,43 @@ export async function buildTurn(
           error instanceof Error ? error.message : 'LLM request failed';
       }
     }
-    return { ...turn, targets, targetsProblem };
+    // Changes are worked out the same way as "Ask for a change" on the Target jobs page.
+    const targetEdits: TargetEdit[] = [];
+    for (const request of targetChanges) {
+      const wanted = normalizeText(request.target).trim();
+      const target = saved.find(
+        (t) =>
+          normalizeText(t.name).trim() === wanted || t.id === request.target,
+      );
+      if (!target) continue;
+      console.log(`Profile builder: working out a change to "${target.name}"`);
+      try {
+        const editable: EditableTarget = {
+          name: target.name,
+          searchTerms: target.searchTerms,
+          preferredKeywords: target.preferredKeywords,
+          excludedTitleKeywords: target.excludedTitleKeywords,
+          queries: target.queries,
+          queriesEs: target.queriesEs,
+        };
+        const revised = await reviseTarget(
+          drafter,
+          editable,
+          request.change,
+          cvSkills(turn.draft),
+        );
+        targetEdits.push({
+          id: target.id,
+          name: target.name,
+          instruction: request.change,
+          ...revised,
+        });
+      } catch (error) {
+        targetsProblem =
+          error instanceof Error ? error.message : 'LLM request failed';
+      }
+    }
+    return { ...turn, targets, targetEdits, targetsProblem };
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'LLM request failed';

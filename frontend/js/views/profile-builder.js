@@ -3,8 +3,9 @@
 // message box, answers questions, corrects the profile by hand and saves.
 // Nothing replaces the saved CV until Save is pressed.
 import { api } from '../api.js';
-import { errorNotice, fill, formatDate, h, toast } from '../dom.js';
+import { copyText, errorNotice, fill, formatDate, h, toast } from '../dom.js';
 import { getLanguage, mark, t, tn, tParts } from '../i18n.js';
+import { changeLines } from '../target-changes.js';
 
 const MAX_PDF = 8 * 1024 * 1024;
 const MAX_PICTURE = 5 * 1024 * 1024;
@@ -109,6 +110,14 @@ const period = (item) =>
 
 /** The name the app gives to text pasted as an attachment. It is sent to the model in English and shown translated. */
 const PASTED = mark('Pasted text');
+/** What the file pickers take as documents: PDFs and Word files. */
+const DOCUMENTS = 'application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx';
+/** How the API reads a file: a PDF, a Word file or a picture. */
+function documentKind(file) {
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return 'pdf';
+  if (/wordprocessingml/.test(file.type) || /\.docx$/i.test(file.name)) return 'docx';
+  return 'image';
+}
 const shownName = (name) => (name === PASTED ? t(PASTED) : name);
 
 /** `**bold**` inside a line of the model's reply. */
@@ -213,6 +222,11 @@ export async function builder({ current, savedAt, onReplaced }) {
   }
   kept = null;
   let can = capability(settings);
+  /** The first saved job search, for the suggestion that changes one. */
+  const firstSearch = await api.targets().then(
+    (list) => list[0]?.name ?? null,
+    () => null,
+  );
   /** Which of the two models answers here: the writing one, or the everyday one. */
   const writing = !!settings.llm.slots.strong;
 
@@ -252,18 +266,17 @@ export async function builder({ current, savedAt, onReplaced }) {
 
   async function addFiles(files) {
     for (const file of files) {
-      const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-      const refuse = (problem) => pending.push({ kind: pdf ? 'pdf' : 'image', name: file.name, text: '', problem });
-      if (!pdf && !file.type.startsWith('image/')) refuse(t('Only PDFs and pictures can be added as files.'));
+      const kind = documentKind(file);
+      const pdf = kind !== 'image';
+      const refuse = (problem) => pending.push({ kind, name: file.name, text: '', problem });
+      if (!pdf && !file.type.startsWith('image/'))
+        refuse(t('Only PDFs, Word files and pictures can be added as files.'));
       else if (!pdf && !can.pictures) refuse(can.why);
       else if (file.size > (pdf ? MAX_PDF : MAX_PICTURE))
         refuse(t('This file is too large (over {size} MB).', { size: pdf ? 8 : 5 }));
       else {
         try {
-          await addMaterial(
-            { kind: pdf ? 'pdf' : 'image', name: file.name, type: file.type, base64: await base64Of(file) },
-            file.name,
-          );
+          await addMaterial({ kind, name: file.name, type: file.type, base64: await base64Of(file) }, file.name);
         } catch (error) {
           refuse(error.message);
         }
@@ -279,7 +292,7 @@ export async function builder({ current, savedAt, onReplaced }) {
     type: 'file',
     multiple: true,
     hidden: true,
-    accept: 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif',
+    accept: `${DOCUMENTS},image/png,image/jpeg,image/webp,image/gif`,
     onchange: async () => {
       const chosen = [...picker.files];
       picker.value = '';
@@ -417,7 +430,8 @@ export async function builder({ current, savedAt, onReplaced }) {
             () => prefill('Make the descriptions of my experience shorter and more concrete.'),
           ],
           [t('Set up a job search'), () => prefill('I am looking for ')],
-        ]
+          firstSearch ? [t('Change a job search'), () => prefill(`Change my job search "${firstSearch}": `)] : null,
+        ].filter(Boolean)
       : [
           [t('Add a CV as PDF'), () => picker.click()],
           [t('Add a link'), () => toggleLink(true)],
@@ -440,7 +454,7 @@ export async function builder({ current, savedAt, onReplaced }) {
       const others = await api.targets();
       const like = others.find((t) => t.enabled) ?? others[0];
       const { name, description, searchTerms, preferredKeywords, excludedTitleKeywords, queries, queriesEs } = target;
-      await api.createTarget({
+      const saved = await api.createTarget({
         name,
         description,
         searchTerms,
@@ -455,12 +469,63 @@ export async function builder({ current, savedAt, onReplaced }) {
         enabled: true,
       });
       target.like = like ? like.name : null;
+      target.places = [...saved.remoteRegions, ...saved.onsiteCities];
       target.saved = true;
     } catch (error) {
       target.problem = error.message;
     }
     target.saving = false;
     drawThread();
+  }
+
+  /** Applies a change the chat worked out to a saved target. Places and the on/off switch stay as they are. */
+  async function applyEdit(edit) {
+    edit.saving = true;
+    edit.problem = '';
+    drawThread();
+    try {
+      const current = (await api.targets()).find((target) => target.id === edit.id);
+      if (!current) throw new Error(t('That job search no longer exists.'));
+      const { id, createdAt, updatedAt, ...rest } = current;
+      await api.updateTarget(edit.id, { ...rest, ...edit.target });
+      edit.applied = true;
+    } catch (error) {
+      edit.problem = error.message;
+    }
+    edit.saving = false;
+    drawThread();
+  }
+
+  /** A change to a saved job search, worked out from what the person asked. Saved only when they press the button. */
+  function editCard(edit) {
+    const lines = changeLines(edit.changes);
+    return h(
+      'div',
+      { class: 'notice wanted' },
+      h('p', { class: 'field-title' }, t('Change to "{name}"', { name: edit.name })),
+      lines.length ? lines.map((line) => h('p', null, line)) : h('p', null, t('Nothing would change.')),
+      edit.problem ? h('p', { class: 'problem', role: 'alert' }, edit.problem) : null,
+      edit.applied
+        ? h(
+            'p',
+            { role: 'status' },
+            tParts('Applied. {review}.', {
+              review: h('a', { href: '#/targets' }, t('Review it in Target jobs')),
+            }),
+          )
+        : lines.length
+          ? h(
+              'div',
+              { class: 'row' },
+              h(
+                'button',
+                { type: 'button', class: 'primary', disabled: !!edit.saving, onclick: () => applyEdit(edit) },
+                edit.saving ? t('Saving...') : t('Apply this change'),
+              ),
+              h('span', { class: 'help' }, t('Where it searches stays as it is.')),
+            )
+          : null,
+    );
   }
 
   /** A job search the chat drafted from what the person said they want. Saved only when they press the button. */
@@ -488,7 +553,8 @@ export async function builder({ current, savedAt, onReplaced }) {
                   name: target.like,
                   review: h('a', { href: '#/targets' }, t('Review it in Target jobs')),
                 })
-              : tParts('Saved. It has no places set yet. {review}.', {
+              : tParts('Saved. It looks in {places}. {review}.', {
+                  places: target.places.join(', '),
                   review: h('a', { href: '#/targets' }, t('Review it in Target jobs')),
                 }),
           )
@@ -521,6 +587,17 @@ export async function builder({ current, savedAt, onReplaced }) {
               link: h('a', { href: '#/settings' }, t('add a model in settings')),
             }),
           ),
+          draft
+            ? null
+            : h(
+                'div',
+                { class: 'suggest' },
+                h(
+                  'button',
+                  { type: 'button', onclick: drawOnlineChat },
+                  t('Write the first draft with an online chat'),
+                ),
+              ),
         ),
       );
     } else if (!messages.length) {
@@ -567,6 +644,7 @@ export async function builder({ current, savedAt, onReplaced }) {
               : null,
             !m.text ? null : mine ? h('p', { class: 'said' }, m.text) : h('div', { class: 'prose' }, prose(m.text)),
             (m.targets ?? []).map(targetCard),
+            (m.targetEdits ?? []).map(editCard),
             m.targetsProblem
               ? h(
                   'div',
@@ -645,6 +723,7 @@ export async function builder({ current, savedAt, onReplaced }) {
         text: result.reply,
         content: result.reply,
         targets: result.targets ?? [],
+        targetEdits: result.targetEdits ?? [],
         targetsProblem: result.targetsProblem ?? null,
       });
       root.classList.add('changed');
@@ -883,6 +962,187 @@ export async function builder({ current, savedAt, onReplaced }) {
     );
   }
 
+  /**
+   * The first draft through an online chat the person already uses (ChatGPT, Claude, free plans too), for anyone
+   * without a model in the app: their CV goes into one prompt to copy, and the chat's answer comes back here.
+   */
+  function drawOnlineChat() {
+    const read = [];
+    let found = { emails: [], phones: [], links: [] };
+    const feedback = h('div');
+    const list = h('div', { class: 'chips' });
+    const notes = h('textarea', {
+      rows: 3,
+      placeholder: t('Or paste your CV or a few notes about your work here'),
+      'aria-label': t('Notes about your work'),
+    });
+    const answer = h('textarea', {
+      rows: 6,
+      spellcheck: 'false',
+      placeholder: t('Paste the whole answer from the chat here'),
+      'aria-label': t('Answer from the chat'),
+    });
+    const show = (problem) =>
+      fill(feedback, problem ? h('div', { class: 'notice error', role: 'alert' }, problem) : null);
+    function drawList() {
+      fill(
+        list,
+        read.map((m) =>
+          h(
+            'span',
+            { class: `chip${m.problem ? ' bad' : ''}` },
+            h(
+              'span',
+              { class: 'chiptext' },
+              h('b', null, shownName(m.name)),
+              h(
+                'small',
+                null,
+                m.reading
+                  ? t('Reading…')
+                  : (m.problem ?? tn(m.text.length, '{n} character read', '{n} characters read')),
+              ),
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'x',
+                'aria-label': t('Remove {name}', { name: shownName(m.name) }),
+                title: t('Remove'),
+                onclick: () => {
+                  read.splice(read.indexOf(m), 1);
+                  drawList();
+                },
+              },
+              '×',
+            ),
+          ),
+        ),
+      );
+      list.hidden = !read.length;
+    }
+    const files = h('input', {
+      type: 'file',
+      multiple: true,
+      hidden: true,
+      accept: DOCUMENTS,
+      onchange: async () => {
+        const chosen = [...files.files];
+        files.value = '';
+        for (const file of chosen) {
+          const item = { name: file.name, text: '', reading: true };
+          read.push(item);
+          drawList();
+          try {
+            if (file.size > MAX_PDF) throw new Error(t('This file is too large (over {size} MB).', { size: 8 }));
+            const kind = documentKind(file);
+            if (kind === 'image') throw new Error(t('Only PDFs and Word files can go into a copied prompt.'));
+            Object.assign(item, await api.profileMaterial({ kind, name: file.name, base64: await base64Of(file) }), {
+              reading: false,
+            });
+          } catch (error) {
+            Object.assign(item, { reading: false, problem: error.message });
+          }
+          drawList();
+        }
+      },
+    });
+    function materials() {
+      const usable = read.filter((m) => !m.problem && !m.reading).map(({ kind, name, text }) => ({ kind, name, text }));
+      const typed = notes.value.trim();
+      return typed ? [...usable, { kind: 'text', name: PASTED, text: typed }] : usable;
+    }
+    async function copyPrompt() {
+      show(null);
+      if (read.some((m) => m.reading)) return show(t('Wait until your files are read.'));
+      const chosen = materials();
+      if (!chosen.length) return show(t('Add your CV or write a few notes first.'));
+      const asked = api.profileFirstPrompt(chosen).then((r) => {
+        found = r.contacts;
+        return r.prompt;
+      });
+      if (await copyText(asked)) {
+        toast(t('Prompt copied. Paste it into the chat.'));
+      } else {
+        const box = h('textarea', { rows: 6, readonly: true });
+        box.value = await asked.catch(() => '');
+        fill(feedback, h('p', { class: 'help' }, t('Copying was blocked. Select all and copy it by hand.')), box);
+        box.select();
+      }
+    }
+    async function useAnswer() {
+      show(null);
+      try {
+        const result = await api.profileFirstAnswer(answer.value, found);
+        draft = copy(result.draft);
+        contacts = result.contacts;
+        issues = result.issues;
+        dirty = true;
+        messages.push({
+          role: 'assistant',
+          text: t('Your draft is ready beside this chat. Check each part, correct what is wrong and save it.'),
+          content: 'The person built this first draft with another chat and pasted it in.',
+        });
+        root.classList.add('changed');
+        drawPanel();
+        drawThread();
+      } catch (error) {
+        fill(feedback, errorNotice(error));
+      }
+    }
+    const step = (n, title, ...body) =>
+      h('section', { class: 'chatstep' }, h('h3', null, h('span', { class: 'stepnum' }, n), title), ...body);
+    fill(
+      panelBody,
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: drawPanel }, t('← Back to the profile'))),
+      h('h3', null, t('Use an online chat')),
+      h(
+        'p',
+        { class: 'help' },
+        t(
+          'No AI model here, or only a free one? Any chat you already use can write the first draft: ChatGPT, Claude or Gemini, free plans too. You copy one prompt there and paste its answer back.',
+        ),
+      ),
+      step(
+        '1',
+        t('Add your CV'),
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { type: 'button', onclick: () => files.click() }, t('Add a PDF or Word file')),
+          files,
+        ),
+        list,
+        notes,
+      ),
+      step(
+        '2',
+        t('Copy the prompt and paste it into the chat'),
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { type: 'button', class: 'primary', onclick: copyPrompt }, t('Copy prompt')),
+        ),
+        settings.privacy.shareContactDetails
+          ? null
+          : h('p', { class: 'help' }, t('Your email, phone and links are left out of it; the app fills them in.')),
+      ),
+      step(
+        '3',
+        t('Paste its answer here'),
+        answer,
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { type: 'button', class: 'primary', onclick: useAnswer }, t('Use this answer')),
+        ),
+      ),
+      feedback,
+    );
+    drawList();
+  }
+
   function drawPanel() {
     drawStatus();
     if (!draft) {
@@ -914,6 +1174,17 @@ export async function builder({ current, savedAt, onReplaced }) {
               t('Fill it in by hand'),
             ),
             h('button', { type: 'button', onclick: drawJson }, t('Upload a JSON file')),
+          ),
+          h(
+            'div',
+            { class: 'offer' },
+            h('b', null, t('No AI model, or only a free one?')),
+            h(
+              'p',
+              { class: 'help' },
+              t('Write the first draft with ChatGPT, Claude or another online chat you already use.'),
+            ),
+            h('button', { type: 'button', class: 'primary', onclick: drawOnlineChat }, t('Use an online chat')),
           ),
         ),
       );

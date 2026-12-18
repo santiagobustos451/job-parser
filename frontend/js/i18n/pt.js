@@ -49,12 +49,8 @@ export const pt = {
   'Search running': 'Busca em andamento',
   'Last search: {when}': 'Última busca: {when}',
   'It failed': 'Falhou',
-  'Say where you live': 'Diga onde você mora',
-  'It decides which job boards and offices are within reach, and the currency you are paid in. You say which places you want to work in later.':
-    'Define quais sites e escritórios estão ao seu alcance e em que moeda você recebe. Os lugares onde quer trabalhar você diz depois.',
   'Choose a country': 'Escolha um país',
   Continue: 'Continuar',
-  'Your country is saved.': 'Seu país foi salvo.',
   'Connect an AI model': 'Conecte um modelo de IA',
   'Connect a model': 'Conectar um modelo',
   'Your AI model is connected.': 'Seu modelo de IA está conectado.',
@@ -437,7 +433,8 @@ export const pt = {
   'Copy the prompt': 'Copiar o prompt',
   'Use this answer': 'Usar esta resposta',
   'Prompt copied. Paste it into your AI chat': 'Prompt copiado. Cole no seu chat de IA',
-  'The prompt could not be copied': 'Não foi possível copiar o prompt',
+  'Copying was blocked. Select all and copy it by hand.':
+    'O navegador não deixou copiar. Selecione tudo e copie à mão.',
   'Thinking...': 'Pensando...',
   'For example: also search for project lead roles, or drop everything about sales.':
     'Por exemplo: busque também vagas de líder de projeto, ou tire tudo sobre vendas.',
@@ -466,7 +463,6 @@ export const pt = {
   'Use another AI': 'Usar outra IA',
   'The prompt holds your description, your CV without name or contact details, and the rules for the answer. Paste it into any AI chat and bring the answer back.':
     'O prompt leva sua descrição, seu currículo sem nome nem dados de contato, e as regras para a resposta. Cole em qualquer chat de IA e traga a resposta.',
-  'Its answer': 'A resposta dela',
   'Fills in the name and the lists. You review them before saving.':
     'Preenche o nome e as listas. Você revisa antes de salvar.',
   'One item per line. The boards are asked for the search words; a job that comes back is kept when its title holds one of your job titles.':
@@ -693,7 +689,6 @@ export const pt = {
   'It reads pictures too.': 'Também lê imagens.',
   'Whether it reads pictures is not checked yet: the first picture you add will tell.':
     'Ainda não foi verificado se ele lê imagens: a primeira que você adicionar vai mostrar.',
-  'Only PDFs and pictures can be added as files.': 'Só PDFs e imagens podem ser adicionados como arquivos.',
   'This file is too large (over {size} MB).': 'Este arquivo é grande demais (mais de {size} MB).',
   'Your message': 'Sua mensagem',
   Send: 'Enviar',
@@ -713,6 +708,7 @@ export const pt = {
   'Add a document': 'Adicionar um documento',
   'Tighten my descriptions': 'Enxugar minhas descrições',
   'Set up a job search': 'Criar uma busca de vagas',
+  'Change a job search': 'Mudar uma busca de vagas',
   'Add a CV as PDF': 'Adicionar um currículo em PDF',
   'Add a link': 'Adicionar um link',
   'Write it from scratch': 'Escrever do zero',
@@ -725,7 +721,6 @@ export const pt = {
   'Saved. It looks in the same places as "{name}". {review}.':
     'Salvo. Busca nos mesmos lugares que "{name}". {review}.',
   'Review it in Target jobs': 'Revise em Vagas-alvo',
-  'Saved. It has no places set yet. {review}.': 'Salvo. Ainda não tem lugares definidos. {review}.',
   'Saving...': 'Salvando...',
   'Save this job search': 'Salvar esta busca de vagas',
   'Nothing is searched until you run a search.': 'Nada é buscado até você iniciar uma busca.',
@@ -903,7 +898,6 @@ export const pt = {
   'Chat found': 'Chat encontrado',
   'Test message sent': 'Mensagem de teste enviada',
   'Browser window opened': 'Janela do navegador aberta',
-  Save: 'Salvar',
   'Job boards': 'Sites de vagas',
   '{board} (unavailable: {reason})': '{board} (indisponível: {reason})',
   Country: 'País',
@@ -993,7 +987,6 @@ export const pt = {
     'As que mais apareceram em formulários de candidatura reais. Responda o que puder; as vazias são ignoradas, e respostas curtas servem nos dois idiomas. As respondidas vão para Suas perguntas quando você salva.',
   'For example: LinkedIn': 'Por exemplo: LinkedIn',
   'Usually: No': 'Geralmente: No',
-  'A few sentences': 'Algumas frases',
   'For example: UTC-3': 'Por exemplo: UTC-3',
   'Save answers': 'Salvar',
   'Countries where you can work without a visa': 'Países onde você pode trabalhar sem visto',
@@ -1629,8 +1622,6 @@ export const pt = {
   'That model is no longer saved.': 'Esse modelo não está mais salvo.',
   'This chat stays in the language it started in, so nothing is lost. A reload starts a new one.':
     'Este chat continua no idioma em que começou, assim nada se perde. Ao recarregar a página começa um novo.',
-  'Changing the language draws this page again. Changes here that are not saved yet will be lost.':
-    'Ao mudar o idioma, esta página é desenhada de novo. As alterações que você ainda não salvou aqui serão perdidas.',
   'Connecting…': 'Conectando…',
   'Asking Claude for a first answer. This can take half a minute.':
     'Pedindo ao Claude uma primeira resposta. Pode levar meio minuto.',
@@ -1760,4 +1751,116 @@ export const pt = {
   'Back to the overview': 'Voltar ao resumo',
   'Next question': 'Próxima pergunta',
   'Practice the interview': 'Treinar a entrevista',
+  'That job search no longer exists.': 'Essa busca de vagas não existe mais.',
+  'Change to "{name}"': 'Mudança em «{name}»',
+  'Nothing would change.': 'Nada mudaria.',
+  'Applied. {review}.': 'Aplicado. {review}.',
+  'Apply this change': 'Aplicar esta mudança',
+  'Where it searches stays as it is.': 'Onde busca continua igual.',
+  'Saved. It looks in {places}. {review}.': 'Salvo. Busca em {places}. {review}.',
+  'First describe the job you want, in a few words.': 'Primeiro descreva a vaga que você quer, em poucas palavras.',
+  'Target saved. It looks in {places}; change that under Where you can work.':
+    'Objetivo salvo. Busca em {places}; mude isso em Onde você pode trabalhar.',
+  'Say where you live and where to look': 'Diga onde você mora e onde procurar',
+  'Your country decides which job boards and offices are within reach, and the currency you are paid in. Then pick the job boards to search. You say which places you want to work in later.':
+    'Seu país define quais sites e escritórios estão ao seu alcance e em que moeda você recebe. Depois você escolhe em quais sites procurar. Os lugares onde quer trabalhar você diz mais adiante.',
+  'Your country and job boards are saved.': 'Seu país e seus sites de vagas foram salvos.',
+  'Changes here are saved as you make them.': 'As alterações desta página são salvas sozinhas.',
+  'Jobs in every country. No account needed.': 'Vagas de todos os países. Não precisa de conta.',
+  'Searches with your own LinkedIn account, in a browser window you sign in to.':
+    'Procura com a sua própria conta do LinkedIn, numa janela do navegador em que você entra.',
+  'Jobs in your country.': 'Vagas no seu país.',
+  'Jobs in your country. Opens a browser window while it searches.':
+    'Vagas no seu país. Abre uma janela do navegador enquanto procura.',
+  'Tech jobs in Latin America.': 'Vagas de tecnologia na América Latina.',
+  'Remote jobs, mostly in tech.': 'Vagas remotas, principalmente de tecnologia.',
+  'Careers pages of companies you list under Settings.':
+    'Páginas de carreiras das empresas que você listar em Configurações.',
+  'Choose at least one job board.': 'Escolha pelo menos um site de vagas.',
+  'Job boards to search': 'Sites de vagas onde procurar',
+  'Untick the ones you do not want. You can change them later under Settings.':
+    'Desmarque os que não quiser. Você pode mudá-los depois em Configurações.',
+  City: 'Cidade',
+  'Office and hybrid jobs are looked for in your city. You can add other places for each target job.':
+    'As vagas presenciais e híbridas são procuradas na sua cidade. Você pode adicionar outros lugares em cada vaga-alvo.',
+  'New target jobs look for office and hybrid jobs here. Each target keeps its own places.':
+    'As novas vagas-alvo procuram aqui vagas presenciais e híbridas. Cada alvo guarda os seus próprios lugares.',
+  'How to make it good': 'Como fazer bem',
+  'Put in everything, not only jobs: side projects, freelance work, teaching, volunteering. The profile is a pool; each application takes only what fits the job.':
+    'Coloque tudo, não só empregos: projetos pessoais, freelas, aulas, voluntariado. O perfil é um acervo; cada candidatura usa só o que combina com a vaga.',
+  'Give each job a few short lines, one thing you did per line, with numbers where you have them: people served, time saved, team size, results.':
+    'Dê a cada emprego algumas linhas curtas, uma coisa que você fez por linha, com números quando tiver: pessoas atendidas, tempo economizado, tamanho da equipe, resultados.',
+  'Name the tools and methods inside those lines, and group your skills by kind (tools, languages, people skills).':
+    'Cite as ferramentas e métodos dentro dessas linhas, e agrupe suas habilidades por tipo (ferramentas, idiomas, habilidades com pessoas).',
+  'Write a one-line headline that says what you are and what you are aiming for.':
+    'Escreva um título de uma linha que diga o que você é e aonde quer chegar.',
+  'Give each language an honest level, like B2 or C1. Forms and job ads ask for it.':
+    'Dê a cada idioma um nível honesto, como B2 ou C1. Formulários e anúncios pedem isso.',
+  'Make one target per kind of job, and have several. Include jobs you could land soon, not only the one you most want.':
+    'Faça um alvo para cada tipo de vaga, e tenha vários. Inclua vagas que você conseguiria logo, não só a que você mais quer.',
+  'Describe each one in two or three sentences: the role, your level, what you would like in it and what you do not want (sales, night shifts, senior roles).':
+    'Descreva cada um em duas ou três frases: o cargo, seu nível, o que você gostaria e o que não quer (vendas, turno da noite, cargos sênior).',
+  'Check the job titles it keeps. Ads name the same job in many ways, in English and in Spanish, so a long list (15 to 30) finds much more.':
+    'Confira os títulos de vaga que ele mantém. Os anúncios chamam a mesma vaga de muitas formas, em inglês e em espanhol, então uma lista longa (de 15 a 30) encontra muito mais.',
+  'Add words to leave out, like senior, lead or sales. The more you add, the cleaner your matches.':
+    'Adicione palavras para deixar de fora, como senior, lead ou vendas. Quanto mais você adicionar, mais limpas as suas vagas.',
+  'Leave remote work open for the regions you can work from, and add your city for office jobs.':
+    'Deixe o trabalho remoto aberto para as regiões de onde você pode trabalhar, e adicione sua cidade para vagas presenciais.',
+  'Once matches come in, mark the ones you like and skip the rest: the ranking learns from it.':
+    'Quando as vagas chegarem, marque as que você gosta e descarte o resto: a ordem aprende com isso.',
+  'Only PDFs, Word files and pictures can be added as files.':
+    'Só é possível adicionar como arquivos PDFs, arquivos do Word e imagens.',
+  'Write the first draft with an online chat': 'Escreva o primeiro rascunho com um chat online',
+  'Or paste your CV or a few notes about your work here':
+    'Ou cole aqui seu currículo ou algumas notas sobre seu trabalho',
+  'Notes about your work': 'Notas sobre seu trabalho',
+  'Paste the whole answer from the chat here': 'Cole aqui a resposta completa do chat',
+  'Answer from the chat': 'Resposta do chat',
+  'Only PDFs and Word files can go into a copied prompt.': 'Num prompt copiado só podem ir PDFs e arquivos do Word.',
+  'Wait until your files are read.': 'Espere até que seus arquivos sejam lidos.',
+  'Add your CV or write a few notes first.': 'Primeiro adicione seu currículo ou escreva algumas notas.',
+  'Prompt copied. Paste it into the chat.': 'Prompt copiado. Cole-o no chat.',
+  'Your draft is ready beside this chat. Check each part, correct what is wrong and save it.':
+    'Seu rascunho está pronto ao lado deste chat. Confira cada parte, corrija o que estiver errado e salve.',
+  'Use an online chat': 'Usar um chat online',
+  'No AI model here, or only a free one? Any chat you already use can write the first draft: ChatGPT, Claude or Gemini, free plans too. You copy one prompt there and paste its answer back.':
+    'Não tem um modelo de IA aqui, ou só um gratuito? Qualquer chat que você já usa pode escrever o primeiro rascunho: ChatGPT, Claude ou Gemini, também nos planos gratuitos. Você copia um prompt lá e cola a resposta aqui.',
+  'Add your CV': 'Adicione seu currículo',
+  'Add a PDF or Word file': 'Adicionar um PDF ou arquivo do Word',
+  'Copy the prompt and paste it into the chat': 'Copie o prompt e cole-o no chat',
+  'Your email, phone and links are left out of it; the app fills them in.':
+    'Seu e-mail, telefone e links ficam de fora; o app os preenche.',
+  'Paste its answer here': 'Cole a resposta aqui',
+  'No AI model, or only a free one?': 'Sem modelo de IA, ou só um gratuito?',
+  'Write the first draft with ChatGPT, Claude or another online chat you already use.':
+    'Escreva o primeiro rascunho com o ChatGPT, o Claude ou outro chat online que você já usa.',
+  'There is no saved profile yet. Build it under Your CV.': 'Ainda não há um perfil salvo. Monte-o em Seu currículo.',
+  'Your profile file': 'O arquivo do seu perfil',
+  'Your saved profile as a JSON file: a copy to keep, or to load on another computer (Your CV, Upload a JSON file).':
+    'Seu perfil salvo como arquivo JSON: uma cópia para guardar ou para carregar em outro computador (Seu currículo, Enviar um arquivo JSON).',
+  'Export profile as JSON': 'Exportar o perfil como JSON',
+  'Every question already has an answer.': 'Todas as perguntas já têm resposta.',
+  'Reading your profile…': 'Lendo seu perfil…',
+  'Your profile does not answer the empty questions. They are yours to fill in.':
+    'Seu perfil não responde às perguntas vazias. Essas ficam para você preencher.',
+  'The everyday model answers what your profile shows. Personal choices, pay and papers stay empty.':
+    'O modelo do dia a dia responde o que seu perfil mostra. Escolhas pessoais, salário e documentos ficam vazios.',
+  'Fill from my profile': 'Preencher com meu perfil',
+  '{n} answers filled in from your profile. Check them and save.': [
+    '{n} resposta preenchida com seu perfil. Confira e salve.',
+    '{n} respostas preenchidas com seu perfil. Confira e salve.',
+  ],
+  'Describe the job you want': 'Descreva a vaga que você quer',
+  'Copy the prompt into the AI chat': 'Copie o prompt no chat de IA',
+  'For your field': 'Para a sua área',
+  'Fill from my profile also adds the questions forms ask people in your field, answered where your CV can.':
+    'Preencher com meu perfil também adiciona as perguntas que os formulários fazem na sua área, respondidas onde o seu CV permite.',
+  'Your profile has nothing more for these. Pay, start date and papers are yours to fill in.':
+    'Seu perfil não tem mais nada para estes. Salário, data de início e documentos ficam para você preencher.',
+  'Takes your English level, links and country from your profile. Pay, start date and papers stay yours.':
+    'Pega do seu perfil o seu nível de inglês, seus links e seu país. Salário, data de início e documentos ficam com você.',
+  '{n} questions for your field added.': [
+    '{n} pergunta da sua área adicionada.',
+    '{n} perguntas da sua área adicionadas.',
+  ],
 };

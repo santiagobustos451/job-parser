@@ -232,6 +232,7 @@ function ctxFor(
     settings: {
       platforms: ['computrabajo'],
       country: 'Argentina',
+      city: '',
       resultsWanted: 20,
       hoursOld,
       llmTopN: 5,

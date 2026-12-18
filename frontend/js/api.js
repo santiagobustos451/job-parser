@@ -75,8 +75,12 @@ export const api = {
   putProfile: (cv) => request('PUT', '/api/profile', cv),
   profileMaterial: (item) => request('POST', '/api/profile/material', item),
   profileBuild: (turn) => request('POST', '/api/profile/build', turn),
+  profileFirstPrompt: (materials) => request('POST', '/api/profile/build/prompt', { materials }),
+  profileFirstAnswer: (answer, contacts) => request('POST', '/api/profile/build/answer', { answer, contacts }),
   getFormAnswers: () => request('GET', '/api/forms/answers'),
   putFormAnswers: (answers) => request('PUT', '/api/forms/answers', answers),
+  prefillFormAnswers: (questions, suggest = false) =>
+    request('POST', '/api/forms/answers/prefill', { questions, suggest }),
   getSettings: () => request('GET', '/api/settings'),
   putSettings: (settings) => request('PUT', '/api/settings', settings),
   findTelegramChat: () => request('POST', '/api/notify/find-chat'),

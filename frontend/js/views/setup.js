@@ -46,7 +46,25 @@ export function render(root, { health }) {
               class: step.done ? 'done' : form ? 'current withform' : current ? 'current' : 'waiting',
               'aria-current': current ? 'step' : null,
             },
-            h('div', null, h('div', { class: 'what' }, step.what), h('div', { class: 'help' }, step.why), form),
+            h(
+              'div',
+              null,
+              h('div', { class: 'what' }, step.what),
+              h('div', { class: 'help' }, step.why),
+              form,
+              step.tips && !step.done
+                ? h(
+                    'details',
+                    { class: 'setuptips', open: current },
+                    h('summary', null, t('How to make it good')),
+                    h(
+                      'div',
+                      { class: 'tiplist' },
+                      step.tips.map((tip) => h('p', null, tip)),
+                    ),
+                  )
+                : null,
+            ),
             form
               ? null
               : waiting

@@ -21,7 +21,12 @@ import { payFacts, workMode } from '../domain/job-facts.ts';
 import { restartNeeded } from './stale.ts';
 import { captureJobs, parseCapture } from '../runs/capture.ts';
 import { addJob, readJobLink } from '../runs/add-job.ts';
-import { buildTurn, readMaterial } from '../runs/profile-build.ts';
+import {
+  buildTurn,
+  firstDraftPrompt,
+  readFirstDraft,
+  readMaterial,
+} from '../runs/profile-build.ts';
 import { COUNTRIES, findCountry } from '../domain/countries.ts';
 import { launchLinks } from '../domain/launchpad.ts';
 import {
@@ -33,6 +38,10 @@ import { listScreens } from '../browser/screens.ts';
 import { insertDocument, listDocuments } from '../db/repos/documents.ts';
 import { deleteInterview, listInterviews } from '../db/repos/interviews.ts';
 import { getProfile, saveProfile } from '../db/repos/profile.ts';
+import {
+  MAX_PREFILL_QUESTIONS,
+  prefillAnswers,
+} from '../domain/forms/prefill.ts';
 import { getSearchRun, listSearchRuns } from '../db/repos/searches.ts';
 import {
   getClaudePath,
@@ -108,7 +117,7 @@ import {
   parseEditableTarget,
   reviseTarget,
 } from '../domain/target-revise.ts';
-import { parseTargetInput } from '../domain/targets.ts';
+import { parseTargetInput, withHomePlaces } from '../domain/targets.ts';
 import { slugify } from '../domain/text.ts';
 import { getLLM, providerFor, tryGetLLM } from '../llm/slots.ts';
 import {
@@ -381,6 +390,16 @@ function parseSearchSettings(value: unknown): SearchSettings {
     }
     next.country = findCountry(o.country)?.name ?? o.country.trim();
   }
+  if (o.city !== undefined) {
+    if (typeof o.city !== 'string' || o.city.trim().length > 80) {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        'search.city must be text of at most 80 characters',
+      );
+    }
+    next.city = o.city.trim();
+  }
   if (o.companyBoards !== undefined) {
     if (
       !Array.isArray(o.companyBoards) ||
@@ -466,6 +485,11 @@ function parseBrowserSettings(value: unknown): BrowserSettings {
 
 // --- Routes ---
 
+/** "City, Country" from the saved profile, for a target's starting places. */
+/** Where the user lives: the city given in settings, else the profile's location. */
+const profileLocation = (): string | null =>
+  getSettings().search.city || getProfile()?.masterCv.identity.location || null;
+
 export const routes: Route[] = [
   route('GET', '/api/health', () => ({
     body: {
@@ -477,6 +501,7 @@ export const routes: Route[] = [
         llmStrongConfigured: getSettings().llmStrong !== null,
         profileLoaded: getProfile() !== null,
         targetCount: listTargets().length,
+        searched: listSearchRuns(1).length > 0,
       },
     },
   })),
@@ -507,6 +532,13 @@ export const routes: Route[] = [
   })),
   route('POST', '/api/profile/build', async ({ body }) => ({
     body: await buildTurn(body),
+  })),
+  // The first draft through the person's own online chat: copy the prompt, paste the answer back.
+  route('POST', '/api/profile/build/prompt', async ({ body }) => ({
+    body: await firstDraftPrompt(body),
+  })),
+  route('POST', '/api/profile/build/answer', async ({ body }) => ({
+    body: await readFirstDraft(body),
   })),
 
   // Settings
@@ -762,10 +794,16 @@ export const routes: Route[] = [
     if (getTarget(id)) {
       throw new ApiError(409, 'target_exists', `Target "${id}" already exists`);
     }
-    return { status: 201, body: createTarget(id, input) };
+    return {
+      status: 201,
+      body: createTarget(id, withHomePlaces(input, profileLocation())),
+    };
   }),
   route('PUT', '/api/targets/:id', ({ params, body }) => {
-    const target = updateTarget(params.id as string, parseTargetInput(body));
+    const target = updateTarget(
+      params.id as string,
+      withHomePlaces(parseTargetInput(body), profileLocation()),
+    );
     if (!target) {
       throw new ApiError(
         404,
@@ -1152,6 +1190,50 @@ export const routes: Route[] = [
   route('POST', '/api/forms/answers', ({ body }) => {
     setFormAnswers(withAnswer(body));
     return { status: 201, body: { saved: true } };
+  }),
+  // Answers worked out from the profile for the Form answers page. Saves nothing.
+  route('POST', '/api/forms/answers/prefill', async ({ body }) => {
+    const { questions, suggest } = asObject(body);
+    if (
+      !Array.isArray(questions) ||
+      (questions.length === 0 && suggest !== true) ||
+      questions.length > MAX_PREFILL_QUESTIONS ||
+      questions.some((q) => typeof q !== 'string' || q.trim().length < 3)
+    ) {
+      throw new ApiError(
+        400,
+        'invalid_questions',
+        `"questions" must be a list of 1 to ${MAX_PREFILL_QUESTIONS} questions`,
+      );
+    }
+    const profile = getProfile();
+    if (!profile) {
+      throw new ApiError(
+        409,
+        'profile_missing',
+        'Build your profile under Your CV first',
+      );
+    }
+    const llm = getLLM('cheap');
+    console.log(
+      `Form answers: the model is answering ${questions.length} questions from your profile`,
+    );
+    try {
+      return {
+        body: await prefillAnswers(
+          llm,
+          profile.masterCv,
+          questions as string[],
+          suggest === true,
+        ),
+      };
+    } catch (error) {
+      throw new ApiError(
+        502,
+        'llm_failed',
+        error instanceof Error ? error.message : 'LLM request failed',
+      );
+    }
   }),
   route('POST', '/api/forms/jobs', ({ body }) => {
     const { url } = asObject(body);

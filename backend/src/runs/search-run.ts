@@ -9,13 +9,14 @@ import {
 } from '../db/repos/searches.ts';
 import type { SearchProgress, TargetProgress } from '../db/repos/searches.ts';
 import { getSettings } from '../db/repos/settings.ts';
-import { getTarget, listTargets } from '../db/repos/targets.ts';
+import { getTarget, listTargets, updateTarget } from '../db/repos/targets.ts';
 import {
   archiveOldJobs,
   backfillDuplicates,
   getJobBySource,
   insertJob,
   linkJobTarget,
+  listTargetJobs,
   markFound,
 } from '../db/repos/jobs.ts';
 import { filterJobs } from '../domain/filters/index.ts';
@@ -25,7 +26,7 @@ import {
   archiveWeakMoves,
   scoreTarget,
 } from '../domain/scoring/score-target.ts';
-import { searchLocations } from '../domain/targets.ts';
+import { searchLocations, withHomePlaces } from '../domain/targets.ts';
 import { fetchFromSources, getSource } from '../jobs/source.ts';
 import {
   linkJobWord,
@@ -36,6 +37,20 @@ import type { SearchRequest } from '../jobs/source.ts';
 import type { Job } from '../jobs/types.ts';
 import { tryGetLLM } from '../llm/slots.ts';
 import type { Target } from '../types/target.ts';
+
+/**
+ * How far back the first search of a new target looks, in hours: the usual few days
+ * hold almost nothing on smaller boards and for jobs outside tech. Under ARCHIVE_AFTER_DAYS.
+ */
+export const FIRST_SEARCH_HOURS = 14 * 24;
+
+/** The age limit for a run: wider while one of its targets has found nothing yet. */
+export function searchHours(hoursOld: number, targets: Target[]): number {
+  const fresh = targets.some(
+    (target) => listTargetJobs(target.id).length === 0,
+  );
+  return fresh ? Math.max(hoursOld, FIRST_SEARCH_HOURS) : hoursOld;
+}
 
 export type SearchOptions = {
   /** Defaults to every enabled target. */
@@ -110,7 +125,8 @@ export function prepareSearch(options: SearchOptions): PreparedSearch {
   if (hasRunningSearch()) {
     throw new ApiError(409, 'search_running', 'A search is already running');
   }
-  if (!getProfile()) {
+  const profile = getProfile();
+  if (!profile) {
     throw new ApiError(
       409,
       'profile_missing',
@@ -137,6 +153,21 @@ export function prepareSearch(options: SearchOptions): PreparedSearch {
       'No targets to search. Create or enable a target first',
     );
   }
+  // A target saved with no places would keep almost nothing: it gets the starting places now.
+  targets = targets.map((target) => {
+    if (target.remoteRegions.length > 0 || target.onsiteCities.length > 0) {
+      return target;
+    }
+    const { id, createdAt, updatedAt, ...input } = target;
+    const placed = withHomePlaces(
+      input,
+      getSettings().search.city || profile.masterCv.identity.location,
+    );
+    console.log(
+      `${target.name} had no places; it now looks in ${[...placed.remoteRegions, ...placed.onsiteCities].join(', ')}`,
+    );
+    return updateTarget(id, placed) ?? target;
+  });
 
   const progress: SearchProgress = {
     scrape: options.scrape,
@@ -218,7 +249,10 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
         settings.search.platforms,
         sweepRequest(targets),
         {
-          settings: settings.search,
+          settings: {
+            ...settings.search,
+            hoursOld: searchHours(settings.search.hoursOld, targets),
+          },
           browser: browserSession,
           knownJob: getJobBySource,
           acceptTitle: (title) =>

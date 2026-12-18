@@ -79,7 +79,8 @@ src/domain/filters/           location.ts (remote policy/regions/cities), title.
 src/domain/scoring/           deterministic.ts, llm-fit.ts, score-target.ts, weights.ts (all tunable weights)
 src/domain/cv/                validate.ts (master CV validator), summary.ts (PII-free CV text for scoring), build.ts (writing model, or the everyday one when none is set: profile draft from material and chat, lenient normalizer), redact.ts (contact details out of text before a model sees it)
 src/documents/pdf.ts          ONLY file importing unpdf: the text of a PDF
-src/runs/profile-build.ts     profile builder: readMaterial (text / PDF / picture / link, no model, saves nothing) and buildTurn (one model call per turn; honours `privacy.shareContactDetails` and the model's `images` flag; when the person says what job they want, it also drafts a target through target-draft.ts, saved only from the chat's button)
+src/documents/docx.ts         the text of a Word file (.docx), with node:zlib only
+src/runs/profile-build.ts     profile builder: readMaterial (text / PDF / Word / picture / link, no model, saves nothing), buildTurn, and firstDraftPrompt / readFirstDraft (the first draft through an online chat: copy a prompt, paste the answer) (one model call per turn; honours `privacy.shareContactDetails` and the model's `images` flag; when the person says what job they want, it also drafts a target through target-draft.ts, saved only from the chat's button)
 src/domain/prompts/application.ts   resume / cover-letter prompt (export or API)
 src/domain/interview.ts       interview practice: prompts and reading the answers (questions with hints, one follow-up, review); src/runs/interview.ts runs a session, db/repos/interviews.ts stores it as JSON. See interview-plan.md
 src/domain/apply.ts           how to apply for a job (email / company form / board), from links and text; saved in jobs.apply_*

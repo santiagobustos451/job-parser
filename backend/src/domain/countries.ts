@@ -255,6 +255,24 @@ export function setHomeCountry(name: string | null): void {
 
 export const homeCountry = (): Country | null => home;
 
+/**
+ * Whether a job's place is in the user's country: it names the country, its code, one of its
+ * cities, or the user's own city. Before a country is chosen, as for Argentina.
+ */
+export function inHomeCountry(location: string, city = ''): boolean {
+  const country = home ?? findCountry('Argentina')!;
+  const text = normalizeText(location);
+  const mine = normalizeText(city).trim();
+  return (
+    namesPlace(text, [
+      ...country.names,
+      country.code.toLowerCase(),
+      ...country.cities,
+    ]) ||
+    (mine !== '' && text.includes(mine))
+  );
+}
+
 /** Does the text name one of these places? Short names ("eu", "us") only as whole words. */
 export function namesPlace(text: string, places: string[]): boolean {
   return places.some(

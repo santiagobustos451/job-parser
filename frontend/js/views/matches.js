@@ -14,6 +14,8 @@ import { addJobPanel } from './add-job.js';
 import { STAGES, stageSelect } from './applications.js';
 import { t, tn, mark } from '../i18n.js';
 
+/** Remembers "Only jobs in my country". */
+const HOME_ONLY = 'matches.homeOnly';
 const PAGE_SIZE = 50;
 // The words in these lists are English: they go through t() where they are shown.
 const MODE_LABEL = { remote: mark('Remote'), hybrid: mark('Hybrid'), onsite: mark('On-site') };
@@ -126,10 +128,13 @@ export async function render(root) {
   let exhausted = false;
   let health = null;
   let llm = { models: [], slots: { cheap: null, strong: null } };
+  let country = '';
 
   try {
     [targets, health] = await Promise.all([api.targets(), api.health()]);
-    llm = (await api.getSettings()).llm;
+    const settings = await api.getSettings();
+    llm = settings.llm;
+    country = settings.search.country;
   } catch (error) {
     root.append(h('div', { class: 'page' }, errorNotice(error)));
     return;
@@ -155,6 +160,15 @@ export async function render(root) {
     h('option', { value: 'pay' }, t('Pay in USD/EUR first')),
     h('option', { value: 'remote' }, t('Remote first')),
   );
+  // Kept in this browser, so the list stays as the person left it.
+  const homeOnly = h('input', {
+    type: 'checkbox',
+    checked: localStorage.getItem(HOME_ONLY) === 'yes',
+    onchange: () => {
+      localStorage.setItem(HOME_ONLY, homeOnly.checked ? 'yes' : 'no');
+      onFilter();
+    },
+  });
   const searchBox = h('input', {
     type: 'search',
     placeholder: t('Search title, company, place or text'),
@@ -176,6 +190,7 @@ export async function render(root) {
       searchBox,
       targetSelect,
       sortSelect,
+      h('label', { class: 'check' }, homeOnly, h('span', null, t('Only jobs in {country}', { country }))),
       h('p', { class: 'help keys' }, t('Keys: ↓ or J next, ↑ or K previous, I interested, S skip, / search')),
     ),
     listHost,
@@ -392,6 +407,7 @@ export async function render(root) {
         status: tab,
         sort: sortSelect.value,
         search: searchBox.value.trim(),
+        place: homeOnly.checked ? 'home' : '',
         limit: PAGE_SIZE,
         offset: append ? items.length : 0,
       });

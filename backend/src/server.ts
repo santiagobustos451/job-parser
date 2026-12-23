@@ -1,4 +1,5 @@
 import { createApiServer, listen } from './api/server.ts';
+import { applyNetwork } from './api/network.ts';
 import { getArg } from './cli/lib/helpers.ts';
 import { DB_PATH } from './db/client.ts';
 import { runMigrations } from './db/migrate.ts';
@@ -32,6 +33,10 @@ async function main() {
   startBot({ toPdf: htmlToPdf });
   console.log(
     `API listening on http://127.0.0.1:${port} (allowed origins: ${allowedOrigins.join(', ')})`,
+  );
+  // Other devices on the network: only when switched on in Settings. A failure leaves the app working here.
+  await applyNetwork().catch((error) =>
+    console.error(`The app could not open to your network: ${error.message}`),
   );
 }
 

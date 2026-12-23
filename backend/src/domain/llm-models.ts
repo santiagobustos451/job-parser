@@ -11,6 +11,7 @@ import {
 import { hasRunningSearch } from '../db/repos/searches.ts';
 import { modelLabel } from '../llm/label.ts';
 import { OpenAICompatibleProvider } from '../llm/openai.ts';
+import type { ClaudeModel } from '../llm/claude-code.ts';
 import type { LlmConfig, LlmModel, LlmSlots } from '../types/settings.ts';
 
 type Obj = Record<string, unknown>;
@@ -118,6 +119,57 @@ export function applySlots(value: unknown): void {
     next[slot] = given;
   }
   setLlmSlots(next);
+}
+
+/** The Claude Code bridge's address, as the pages save it. */
+const BRIDGE = 'http://127.0.0.1:3099/v1';
+const isBridge = (url: string) =>
+  /^http:\/\/(127\.0\.0\.1|localhost):3099(\/|$)/.test(url);
+
+/** What each job uses now, for choosing a Claude model: `claude` is null when it is another company's. */
+export function claudeInUse() {
+  const slots = getLlmSlots();
+  const models = listModels();
+  const used = (id: string | null) => {
+    const model = models.find((m) => m.id === id);
+    return model
+      ? {
+          claude: isBridge(model.baseUrl) ? model.model : null,
+          label: model.label,
+        }
+      : null;
+  };
+  return { everyday: used(slots.cheap), writing: used(slots.strong) };
+}
+
+/** Puts Claude models to work, saving those not in the library yet: `{everyday?, writing?}`, names from `offered`. */
+export function chooseClaude(value: unknown, offered: ClaudeModel[]): void {
+  const o = asObject(value, 'Body');
+  const chosen = (['everyday', 'writing'] as const)
+    .filter((job) => o[job] !== undefined)
+    .map((job) => {
+      const name = text(o, job);
+      if (!offered.some((m) => m.id === name)) {
+        throw new ApiError(
+          400,
+          'invalid_model',
+          `"${job}" must be one of the models Claude Code offers`,
+        );
+      }
+      return { job, name };
+    });
+  const slots: Partial<LlmSlots> = {};
+  for (const { job, name } of chosen) {
+    let model = listModels().find(
+      (m) => isBridge(m.baseUrl) && m.model === name,
+    );
+    if (!model) {
+      model = addModel({ baseUrl: BRIDGE, model: name });
+      setModelImages(model.id, true); // Every Claude model reads pictures.
+    }
+    slots[job === 'everyday' ? 'cheap' : 'strong'] = model.id;
+  }
+  applySlots(slots);
 }
 
 /** A plain red square as a PNG data URL: enough to see whether a model reads pictures. */

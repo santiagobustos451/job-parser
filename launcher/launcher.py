@@ -9,6 +9,7 @@ Uses the Python and GTK 3 that come with Linux Mint. setup.sh adds it to the men
 It behaves like the Windows one (Launcher.cs); change both together.
 """
 import ctypes
+import json
 import os
 import re
 import signal
@@ -16,6 +17,7 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.request
 
 import gi
@@ -78,6 +80,22 @@ def get(path):
         return None
 
 
+def ask(method, path, body, timeout):
+    """(answer, error): what the app said, as data, or why it did not work."""
+    request = urllib.request.Request(API + path, json.dumps(body).encode(), {"Content-Type": "application/json"},
+                                     method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.load(response), None
+    except urllib.error.HTTPError as problem:
+        try:
+            return None, json.load(problem)["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            return None, str(problem)
+    except (OSError, ValueError) as problem:
+        return None, str(problem)
+
+
 def node():
     """The Node that came in the download (runtime/node), or the one installed on this computer."""
     own = os.path.join(ROOT, "runtime", "node")
@@ -103,6 +121,10 @@ class Launcher(Gtk.Application):
         self.bridge = Part("AI models", "backend", "src/cli/claude-bridge.ts", 3099)
         self.parts = [self.api, self.pages, self.bridge]
         self.on = self.searching = self.polling = self.bridge_decided = self.claude_missing = False
+        # What the model drop-downs show, as the app sent it, and when to ask again.
+        self.models_shown = None
+        self.models_next = 0
+        self.filling = self.updating = False
         self.file = None
         self.tray = self.menu = None
         self.told = False
@@ -192,6 +214,7 @@ class Launcher(Gtk.Application):
             return
         self.on = True
         self.bridge_decided = self.claude_missing = False
+        self.models_next = 0
         self.bridge.state = "stopped"
         self.launch(self.api)
         self.launch(self.pages)
@@ -276,20 +299,26 @@ class Launcher(Gtk.Application):
     def poll(self):
         if self.on and not self.polling:
             self.polling = True
-            threading.Thread(target=self.look, daemon=True).start()
+            ask_models = self.bridge_decided and not self.updating and time.monotonic() >= self.models_next
+            threading.Thread(target=self.look, args=(ask_models,), daemon=True).start()
         return True
 
-    def look(self):
+    def look(self, ask_models):
         up = [answers(part.port) for part in self.parts]
         runs = get("/api/searches") if up[0] else None
         settings = get("/api/settings") if up[0] and not self.bridge_decided else None
         claude = get("/api/claude-code") if up[0] and up[2] else None
-        GLib.idle_add(self.seen, up, runs, settings, claude)
+        offered = get("/api/claude-code/models") if up[0] and ask_models else None
+        GLib.idle_add(self.seen, up, runs, settings, claude, ask_models, offered)
 
-    def seen(self, up, runs, settings, claude):
+    def seen(self, up, runs, settings, claude, ask_models, offered):
         self.polling = False
         if not self.on:
             return
+        if ask_models:
+            self.models_next = time.monotonic() + 15
+        if offered:
+            self.show_models(json.loads(offered))
         for part, is_up in zip(self.parts, up):
             if part.state == "starting" and is_up:
                 part.state = "running"
@@ -308,6 +337,61 @@ class Launcher(Gtk.Application):
             else:
                 self.bridge.state = "unneeded"
         self.draw()
+
+    # ---- which Claude models do the work ----
+
+    def show_models(self, data):
+        """The list comes from Claude Code itself, so new models show up here without a new version of the app."""
+        boxes = {"everyday": self.everyday, "writing": self.writing}
+        if data == self.models_shown or not data.get("models") \
+                or any(box.get_property("popup-shown") for box in boxes.values()):
+            return
+        self.models_shown = data
+        self.filling = True
+        for job, box in boxes.items():
+            used = data.get(job)
+            box.remove_all()
+            for model in data["models"]:
+                box.append(model["id"], model["name"] + (" (newest)" if model["newest"] else ""))
+            if not (used and used["claude"] and box.set_active_id(used["claude"])):
+                # Another company's model, one Claude Code no longer lists, or none yet.
+                box.prepend("", used["label"] if used else "Not chosen")
+                box.set_active(0)
+        self.filling = False
+        self.draw()
+
+    def choose(self, box, job, title):
+        model = box.get_active_id()
+        if self.filling or not model:
+            return
+        name = box.get_active_text()
+
+        def done(answer, error):
+            self.write(f"{title} was not changed. {error}" if error else f"{title}: {name}.", bool(error))
+            self.models_shown = None  # Shows what is really saved, also after an error.
+            self.models_next = 0
+            if answer:
+                self.show_models(answer)
+
+        self.in_background(done, "PUT", "/api/claude-code/models", {job: model}, 30)
+
+    def update_claude(self, _button):
+        def done(answer, error):
+            self.updating = False
+            self.models_next = 0
+            self.write(f"Claude Code was not updated. {error}" if error else f"Claude Code: {answer['message']}",
+                       bool(error))
+            self.draw()
+
+        self.updating = True
+        self.draw()
+        self.write("Updating Claude Code. This can take a few minutes.")
+        self.in_background(done, "POST", "/api/claude-code/update", {}, 330)
+
+    @staticmethod
+    def in_background(done, *request):
+        """Asks the app for something, then calls `done(answer, error)` in the window."""
+        threading.Thread(target=lambda: GLib.idle_add(done, *ask(*request)), daemon=True).start()
 
     # ---- the window ----
 
@@ -366,6 +450,22 @@ class Launcher(Gtk.Application):
         clear_button.connect("clicked", lambda *_args: self.buffer.set_text(""))
         row.pack_end(clear_button, False, False, 0)
         inner.pack_start(row, False, False, 0)
+
+        self.models = Gtk.Box(spacing=8, no_show_all=True)
+        self.everyday, self.writing = Gtk.ComboBoxText(), Gtk.ComboBoxText()
+        for box, job, title in ((self.everyday, "everyday", "Everyday model"),
+                                (self.writing, "writing", "Writing model")):
+            box.connect("changed", self.choose, job, title)
+            box.get_accessible().set_name(title)
+            self.models.pack_start(Gtk.Label(label=title), False, False, 0)
+            self.models.pack_start(box, False, False, 0)
+        self.update_button = self.styled(Gtk.Button(label="Update Claude Code"), "link")
+        self.update_button.set_tooltip_text("Newer models can need a newer Claude Code. This installs it.")
+        self.update_button.connect("clicked", self.update_claude)
+        self.models.pack_start(self.update_button, False, False, 0)
+        for child in self.models.get_children():
+            child.show_all()
+        inner.pack_start(self.models, False, False, 0)
 
         self.view = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
                                  pixels_below_lines=5, left_margin=4, indent=-76)
@@ -453,6 +553,12 @@ class Launcher(Gtk.Application):
         self.open_button.set_sensitive(ready)
         self.toggle.set_label("Stop" if self.on else "Start")
         self.restart_button.set_sensitive(self.on)
+        self.models.set_visible(bool(self.on and self.bridge_decided and not self.claude_missing and self.models_shown))
+        api_up = self.api.state in ("running", "elsewhere")
+        self.everyday.set_sensitive(api_up and not self.updating)
+        self.writing.set_sensitive(api_up and not self.updating)
+        self.update_button.set_sensitive(api_up and not self.updating and not self.searching)
+        self.update_button.set_label("Updating…" if self.updating else "Update Claude Code")
         tray = self.tray_ready()
         self.status.set_text(
             "The app is off." if not self.on

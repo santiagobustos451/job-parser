@@ -13,11 +13,22 @@ let lastPointer = 'mouse';
 const ours = (target) =>
   target instanceof HTMLSelectElement && !target.multiple && target.size <= 1 && !target.disabled ? target : null;
 
+// Liquid look with full motion: the list grows out of its select and shrinks back into it (glass.css).
+const morphs = () =>
+  document.documentElement.dataset.look === 'liquid' &&
+  document.documentElement.dataset.fx === 'full' &&
+  !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 function close({ focus = false } = {}) {
   if (!menu) return;
   const { select, list } = menu;
   menu = null;
-  list.remove();
+  if (morphs()) {
+    list.classList.add('closing');
+    list.setAttribute('aria-hidden', 'true');
+    list.addEventListener('animationend', () => list.remove(), { once: true });
+    setTimeout(() => list.remove(), 400);
+  } else list.remove();
   select.removeAttribute('data-open');
   if (focus) select.focus();
 }
@@ -59,6 +70,19 @@ function place() {
   list.style.left = `${Math.max(8, Math.min(box.left, innerWidth - list.offsetWidth - 8))}px`;
   list.style.top = up ? 'auto' : `${box.bottom + 6}px`;
   list.style.bottom = up ? `${innerHeight - box.top + 6}px` : 'auto';
+  // The list opens out of the select: it starts as a strip the select's size at its near edge, moved onto the select,
+  // and grows from there; closing runs the same way back (glass.css).
+  const own = list.getBoundingClientRect();
+  const px = (value) => `${Math.max(0, Math.round(value))}px`;
+  const rest = own.height - box.height;
+  list.style.setProperty('--from-top', px(up ? rest : 0));
+  list.style.setProperty('--from-bottom', px(up ? 0 : rest));
+  list.style.setProperty('--from-left', px(box.left - own.left));
+  list.style.setProperty('--from-right', px(own.right - box.right));
+  list.style.setProperty(
+    '--from-shift',
+    `${Math.round(up ? box.top - (own.bottom - box.height) : box.top - own.top)}px`,
+  );
 }
 
 function open(select) {

@@ -4,7 +4,11 @@ import type { FormAnswers } from '../../domain/forms/match.ts';
 import { getDb, transaction } from '../client.ts';
 import { modelLabel } from '../../llm/label.ts';
 import type {
+  BackupSettings,
   BrowserSettings,
+  LastBackup,
+  NetworkSettings,
+  PairedDevice,
   LlmConfig,
   LlmModel,
   LlmSlots,
@@ -41,6 +45,11 @@ export const defaultNotifySettings: NotifySettings = {
 
 export const defaultPrivacySettings: PrivacySettings = {
   shareContactDetails: false,
+};
+
+export const defaultBackupSettings: BackupSettings = {
+  folder: '',
+  keep: 10,
 };
 
 function readKey<T>(key: string): T | null {
@@ -193,6 +202,10 @@ export function getSettings(): Settings {
       ...defaultPrivacySettings,
       ...readKey<Partial<PrivacySettings>>('privacy'),
     },
+    backup: {
+      ...defaultBackupSettings,
+      ...readKey<Partial<BackupSettings>>('backup'),
+    },
   };
 }
 
@@ -221,6 +234,51 @@ export function setNotifySettings(notify: NotifySettings): void {
 
 export function setPrivacySettings(privacy: PrivacySettings): void {
   writeKey('privacy', privacy);
+}
+
+export const defaultNetworkSettings: NetworkSettings = {
+  enabled: false,
+  port: 3002,
+};
+
+export function getNetworkSettings(): NetworkSettings {
+  return {
+    ...defaultNetworkSettings,
+    ...readKey<Partial<NetworkSettings>>('network'),
+  };
+}
+
+export function setNetworkSettings(network: NetworkSettings): void {
+  writeKey('network', network);
+}
+
+/** The pairing code other devices type once, or null before one was made. */
+export function getPairingCode(): string | null {
+  return readKey<string>('network.code');
+}
+
+export function setPairingCode(code: string): void {
+  writeKey('network.code', code);
+}
+
+export function getPairedDevices(): PairedDevice[] {
+  return readKey<PairedDevice[]>('network.devices') ?? [];
+}
+
+export function setPairedDevices(devices: PairedDevice[]): void {
+  writeKey('network.devices', devices);
+}
+
+export function setBackupSettings(backup: BackupSettings): void {
+  writeKey('backup', backup);
+}
+
+export function getLastBackup(): LastBackup | null {
+  return readKey<LastBackup>('backup.last');
+}
+
+export function setLastBackup(last: LastBackup): void {
+  writeKey('backup.last', last);
 }
 
 /** Where the person said Claude Code is, or null to look for it. */

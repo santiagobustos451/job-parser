@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { fakeCv, fakeJob, fakeTarget } from '../fixtures.ts';
 import type { Job, StoredJob } from '../jobs/types.ts';
-import { findCountry, setHomeCountry } from './countries.ts';
+import { findCountry, inHomeCountry, setHomeCountry } from './countries.ts';
 import { needsMove, remoteEligibility } from './filters/eligibility.ts';
 import { passesLocation } from './filters/location.ts';
 import { needsPresence } from './filters/presence.ts';
@@ -186,4 +186,19 @@ test('a new target with no places starts from where the person lives', () => {
   // Places the person set are kept as they are.
   const own = { ...input, onsiteCities: ['Sevilla'] };
   assert.equal(withHomePlaces(own, 'Madrid'), own);
+});
+
+test('inHomeCountry: the country, its code, its cities or the user’s city', () => {
+  setHomeCountry('Argentina');
+  assert.equal(inHomeCountry('Córdoba, Córdoba, Argentina'), true);
+  assert.equal(inHomeCountry('Buenos Aires, AR'), true);
+  assert.equal(inHomeCountry('Remote - Rosario'), true);
+  assert.equal(inHomeCountry('Villa Example', 'Villa Example'), true);
+  assert.equal(inHomeCountry('São Paulo, Brazil'), false);
+  assert.equal(inHomeCountry('Remote'), false);
+  assert.equal(inHomeCountry('Madrid, Spain'), false);
+  setHomeCountry('Uruguay');
+  assert.equal(inHomeCountry('Montevideo'), true);
+  assert.equal(inHomeCountry('Córdoba, Argentina'), false);
+  setHomeCountry(null);
 });

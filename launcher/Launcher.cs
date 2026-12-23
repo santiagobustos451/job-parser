@@ -12,6 +12,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -79,6 +80,13 @@ class Launcher {
   readonly TextBlock status;
   readonly Button open, toggle, restart, copy, clear, quit;
   readonly RichTextBox log;
+  readonly Panel models;
+  readonly ComboBox everyday, writing;
+  readonly Button update;
+  /** What the drop-downs show, as the app sent it, and when to ask again. */
+  string modelsShown;
+  DateTime modelsNext = DateTime.MinValue;
+  bool fillingModels, updating;
   StreamWriter file;
   IntPtr job = IntPtr.Zero;
   bool on, searching, polling, bridgeDecided, claudeMissing, restarting, quitting, told;
@@ -98,6 +106,13 @@ class Launcher {
     clear = (Button)Window.FindName("Clear");
     quit = (Button)Window.FindName("Quit");
     log = (RichTextBox)Window.FindName("Log");
+    models = (Panel)Window.FindName("Models");
+    everyday = (ComboBox)Window.FindName("Everyday");
+    writing = (ComboBox)Window.FindName("Writing");
+    update = (Button)Window.FindName("Update");
+    everyday.SelectionChanged += delegate { Choose("everyday", "Everyday model", everyday); };
+    writing.SelectionChanged += delegate { Choose("writing", "Writing model", writing); };
+    update.Click += delegate { UpdateClaude(); };
     var row = (Panel)Window.FindName("Parts");
     foreach (var part in parts) AddPart(row, part);
 
@@ -193,6 +208,7 @@ class Launcher {
     }
     on = true;
     bridgeDecided = claudeMissing = false;
+    modelsNext = DateTime.MinValue;
     bridge.State = State.Stopped;
     job = NewJob();
     Launch(api);
@@ -286,14 +302,18 @@ class Launcher {
   void Poll() {
     if (!on || polling) return;
     polling = true;
+    bool askModels = bridgeDecided && !updating && DateTime.UtcNow >= modelsNext;
     ThreadPool.QueueUserWorkItem(delegate {
       bool apiUp = Answers(api.Port), pagesUp = Answers(pages.Port), bridgeUp = Answers(bridge.Port);
       string runs = apiUp ? Get(Api + "/api/searches") : null;
       string models = apiUp && !bridgeDecided ? Get(Api + "/api/settings") : null;
       string claude = apiUp && bridgeUp ? Get(Api + "/api/claude-code") : null;
+      string offered = apiUp && askModels ? Get(Api + "/api/claude-code/models") : null;
       Window.Dispatcher.BeginInvoke(new Action(delegate {
         polling = false;
         if (!on) return;
+        if (askModels) modelsNext = DateTime.UtcNow.AddSeconds(15);
+        if (offered != null) ShowModels(offered);
         Seen(api, apiUp);
         Seen(pages, pagesUp);
         Seen(bridge, bridgeUp);
@@ -336,6 +356,107 @@ class Launcher {
     } catch (WebException) { return null; } catch (IOException) { return null; }
   }
 
+  // ---- which Claude models do the work ----
+
+  static Dictionary<string, object> Json(string text) {
+    try { return new JavaScriptSerializer().DeserializeObject(text) as Dictionary<string, object>; }
+    catch (ArgumentException) { return null; } catch (InvalidOperationException) { return null; }
+  }
+
+  static object Value(Dictionary<string, object> from, string key) {
+    object value = null;
+    if (from != null) from.TryGetValue(key, out value);
+    return value;
+  }
+
+  /** The list comes from Claude Code itself, so new models show up here without a new version of the app. */
+  void ShowModels(string text) {
+    if (text == modelsShown || everyday.IsDropDownOpen || writing.IsDropDownOpen) return;
+    var data = Json(text);
+    var offered = Value(data, "models") as object[];
+    if (offered == null || offered.Length == 0) return;
+    modelsShown = text;
+    fillingModels = true;
+    FillModels(everyday, offered, Value(data, "everyday") as Dictionary<string, object>);
+    FillModels(writing, offered, Value(data, "writing") as Dictionary<string, object>);
+    fillingModels = false;
+    Draw();
+  }
+
+  static void FillModels(ComboBox box, object[] offered, Dictionary<string, object> used) {
+    box.Items.Clear();
+    var current = Value(used, "claude") as string;
+    foreach (Dictionary<string, object> model in offered) {
+      bool newest = true.Equals(Value(model, "newest"));
+      var item = new ComboBoxItem {
+        Content = Value(model, "name") + (newest ? " (newest)" : ""),
+        Tag = Value(model, "id"),
+        ToolTip = Value(model, "description") + (newest ? ". Moves to each new version by itself." : ". Stays on this version."),
+      };
+      box.Items.Add(item);
+      if (current != null && current == (string)item.Tag) box.SelectedItem = item;
+    }
+    if (box.SelectedItem != null) return;
+    // Another company's model, one Claude Code no longer lists, or none yet.
+    var other = new ComboBoxItem { Content = used == null ? "Not chosen" : Value(used, "label") };
+    box.Items.Insert(0, other);
+    box.SelectedItem = other;
+  }
+
+  void Choose(string job, string title, ComboBox box) {
+    var item = box.SelectedItem as ComboBoxItem;
+    if (fillingModels || item == null || item.Tag == null) return;
+    var body = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { job, item.Tag } });
+    var name = item.Content;
+    Ask("PUT", "/api/claude-code/models", body, 30000, delegate(string answer, string error) {
+      if (error == null) Write(title + ": " + name + ".", false);
+      else Write(title + " was not changed. " + error, true);
+      modelsShown = null; // Shows what is really saved, also after an error.
+      modelsNext = DateTime.MinValue;
+      if (answer != null) ShowModels(answer);
+    });
+  }
+
+  void UpdateClaude() {
+    updating = true;
+    Draw();
+    Write("Updating Claude Code. This can take a few minutes.", false);
+    Ask("POST", "/api/claude-code/update", "{}", 330000, delegate(string answer, string error) {
+      updating = false;
+      modelsNext = DateTime.MinValue;
+      if (error == null) Write("Claude Code: " + Value(Json(answer), "message"), false);
+      else Write("Claude Code was not updated. " + error, true);
+      Draw();
+    });
+  }
+
+  /** Asks the app for something in the background, then calls `done(answer, error)` in the window. */
+  void Ask(string method, string path, string body, int timeout, Action<string, string> done) {
+    ThreadPool.QueueUserWorkItem(delegate {
+      string answer = null, error = null;
+      try {
+        var request = (HttpWebRequest)WebRequest.Create(Api + path);
+        request.Method = method;
+        request.Timeout = request.ReadWriteTimeout = timeout;
+        request.Proxy = null;
+        request.ContentType = "application/json";
+        var bytes = Encoding.UTF8.GetBytes(body);
+        using (var stream = request.GetRequestStream()) stream.Write(bytes, 0, bytes.Length);
+        using (var response = request.GetResponse())
+        using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8)) answer = reader.ReadToEnd();
+      } catch (WebException problem) {
+        error = problem.Message;
+        if (problem.Response != null) {
+          using (var reader = new StreamReader(problem.Response.GetResponseStream(), Encoding.UTF8)) {
+            var said = Value(Json(reader.ReadToEnd()), "error") as Dictionary<string, object>;
+            error = Value(said, "message") as string ?? error;
+          }
+        }
+      } catch (IOException problem) { error = problem.Message; }
+      Window.Dispatcher.BeginInvoke(new Action(delegate { done(answer, error); }));
+    });
+  }
+
   // ---- what the window shows ----
 
   void Draw() {
@@ -353,6 +474,10 @@ class Launcher {
     open.IsEnabled = ready;
     toggle.Content = on ? "Stop" : "Start";
     toggle.IsEnabled = !restarting;
+    models.Visibility = on && bridgeDecided && !claudeMissing && everyday.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    everyday.IsEnabled = writing.IsEnabled = Up(api) && !updating;
+    update.IsEnabled = Up(api) && !updating && !searching;
+    update.Content = updating ? "Updating…" : "Update Claude Code";
     restart.IsEnabled = on && !restarting;
     status.Text = restarting ? "Restarting…" : !on ? "The app is off." : failed ? "Something did not start. The log says why."
       : !ready ? "Starting…" : searching ? "Searching for jobs. Stop or Quit would end the search."
@@ -453,9 +578,55 @@ class Launcher {
         </ControlTemplate>
       </Setter.Value></Setter>
     </Style>
+    <Style TargetType='ComboBoxItem'>
+      <Setter Property='Foreground' Value='{DynamicResource Ink}'/>
+      <Setter Property='Padding' Value='10,6'/>
+      <Setter Property='Template'><Setter.Value>
+        <ControlTemplate TargetType='ComboBoxItem'>
+          <Border x:Name='Box' Background='Transparent' CornerRadius='4' Padding='{TemplateBinding Padding}'><ContentPresenter/></Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property='IsSelected' Value='True'><Setter Property='FontWeight' Value='SemiBold'/></Trigger>
+            <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Box' Property='Background' Value='{DynamicResource Wash}'/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+    <Style TargetType='ComboBox'>
+      <Setter Property='Foreground' Value='{DynamicResource Ink}'/>
+      <Setter Property='FontSize' Value='13'/>
+      <Setter Property='MinWidth' Value='140'/>
+      <Setter Property='MaxDropDownHeight' Value='300'/>
+      <Setter Property='Cursor' Value='Hand'/>
+      <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+      <Setter Property='Template'><Setter.Value>
+        <ControlTemplate TargetType='ComboBox'>
+          <Grid>
+            <ToggleButton Focusable='False' ClickMode='Press' IsChecked='{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}'>
+              <ToggleButton.Template><ControlTemplate TargetType='ToggleButton'><Border Background='Transparent'/></ControlTemplate></ToggleButton.Template>
+            </ToggleButton>
+            <Border x:Name='Box' IsHitTestVisible='False' BorderBrush='{DynamicResource Rule}' BorderThickness='1' CornerRadius='6' Padding='10,5'>
+              <DockPanel>
+                <Path DockPanel.Dock='Right' Data='M0,0 L4,4 L8,0' Stroke='{DynamicResource Slate}' StrokeThickness='1.5' VerticalAlignment='Center' Margin='10,1,0,0'/>
+                <ContentPresenter Content='{TemplateBinding SelectionBoxItem}' VerticalAlignment='Center'/>
+              </DockPanel>
+            </Border>
+            <Popup x:Name='PART_Popup' IsOpen='{TemplateBinding IsDropDownOpen}' Placement='Bottom' VerticalOffset='4' AllowsTransparency='True' Focusable='False'>
+              <Border Background='{DynamicResource Panel}' BorderBrush='{DynamicResource Rule}' BorderThickness='1' CornerRadius='8' Padding='4'
+                MinWidth='{TemplateBinding ActualWidth}' MaxHeight='{TemplateBinding MaxDropDownHeight}'>
+                <ScrollViewer VerticalScrollBarVisibility='Auto'><ItemsPresenter/></ScrollViewer>
+              </Border>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='{DynamicResource Ink}'/></Trigger>
+            <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.45'/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
   </Window.Resources>
   <Grid Margin='28,16,28,28'>
-    <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/></Grid.RowDefinitions>
     <DockPanel>
       <StackPanel DockPanel.Dock='Right' Orientation='Horizontal' VerticalAlignment='Center'>
         <Button x:Name='Restart' Content='Restart' Margin='0,0,8,0'/>
@@ -473,7 +644,19 @@ class Launcher {
       <Button x:Name='Clear' DockPanel.Dock='Right' Content='Clear log' Padding='10,4' FontSize='13' Background='Transparent' BorderBrush='Transparent' Foreground='{DynamicResource Cobalt}'/>
       <WrapPanel x:Name='Parts' VerticalAlignment='Center'/>
     </DockPanel>
-    <Border Grid.Row='2' Background='{DynamicResource Panel}' BorderBrush='{DynamicResource Rule}' BorderThickness='1' CornerRadius='8'>
+    <WrapPanel x:Name='Models' Grid.Row='2' Margin='0,0,0,4' Visibility='Collapsed'>
+      <StackPanel Orientation='Horizontal' Margin='0,0,16,8'>
+        <TextBlock Text='Everyday model' VerticalAlignment='Center' Margin='0,0,8,0'/>
+        <ComboBox x:Name='Everyday' AutomationProperties.Name='Everyday model'/>
+      </StackPanel>
+      <StackPanel Orientation='Horizontal' Margin='0,0,4,8'>
+        <TextBlock Text='Writing model' VerticalAlignment='Center' Margin='0,0,8,0'/>
+        <ComboBox x:Name='Writing' AutomationProperties.Name='Writing model'/>
+      </StackPanel>
+      <Button x:Name='Update' Content='Update Claude Code' Margin='0,0,0,8' Padding='10,4' FontSize='13' Background='Transparent' BorderBrush='Transparent' Foreground='{DynamicResource Cobalt}'
+        ToolTip='Newer models can need a newer Claude Code. This installs it.'/>
+    </WrapPanel>
+    <Border Grid.Row='3' Background='{DynamicResource Panel}' BorderBrush='{DynamicResource Rule}' BorderThickness='1' CornerRadius='8'>
       <RichTextBox x:Name='Log' IsReadOnly='True' IsUndoEnabled='False' BorderThickness='0' Background='Transparent' Foreground='{DynamicResource Ink}'
         Padding='12,12,8,12' FontSize='13' VerticalScrollBarVisibility='Auto' AutomationProperties.Name='Log'><FlowDocument/></RichTextBox>
     </Border>

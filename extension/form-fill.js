@@ -1,6 +1,7 @@
 // Fills an application form with the user's saved details. Injected only when the
-// user asks for it. It never presses the form's own buttons, never ticks boxes,
-// and never changes a field that already has something in it.
+// user asks for it. It never ticks boxes, never changes a field that already has
+// something in it, and presses none of the form's own buttons but "Add position" /
+// "Add education", to make room for each past job and study in the CV.
 (() => {
   if (window.__jobMatchesForm) return window.__jobMatchesForm.survey();
 
@@ -144,14 +145,60 @@
       : '';
   }
 
+  /**
+   * A short title just before a field that shares its box with others, such as a heading over each
+   * field of a section, or "Start date" over a date box whose placeholder says something else.
+   */
+  function headingBefore(el) {
+    for (let at = el, up = 0; at && up < 3; up++, at = at.parentElement) {
+      // Only from the field's own wrapper, while it holds nothing else to fill.
+      if (up > 0 && at.querySelectorAll('input:not([type="hidden"]), select, textarea').length > 1) return '';
+      let before = at.previousElementSibling;
+      // Past empty dividers.
+      for (let skip = 0; before && skip < 2 && !textOf(before); skip++) before = before.previousElementSibling;
+      // Not a whole section's title, nor another field.
+      if (
+        !before ||
+        before.matches('h1, h2, input, select, textarea') ||
+        before.querySelector('input, select, textarea')
+      )
+        continue;
+      const text = textOf(before).replace(/\s*\*$/, '');
+      if (text && text.length <= 120) return text;
+    }
+    return '';
+  }
+
+  /** The text around a field, unless it is a whole section's worth and a heading sits right before the field. */
+  function nearbyOrHeading(el) {
+    const nearby = nearbyLabel(el, [el]);
+    return (nearby.length > 120 && headingBefore(el)) || nearby || headingBefore(el);
+  }
+
   const placeholderOf = (el) => el.placeholder || textOf(frameOf(el)?.querySelector('[class*="placeholder" i]'));
 
   /** "posts.0": the repeated block a field's name puts it in, or null. */
   const blockOf = (name) => /^(.*?[a-z])[.[\]_-]+\d{1,2}(?=[.[\]_-])/i.exec(name)?.[0] ?? null;
 
+  /**
+   * "work_history.0.company_name" for a field of a block that Angular repeats (Breezy's past jobs and
+   * studies), which pages leave without a name: the list, which block, and the value it holds.
+   */
+  function repeatName(el) {
+    const model = el.getAttribute('ng-model');
+    const item = model && el.closest('[ng-repeat]');
+    const [, variable, list] = /^\s*(\w+)\s+in\s+([\w.]+)/.exec(item?.getAttribute('ng-repeat') ?? '') ?? [];
+    if (!variable || !model.startsWith(`${variable}.`)) return '';
+    const repeat = item.getAttribute('ng-repeat');
+    const index = [...item.parentElement.children].filter((c) => c.getAttribute('ng-repeat') === repeat).indexOf(item);
+    return `${list.split('.').at(-1)}.${index}.${model.slice(variable.length + 1)}`;
+  }
+
   /** The field's name, or the id some pages use as one. A nameless field takes its block's. */
   function nameOf(el) {
     if (el.name) return el.name;
+    const repeated = repeatName(el);
+    if (repeated) return repeated;
     if (/[a-z][.[]/i.test(el.id) || blockOf(el.id)) return /^react-select/.test(el.id) ? '' : el.id;
     for (let box = el.parentElement, i = 0; box && i < 8; i++, box = box.parentElement) {
       const others = [...box.querySelectorAll('input, select, textarea')]
@@ -167,7 +214,7 @@
       byIds(el, 'aria-labelledby') ||
       [...(el.labels ?? [])].map(textOf).filter(Boolean).join(' ') ||
       (GENERIC_NAME.test(el.getAttribute('aria-label') ?? '') ? '' : el.getAttribute('aria-label')) ||
-      nearbyLabel(el, [el]) ||
+      nearbyOrHeading(el) ||
       el.placeholder ||
       el.title ||
       ''
@@ -735,6 +782,69 @@
     return match;
   }
 
+  // --- Room for every past job and study ---
+
+  const GROUP_WORDS = {
+    experience:
+      /\b(experienc\w*|employment|work\w*|jobs?|positions?|posici[oó]n\w*|puestos?|empleos?|trabajos?|laboral\w*)\b/i,
+    education: /\b(educa\w*|stud\w*|estudios?|schools?|escuelas?|degrees?|formaci[oó]n|acad[eé]mic\w*)\b/i,
+  };
+  /** Buttons that only add an empty block to fill: "Add position", "+ Añadir educación". */
+  const ADD = /^\W*(\+\s*)?(add|añadir|anadir|agregar|sumar)\b/i;
+
+  /** Which group a list's name belongs to ("work_history" -> experience), or null. */
+  function groupOfBlock(block) {
+    const list = block.replace(/[._-]?\d+$/, '').replace(/[_.-]+/g, ' ');
+    if (/\blanguages?|idiomas?\b/i.test(list)) return null;
+    return Object.keys(GROUP_WORDS).find((group) => GROUP_WORDS[group].test(list)) ?? null;
+  }
+
+  /** The form's own "add another" buttons, by group. Never a button that sends the form. */
+  function addButtons() {
+    const found = { experience: [], education: [] };
+    for (const el of findAll('a, button, [role="button"]')) {
+      if (host?.contains(el) || !isShown(el) || el.disabled || el.closest('[aria-disabled="true"]')) continue;
+      if (el.matches('button') && (el.type === 'submit' || (!el.getAttribute('type') && el.form))) continue;
+      const text = textOf(el) || el.getAttribute('aria-label') || '';
+      if (!ADD.test(text) || text.length > 60) continue;
+      // The button's words, else the title of the part of the form it sits in.
+      let about = text;
+      for (let box = el.parentElement, i = 0; box && i < 3 && !groupOf(about); i++, box = box.parentElement) {
+        about = textOf(box.querySelector('h2, h3, h4, legend, label')) || about;
+      }
+      const group = groupOf(about);
+      if (group) found[group].push(el);
+    }
+    return found;
+  }
+  const groupOf = (text) => Object.keys(GROUP_WORDS).find((group) => GROUP_WORDS[group].test(text)) ?? null;
+
+  /** Presses each group's add button until the form has a block for every entry in the CV. */
+  async function addEntries(entries) {
+    let added = 0;
+    for (const [group, buttons] of Object.entries(addButtons())) {
+      // Two add buttons for one group: unclear which to press, so neither.
+      if (buttons.length !== 1) continue;
+      const blocks = () =>
+        new Set(
+          [...readFields().values()]
+            .map((field) => blockOf(nameOf(field.elements[0])))
+            .filter((block) => block && groupOfBlock(block) === group),
+        ).size;
+      const wanted = Math.min(entries?.[group] ?? 0, 8);
+      for (let have = blocks(), tries = 0; have < wanted && tries < wanted; tries++) {
+        buttons[0].click();
+        await pause(250);
+        const now = blocks();
+        // The button did not add a block this extension can tell apart: stop pressing it.
+        if (now <= have) break;
+        added += now - have;
+        have = now;
+      }
+    }
+    return added;
+  }
+
   async function start({ jobId, jobTitle }) {
     if (state?.busy) return;
     const local = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -777,7 +887,13 @@
         const empty = [...fields].filter(([key, field]) => !seen.has(key) && isEmpty(field)).slice(0, 200);
         if (empty.length === 0 && (pass > 0 || fields.size === 0)) break;
         for (const [key] of empty) seen.add(key);
-        await work(empty);
+        const match = await work(empty);
+        // Forms that add a block per past job or study: one for each in the CV, filled on the next pass.
+        if (pass === 0 && match?.entries) {
+          state.busy = 'Adding room for your past jobs and studies…';
+          draw();
+          state.added = await addEntries(match.entries);
+        }
       }
     } catch (error) {
       state.error = String(error?.message ?? error);
@@ -1179,6 +1295,11 @@
             state.busy ||
             `${done} filled in${state.kept ? `, ${state.kept} already had something` : ''}. Read it all, then send it yourself.`,
         }),
+        state.added && !state.busy
+          ? make('p', {
+              textContent: `Added ${state.added} ${state.added === 1 ? 'block' : 'blocks'} for your past jobs and studies, with the form's own Add buttons.`,
+            })
+          : null,
         state.error ? make('p', { className: 'err', textContent: state.error }) : null,
         list('⚠ Not sure about these', COLORS.check, state.unsure, true),
         list('Check these', COLORS.check, state.check),

@@ -16,7 +16,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve as fullPath } from 'node:path';
 import { getClaudePath } from '../db/repos/settings.ts';
-import { findClaude } from '../llm/claude-code.ts';
+import { claudeModels, findClaude } from '../llm/claude-code.ts';
 import { getArg } from './lib/helpers.ts';
 
 type Part =
@@ -314,10 +314,19 @@ const server = createServer((req, res) => {
     return;
   }
   if (req.method === 'GET' && path.endsWith('/models')) {
-    send(res, 200, {
-      object: 'list',
-      data: ['haiku', 'sonnet', 'opus'].map((id) => ({ id, object: 'model' })),
-    });
+    const binary = findClaude(getClaudePath());
+    (binary ? claudeModels(binary) : Promise.reject(new NotInstalled()))
+      .then((models) =>
+        send(res, 200, {
+          object: 'list',
+          data: models.map(({ id }) => ({ id, object: 'model' })),
+        }),
+      )
+      .catch((error: Error) =>
+        send(res, error instanceof NotInstalled ? 424 : 502, {
+          error: { message: error.message },
+        }),
+      );
     return;
   }
   send(res, 404, { error: { message: 'Not found' } });

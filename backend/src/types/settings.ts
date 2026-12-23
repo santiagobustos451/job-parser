@@ -55,6 +55,30 @@ export type PrivacySettings = {
   shareContactDetails: boolean;
 };
 
+export type BackupSettings = {
+  /** Folder for copies of the database, ideally on another drive. Empty = no backups. */
+  folder: string;
+  /** How many copies to keep there; older ones are removed. */
+  keep: number;
+};
+
+export type NetworkSettings = {
+  /** Let other devices on the home network use the app (after pairing). Off by default. */
+  enabled: boolean;
+  /** Port of the network listener, which serves both the pages and the API. */
+  port: number;
+};
+
+/** A device paired over the network: only a hash of its sign-in token is kept. */
+export type PairedDevice = { hash: string; label: string; at: string };
+
+/** The last backup: when, and the file made or the reason it failed. */
+export type LastBackup = {
+  at: string;
+  file: string | null;
+  error: string | null;
+};
+
 export type Settings = {
   llmModels: LlmModel[];
   llmSlots: LlmSlots;
@@ -65,4 +89,5 @@ export type Settings = {
   browser: BrowserSettings;
   notify: NotifySettings;
   privacy: PrivacySettings;
+  backup: BackupSettings;
 };

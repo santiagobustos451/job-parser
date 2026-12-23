@@ -5,6 +5,8 @@ export type RouteContext = {
   params: Record<string, string>;
   query: URLSearchParams;
   body: unknown;
+  /** The request came from another device through the network listener (see network.ts). */
+  fromNetwork: boolean;
 };
 
 export type RouteResult = { status?: number; body: unknown };

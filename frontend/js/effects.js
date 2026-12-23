@@ -14,3 +14,16 @@ export function setEffects(value) {
   document.documentElement.dataset.fx = value;
   localStorage.setItem('fx', value);
 }
+
+// The kind of glass: the frosted panes, or clearer "liquid" glass with a bright edge and round controls.
+export const LOOKS = [
+  ['frosted', mark('Frosted glass')],
+  ['liquid', mark('Liquid glass')],
+];
+
+export const getLook = () => document.documentElement.dataset.look || 'frosted';
+
+export function setLook(value) {
+  document.documentElement.dataset.look = value;
+  localStorage.setItem('look', value);
+}

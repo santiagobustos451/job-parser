@@ -228,6 +228,18 @@ textarea::placeholder {
   color: var(--low);
   opacity: 1;
 }
+/* A field the browser filled in keeps the app's colours, not the browser's yellow: its fill is held back for good
+   (important: glass.css gives fields their own transition). */
+input:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  transition: background-color 9999s step-end !important;
+}
+input:autofill {
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  transition: background-color 9999s step-end !important;
+}
 input:hover:not(:disabled, :focus),
 select:hover:not(:disabled, :focus),
 textarea:hover:not(:disabled, :focus) {
@@ -399,7 +411,8 @@ main:has(.matches) {
   padding: 12px 0;
   background: var(--chalk);
 }
-.filters input {
+.filters input,
+.filters .check {
   grid-column: 1 / -1;
 }
 /* Each pane scrolls on its own, so the list keeps its place while a job is read. */
@@ -418,8 +431,11 @@ main:has(.matches) {
   }
   .addjob {
     max-height: 60vh;
+    min-height: 160px;
     overflow-y: auto;
-    flex-shrink: 0;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule) transparent;
   }
   .listpane,
   .detailpane {
@@ -1276,9 +1292,12 @@ main:has(.studio) {
   border-bottom: 1px solid var(--rule);
 }
 .panehead h2 {
+  min-width: 0;
   margin: 0;
   font-size: 18px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .panehead .unsaved {
   color: var(--mid);
@@ -3416,4 +3435,17 @@ textarea.prefilled,
 input.prefilled {
   border-color: color-mix(in srgb, var(--cobalt) 45%, var(--rule));
   background: var(--wash);
+}
+
+/* Settings > Other devices */
+ul.plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+code.pairing {
+  display: block;
+  font-size: 1.4em;
+  letter-spacing: 0.12em;
+  user-select: all;
 }

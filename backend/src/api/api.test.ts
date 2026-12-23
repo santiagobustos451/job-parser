@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -392,6 +392,82 @@ test('claude code: only a program that says it is Claude Code is saved', async (
   }
   assert.equal((await call('PUT', '/api/claude-code', {})).status, 400);
   assert.deepEqual((await call('GET', '/api/claude-code')).body, before.body);
+});
+
+test('claude code: its models are read from its answer, and choosing one saves and uses it', async () => {
+  const { modelsIn } = await import('../llm/claude-code.ts');
+  const { chooseClaude, claudeInUse } = await import('../domain/llm-models.ts');
+  const answer = JSON.stringify({
+    type: 'control_response',
+    response: {
+      response: {
+        models: [
+          { value: 'default', displayName: 'Default' },
+          { value: 'small', displayName: 'Small 9', description: 'Fast' },
+          { value: 'claude-small-8', displayName: 'Small 8' },
+        ],
+      },
+    },
+  });
+  assert.equal(modelsIn(answer.slice(0, 80)), null);
+  const offered = modelsIn(`{"type":"system"}\n${answer}\n`)!;
+  assert.deepEqual(
+    offered.map((m) => [m.id, m.name, m.newest]),
+    [
+      ['small', 'Small 9', true],
+      ['claude-small-8', 'Small 8', false],
+    ],
+  );
+
+  const before = (await call('GET', '/api/settings')).body.llm;
+  assert.throws(() => chooseClaude({ everyday: 'other' }, offered), /offers/);
+  chooseClaude({ everyday: 'small' }, offered);
+  chooseClaude({ everyday: 'small', writing: 'small' }, offered);
+  const after = (await call('GET', '/api/settings')).body.llm;
+  assert.equal(after.models.length, before.models.length + 1);
+  assert.equal(after.slots.cheap, after.slots.strong);
+  assert.equal(claudeInUse().writing?.claude, 'small');
+
+  // Back to how the other tests expect it.
+  await call('PUT', '/api/settings', { llm: { slots: before.slots } });
+  await call('DELETE', `/api/models/${after.slots.cheap}`);
+
+  // Without the program there is nothing to offer or update.
+  process.env.CLAUDE_BIN = '/no/such/claude';
+  try {
+    for (const [method, path] of [
+      ['GET', '/api/claude-code/models'],
+      ['PUT', '/api/claude-code/models'],
+      ['POST', '/api/claude-code/update'],
+    ] as const) {
+      const res = await call(method, path, method === 'PUT' ? {} : undefined);
+      assert.equal(res.body.error.code, 'claude_not_found');
+    }
+  } finally {
+    delete process.env.CLAUDE_BIN;
+  }
+});
+
+test('backup: folder is checked, then Back up now writes a copy', async () => {
+  assert.equal((await call('POST', '/api/backup')).status, 400);
+  for (const folder of ['relative/path', 5]) {
+    const bad = await call('PUT', '/api/settings', { backup: { folder } });
+    assert.equal(bad.status, 400);
+  }
+  const folder = mkdtempSync(join(tmpdir(), 'jp-api-backup-'));
+  const saved = await call('PUT', '/api/settings', {
+    backup: { folder, keep: 3 },
+  });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.backup.folder, folder);
+  assert.equal(saved.body.backup.last, null);
+  const done = await call('POST', '/api/backup');
+  assert.equal(done.status, 200);
+  assert.equal(done.body.error, null);
+  assert.equal(readdirSync(folder).length, 1);
+  const after = await call('GET', '/api/settings');
+  assert.equal(after.body.backup.last.file, done.body.file);
+  await call('PUT', '/api/settings', { backup: { folder: '' } });
 });
 
 test('browser: settings validation, screens, and open refuses bad input', async () => {

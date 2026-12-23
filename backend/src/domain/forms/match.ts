@@ -109,6 +109,8 @@ export type MatchResult = {
   notes: { key: string; short: string; note: string }[];
   /** Dates already on the page that are not the ones in the CV. */
   wrong: { key: string; value: string }[];
+  /** How many past jobs and studies the CV has: the extension adds that many blocks where a form lets it. */
+  entries: { experience: number; education: number };
 };
 
 /** Never filled or saved: passwords and payment details. */
@@ -713,7 +715,10 @@ export function fitValue(
   if (field.kind === 'number' && !/^-?\d+([.,]\d+)?$/.test(value.trim())) {
     return { reason: 'needs a number' };
   }
-  if (field.kind === 'date') return { reason: 'pick the date yourself' };
+  // A date box takes a whole date (YYYY-MM-DD), as past jobs' dates are given; anything else is for the user.
+  if (field.kind === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return { reason: 'pick the date yourself' };
+  }
   if (field.maxLength !== null && value.length > field.maxLength) {
     return { reason: `longer than the ${field.maxLength} characters allowed` };
   }
@@ -738,6 +743,10 @@ export function matchForm(
     left: [],
     notes: [],
     wrong: wrongDates(filled, rows),
+    entries: {
+      experience: cv.experience.length,
+      education: cv.education.length,
+    },
   };
   const home = cv.identity.location.split(',').at(-1)!.trim();
   for (const { key, name } of [...fields, ...filled]) {

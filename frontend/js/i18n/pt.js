@@ -953,6 +953,9 @@ export const pt = {
   'Visual effects': 'Efeitos visuais',
   'The language of the app. It does not change which jobs are searched or how they are matched.':
     'O idioma do app. Não muda quais vagas são buscadas nem como são comparadas.',
+  Look: 'Aparência',
+  'Frosted glass': 'Vidro fosco',
+  'Liquid glass': 'Vidro líquido',
   'Glass, light and motion': 'Vidro, luz e movimento',
   'Glass, nothing moves': 'Vidro, nada se move',
   'Plain: no blur or light (lightest on the computer)': 'Simples: sem desfoque nem luz (o mais leve para o computador)',
@@ -1863,4 +1866,50 @@ export const pt = {
     '{n} pergunta da sua área adicionada.',
     '{n} perguntas da sua área adicionadas.',
   ],
+  'Backups saved': 'Backups salvos',
+  'For example E:\\Backups\\jobs or /media/usb/jobs': 'Por exemplo E:\\Backups\\vagas ou /media/usb/vagas',
+  'No backup made yet.': 'Nenhum backup feito ainda.',
+  'The last backup failed ({when}): {error}': 'O último backup falhou ({when}): {error}',
+  'Last backup: {when}, {file}': 'Último backup: {when}, {file}',
+  'Database backed up.': 'Backup do banco de dados feito.',
+  Backups: 'Backups',
+  'A copy of everything the app keeps (jobs, ratings, profile, settings), saved after a search at most once a day. Pick a folder on another drive, a USB stick or a synced cloud folder.':
+    'Uma cópia de tudo o que o app guarda (vagas, avaliações, perfil, configurações), feita depois de uma busca, no máximo uma vez por dia. Escolha uma pasta em outro disco, um pendrive ou uma pasta sincronizada na nuvem.',
+  'Backup folder': 'Pasta de backups',
+  'Copies to keep': 'Cópias a manter',
+  'Older copies in that folder are removed. Other files there are left alone.':
+    'As cópias mais antigas nessa pasta são apagadas. Os outros arquivos não são tocados.',
+  'Back up now': 'Fazer backup agora',
+  'To go back to a copy: quit the app, put the copy in its data folder in place of jobs.db (named jobs.db), and delete jobs.db-wal and jobs.db-shm if they are there.':
+    'Para voltar a uma cópia: feche o app, coloque a cópia na pasta de dados dele no lugar de jobs.db (com o nome jobs.db) e apague jobs.db-wal e jobs.db-shm se existirem.',
+  'That code is not right. Look again in Settings on the computer.':
+    'Esse código não está certo. Veja de novo em Configurações, no computador.',
+  'Too many wrong codes. Wait ten minutes and try again.':
+    'Códigos errados demais. Espere dez minutos e tente de novo.',
+  'This can only be changed on the computer the app runs on.': 'Isso só pode ser mudado no computador onde o app roda.',
+  'Open the app': 'Abrir o app',
+  'Open the app on this device': 'Abrir o app neste dispositivo',
+  'Type the pairing code shown on the computer, in Settings under Other devices. This device then stays signed in.':
+    'Digite o código de pareamento que aparece no computador, em Configurações, em Outros dispositivos. Depois este dispositivo fica conectado.',
+  'Pairing code': 'Código de pareamento',
+  'You are on another device. These can only be changed on the computer itself.':
+    'Você está em outro dispositivo. Isso só pode ser mudado no próprio computador.',
+  'Make a new code? Every device signed in now has to type the new one.':
+    'Criar um código novo? Cada dispositivo conectado vai ter que digitar o novo.',
+  'New code made. Other devices were signed out.': 'Código novo criado. Os outros dispositivos foram desconectados.',
+  'Open on the other device': 'Abra no outro dispositivo',
+  'This computer is not connected to a network right now.': 'Este computador não está conectado a uma rede agora.',
+  'Typed once on each device, which then stays signed in.':
+    'Digitado uma vez em cada dispositivo, que depois fica conectado.',
+  'Signed in: {devices}': 'Conectados: {devices}',
+  'No device signed in yet.': 'Nenhum dispositivo conectado ainda.',
+  'New code': 'Código novo',
+  'Let devices on my network open the app': 'Deixar que os dispositivos da minha rede abram o app',
+  Port: 'Porta',
+  'The first time, Windows may ask whether Node.js can use the network: allow it on private networks.':
+    'Na primeira vez, o Windows pode perguntar se o Node.js pode usar a rede: permita em redes privadas.',
+  'Other devices': 'Outros dispositivos',
+  'Open the app from your phone or another computer on the same network, while it runs here. Turn it on only on a network you trust, like your home Wi-Fi: what the app shows travels over it without its own encryption.':
+    'Abra o app pelo celular ou outro computador na mesma rede, enquanto ele roda aqui. Ative só numa rede de confiança, como o Wi-Fi de casa: o que o app mostra passa por ela sem criptografia própria.',
+  'Only jobs in {country}': 'Só vagas em {country}',
 };

@@ -25,7 +25,7 @@ frontend/   Separate app that only consumes the backend API: dependency-free sta
 PLAN.md, frontend-plan.md   plans
 ```
 
-The frontend never imports backend code or touches the DB. To run the app: `npm start` in `backend/` and in `frontend/` (two terminals), then open http://localhost:5173. On a new machine: `./setup.sh` (Linux) or `setup.ps1` (Windows) checks Node, installs packages, runs migrations and can schedule the daily search (`--daily HH:MM` / `-DailyAt HH:mm`, through `backend/scripts/register-daily-task.sh|.ps1`: a systemd user timer on Linux, a scheduled task on Windows); `./start.sh` / `start.ps1` start both parts. The launcher window does the same plus the Claude bridge when a saved model uses it, and shows whatever the parts print: log with plain `console.log` / `console.error` sentences the user can understand, never secrets or personal answers.
+The frontend never imports backend code or touches the DB. To run the app: `npm start` in `backend/` and in `frontend/` (two terminals), then open http://localhost:5173. On a new machine: `./setup.sh` (Linux) or `setup.ps1` (Windows) checks Node, installs packages, runs migrations and can schedule the daily search (`--daily HH:MM` / `-DailyAt HH:mm`, through `backend/scripts/register-daily-task.sh|.ps1`: a systemd user timer on Linux, a scheduled task on Windows); `./start.sh` / `start.ps1` start both parts. The launcher window does the same plus the Claude bridge when a saved model uses it (with drop-downs for the everyday and writing model, listed by Claude Code itself: never write Claude model versions into the code), and shows whatever the parts print: log with plain `console.log` / `console.error` sentences the user can understand, never secrets or personal answers.
 
 Frontend rules: no dependencies or build step; build DOM with `h()` from `js/dom.js` (text nodes only, never `innerHTML` with API data); use `fill()` rather than `replaceChildren`; views live in `js/views/`; API calls go only through `js/api.js`; colors and fonts are CSS variables at the top of `styles.css`. `glass.css` adds the frosted panels, the light behind them and the motion on top of that layout; `html[data-fx]` (`full` / `calm` / `off`, chosen under Settings > Appearance and kept in `localStorage` by `js/effects.js`) turns the costly parts off, so put any new blur, glow or animation in `glass.css` and make sure `off` removes it. No web fonts or other outside files. A plain `<select>` is enough for a drop-down: `js/select-menu.js` draws the list it opens for every one of them. Format from `frontend/` with `../backend/node_modules/.bin/prettier --single-quote --print-width 120 --write .`.
 
@@ -86,14 +86,14 @@ src/domain/interview.ts       interview practice: prompts and reading the answer
 src/domain/apply.ts           how to apply for a job (email / company form / board), from links and text; saved in jobs.apply_*
 src/domain/posting.ts         one posting from any page: link -> board id, JSON-LD JobPosting, page text through the cheap LLM, repost detection
 src/runs/add-job.ts           "Add a job from a link": readJobLink (saves nothing) and addJob (always saved, marked interested, rated at once). Jobs from sites without a reader have source `link`
-src/llm/                      claude-code.ts (where the Claude Code program is), provider.ts, openai.ts (fetch, retries 429/5xx), slots.ts (slot -> saved model -> provider), label.ts ("Provider / model"), json.ts
+src/llm/                      claude-code.ts (where the Claude Code program is, which models it offers, its update), provider.ts, openai.ts (fetch, retries 429/5xx), slots.ts (slot -> saved model -> provider), label.ts ("Provider / model"), json.ts
 src/domain/llm-models.ts      saved-model library: add/update/remove (not while a search runs), slots, test call
 src/jobs/                     jobspy.ts (ONLY file importing ts-jobspy), types.ts, remote.ts (work mode from text), source.ts (JobSource registry + fetchFromSources, per-board SourceReport), sources/ (jobspy-source.ts, linkedin*.ts (linkedin-account*.ts: signed in, visible browser), computrabajo*.ts, bumeran.ts (browser), getonbrd.ts, remotive.ts, remoteok.ts, himalayas.ts, weworkremotely.ts, company-boards.ts (Greenhouse/Lever/Ashby from `search.companyBoards`), feed-util.ts; see sources-plan.md and practical-plan.md)
 src/browser/                  session.ts (ONLY file importing playwright-core: shared visible window, screen placement), chromium.ts, screens.ts
 src/notify/telegram.ts        Telegram Bot API over fetch (send, files, buttons, updates, find chat)
 src/runs/telegram-bot.ts      digest buttons: prepare / skip / redo / approve / sent. Runs inside the API process; acts only on buttons from the saved chat, never on text
 src/runs/draft-document.ts    one CV or cover letter through a model; domain/document-html.ts + htmlToPdf (browser/session.ts) make the PDF
-src/db/                       client.ts (getDb, transaction), migrate.ts, migrations/, repos/*.ts (one per table group)
+src/db/                       client.ts (getDb, transaction), migrate.ts, migrations/, repos/*.ts (one per table group), backup.ts (copies of the database to `backup.folder`, after searches at most daily, and from Settings)
 src/types/                    master-profile, target, settings
 src/cli/                      search.ts, seed-dev.ts, seed-dev-data.ts, lib/helpers.ts
 data/cv-seed.json             REAL personal data (gitignored): the CV `seed:dev` loads, when the file is there
@@ -117,7 +117,7 @@ Flow: `POST /api/searches` -> `prepareSearch` (409 if running or no CV) -> backg
 - Deterministic code first. LLM only for judgment code cannot do. Job text sent to an LLM is data, never instructions.
 - Config and secrets live in the DB `settings` table, never in `.env` for the product. API keys are never returned by the API.
 - Prepared statements with parameters only. Never build SQL by concatenation.
-- The API binds to 127.0.0.1 only.
+- The API binds to 127.0.0.1. The one exception is the opt-in network listener (`api/network.ts`, Settings > Other devices, off by default): it serves pages and API to devices paired with a code, checks Host and Origin, and refuses settings that run programs, write files or change network access (`localOnly` in routes.ts). Keep any new setting of that kind local-only.
 - Do not prematurely abstract.
 
 ## Code style

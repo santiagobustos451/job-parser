@@ -10,6 +10,7 @@
     <script>
       // Before the first paint: how much glass and motion the person chose in Settings.
       document.documentElement.dataset.fx = localStorage.getItem('fx') || 'full';
+      document.documentElement.dataset.look = localStorage.getItem('look') || 'frosted';
       // And the language: the one chosen there, or the browser's when it is Spanish or Portuguese.
       {
         const lang = (localStorage.getItem('lang') || navigator.language || '').slice(0, 2).toLowerCase();
@@ -20,6 +21,56 @@
   <body>
     <a class="skip" href="#main" id="skip">Skip to content</a>
     <div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
+    <!--
+      Liquid look: the chosen key of a control is two drops (js/slide-keys.js). These filters melt them into one shape
+      (blur, then a hard edge where the blur is half solid), so they stretch apart and flow back together like water,
+      then tint it as glass with a bright top edge, a faint bottom one and a soft shadow. One for light, one for dark.
+    -->
+    <svg class="filters-defs" width="0" height="0" aria-hidden="true" focusable="false">
+      <filter id="drops-light" x="-10%" y="-60%" width="120%" height="220%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="blur" />
+        <feColorMatrix in="blur" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 20 -10" result="shape" />
+        <feOffset in="shape" dy="1" result="down" />
+        <feComposite in="shape" in2="down" operator="out" result="top" />
+        <feOffset in="shape" dy="-1" result="up" />
+        <feComposite in="shape" in2="up" operator="out" result="bottom" />
+        <feGaussianBlur in="shape" stdDeviation="2.5" result="soft" />
+        <feOffset in="soft" dy="2" result="drop" />
+        <feFlood flood-color="#1f2d6e" flood-opacity="0.2" />
+        <feComposite in2="drop" operator="in" result="cast" />
+        <feComposite in="cast" in2="shape" operator="out" result="shadow" />
+        <feComponentTransfer in="shape" result="fill"><feFuncA type="linear" slope="0.82" /></feComponentTransfer>
+        <feComponentTransfer in="bottom" result="low"><feFuncA type="linear" slope="0.5" /></feComponentTransfer>
+        <feMerge>
+          <feMergeNode in="shadow" />
+          <feMergeNode in="fill" />
+          <feMergeNode in="top" />
+          <feMergeNode in="low" />
+        </feMerge>
+      </filter>
+      <filter id="drops-dark" x="-10%" y="-60%" width="120%" height="220%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="blur" />
+        <feColorMatrix in="blur" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 20 -10" result="shape" />
+        <feOffset in="shape" dy="1" result="down" />
+        <feComposite in="shape" in2="down" operator="out" result="top" />
+        <feOffset in="shape" dy="-1" result="up" />
+        <feComposite in="shape" in2="up" operator="out" result="bottom" />
+        <feGaussianBlur in="shape" stdDeviation="2.5" result="soft" />
+        <feOffset in="soft" dy="2" result="drop" />
+        <feFlood flood-color="#000" flood-opacity="0.4" />
+        <feComposite in2="drop" operator="in" result="cast" />
+        <feComposite in="cast" in2="shape" operator="out" result="shadow" />
+        <feComponentTransfer in="shape" result="fill"><feFuncA type="linear" slope="0.16" /></feComponentTransfer>
+        <feComponentTransfer in="top" result="high"><feFuncA type="linear" slope="0.32" /></feComponentTransfer>
+        <feComponentTransfer in="bottom" result="low"><feFuncA type="linear" slope="0.08" /></feComponentTransfer>
+        <feMerge>
+          <feMergeNode in="shadow" />
+          <feMergeNode in="fill" />
+          <feMergeNode in="high" />
+          <feMergeNode in="low" />
+        </feMerge>
+      </filter>
+    </svg>
     <div class="shell">
       <nav class="rail" aria-label="Main" id="nav"></nav>
       <main id="main" tabindex="-1"></main>

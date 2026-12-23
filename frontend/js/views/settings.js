@@ -2,8 +2,8 @@ import { api } from '../api.js';
 import { cityInput, countrySelect, covers } from '../countries.js';
 import { claudeLocator } from '../claude-locator.js';
 import { CLAUDE_CODE } from '../claude-plan.js';
-import { fill, errorNotice, h, toast } from '../dom.js';
-import { EFFECTS, getEffects, setEffects } from '../effects.js';
+import { fill, errorNotice, formatDateTime, h, toast } from '../dom.js';
+import { EFFECTS, LOOKS, getEffects, getLook, setEffects, setLook } from '../effects.js';
 import { LANGUAGES, getLanguage, mark, setLanguage, t } from '../i18n.js';
 
 /** What each section's Save button says when it worked. */
@@ -13,6 +13,7 @@ const SAVED = {
   'Browser window': mark('Browser window saved'),
   'Daily digest': mark('Daily digest saved'),
   Privacy: mark('Privacy saved'),
+  Backups: mark('Backups saved'),
 };
 
 const BASE_URLS = [
@@ -160,7 +161,7 @@ function modelsSection(initial) {
     const name = h('input', { type: 'text', value: model?.model ?? '', placeholder: t('Model name') });
     const apiKey = h('input', {
       type: 'password',
-      autocomplete: 'off',
+      autocomplete: 'new-password',
       placeholder: model?.hasKey
         ? t('Key saved. Leave blank to keep it')
         : t('Paste your API key (leave empty for a local server)'),
@@ -354,6 +355,7 @@ export async function render(root) {
   const screensHelp = h('span', { class: 'help' });
   const openUrl = h('input', {
     type: 'url',
+    autocomplete: 'off',
     placeholder: t('https://... (optional)'),
     'aria-label': t('Address to open'),
   });
@@ -393,7 +395,7 @@ export async function render(root) {
   const n = data.notify;
   const botToken = h('input', {
     type: 'password',
-    autocomplete: 'off',
+    autocomplete: 'new-password',
     placeholder: n.hasToken ? t('Saved. Type a new one to replace it') : t('Paste the token @BotFather gave you'),
   });
   const chatId = h('input', { type: 'text', value: n.telegramChatId, placeholder: t('Filled in by "Find my chat"') });
@@ -462,6 +464,131 @@ export async function render(root) {
   }
 
   const shareContacts = h('input', { type: 'checkbox', checked: data.privacy.shareContactDetails });
+  const backupFolder = h('input', {
+    type: 'text',
+    value: data.backup.folder,
+    placeholder: t('For example E:\\Backups\\jobs or /media/usb/jobs'),
+    spellcheck: false,
+    // Where files are written: changed only on the computer itself.
+    disabled: !data.network.here,
+  });
+
+  // Other devices on the home network. Saved at once on its own, because the addresses and the code
+  // it shows depend on the answer.
+  const networkBox = h('div', { class: 'stack' });
+  function drawNetwork(network) {
+    if (!network.here) {
+      fill(
+        networkBox,
+        h('p', { class: 'help' }, t('You are on another device. These can only be changed on the computer itself.')),
+      );
+      return;
+    }
+    const enabled = h('input', { type: 'checkbox', checked: network.enabled, 'data-at-once': true });
+    const port = h('input', { type: 'number', min: 1024, max: 65535, value: network.port, 'data-at-once': true });
+    const feedback = h('div');
+    async function save(body) {
+      fill(feedback);
+      try {
+        drawNetwork((await api.putSettings({ network: body })).network);
+      } catch (problem) {
+        drawNetwork({ ...network });
+        fill(networkBox.lastChild, errorNotice(problem));
+      }
+    }
+    async function newCode() {
+      if (!confirm(t('Make a new code? Every device signed in now has to type the new one.'))) return;
+      try {
+        drawNetwork(await api.resetPairing());
+        toast(t('New code made. Other devices were signed out.'));
+      } catch (problem) {
+        toast(problem.message, 'error');
+      }
+    }
+    enabled.onchange = () => save({ enabled: enabled.checked });
+    port.onchange = () => save({ port: Number(port.value) });
+    const open = network.enabled
+      ? [
+          h(
+            'div',
+            { class: 'field' },
+            h('span', null, t('Open on the other device')),
+            network.addresses.length
+              ? h(
+                  'ul',
+                  { class: 'plain' },
+                  network.addresses.map((address) => h('li', null, h('code', null, address))),
+                )
+              : h('p', { class: 'help' }, t('This computer is not connected to a network right now.')),
+          ),
+          h(
+            'div',
+            { class: 'field' },
+            h('span', null, t('Pairing code')),
+            h('code', { class: 'pairing' }, network.code),
+            h('span', { class: 'help' }, t('Typed once on each device, which then stays signed in.')),
+          ),
+          h(
+            'p',
+            { class: 'help' },
+            network.devices.length
+              ? t('Signed in: {devices}', {
+                  devices: network.devices.map((d) => `${d.label} (${formatDateTime(d.at)})`).join(', '),
+                })
+              : t('No device signed in yet.'),
+          ),
+          h('div', { class: 'row' }, h('button', { type: 'button', onclick: newCode }, t('New code'))),
+        ]
+      : [];
+    fill(
+      networkBox,
+      h('label', { class: 'check' }, enabled, h('span', null, t('Let devices on my network open the app'))),
+      h(
+        'label',
+        { class: 'field' },
+        h('span', null, t('Port')),
+        port,
+        h(
+          'span',
+          { class: 'help' },
+          t('The first time, Windows may ask whether Node.js can use the network: allow it on private networks.'),
+        ),
+      ),
+      ...open,
+      feedback,
+    );
+  }
+  drawNetwork(data.network);
+  const backupKeep = h('input', { type: 'number', min: 1, max: 100, value: data.backup.keep });
+  const lastBackup = h('p', { class: 'help', 'aria-live': 'polite' });
+  function showLastBackup(last) {
+    if (!last) lastBackup.textContent = t('No backup made yet.');
+    else if (last.error)
+      lastBackup.textContent = t('The last backup failed ({when}): {error}', {
+        when: formatDateTime(last.at),
+        error: last.error,
+      });
+    else lastBackup.textContent = t('Last backup: {when}, {file}', { when: formatDateTime(last.at), file: last.file });
+  }
+  showLastBackup(data.backup.last);
+  async function backUpNow(event) {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await backupSaver.save();
+      const last = await api.backupNow();
+      showLastBackup(last);
+      toast(t('Database backed up.'));
+    } catch (problem) {
+      toast(problem.message, 'error');
+      api.getSettings().then(
+        (fresh) => showLastBackup(fresh.backup.last),
+        () => {},
+      );
+    } finally {
+      button.disabled = false;
+    }
+  }
 
   /**
    * Each section saves itself: a moment after a change, and at once when the person leaves the page
@@ -551,6 +678,7 @@ export async function render(root) {
     }),
     notify: () => ({ notify: notifyBody() }),
     privacy: () => ({ privacy: { shareContactDetails: shareContacts.checked } }),
+    backup: () => ({ backup: { folder: backupFolder.value.trim(), keep: Number(backupKeep.value) } }),
   };
   const modelsSaver = autosave('Models', sectionBody.models);
   models.el.append(modelsSaver.el);
@@ -561,6 +689,7 @@ export async function render(root) {
   const browserSaver = autosave('Browser window', sectionBody.browser);
   const notifySaver = autosave('Daily digest', sectionBody.notify);
   const privacySaver = autosave('Privacy', sectionBody.privacy);
+  const backupSaver = autosave('Backups', sectionBody.backup);
 
   root.append(
     h(
@@ -752,6 +881,57 @@ export async function render(root) {
         h(
           'div',
           null,
+          h('h2', null, t('Other devices')),
+          h(
+            'p',
+            { class: 'help' },
+            t(
+              'Open the app from your phone or another computer on the same network, while it runs here. Turn it on only on a network you trust, like your home Wi-Fi: what the app shows travels over it without its own encryption.',
+            ),
+          ),
+        ),
+        networkBox,
+      ),
+      h(
+        'section',
+        { class: 'block', ...watch(backupSaver) },
+        h(
+          'div',
+          null,
+          h('h2', null, t('Backups')),
+          h(
+            'p',
+            { class: 'help' },
+            t(
+              'A copy of everything the app keeps (jobs, ratings, profile, settings), saved after a search at most once a day. Pick a folder on another drive, a USB stick or a synced cloud folder.',
+            ),
+          ),
+        ),
+        h('label', { class: 'field' }, h('span', null, t('Backup folder')), backupFolder),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, t('Copies to keep')),
+          backupKeep,
+          h('span', { class: 'help' }, t('Older copies in that folder are removed. Other files there are left alone.')),
+        ),
+        h('div', { class: 'row' }, h('button', { type: 'button', onclick: backUpNow }, t('Back up now'))),
+        lastBackup,
+        h(
+          'p',
+          { class: 'help' },
+          t(
+            'To go back to a copy: quit the app, put the copy in its data folder in place of jobs.db (named jobs.db), and delete jobs.db-wal and jobs.db-shm if they are there.',
+          ),
+        ),
+        backupSaver.el,
+      ),
+      h(
+        'section',
+        { class: 'block' },
+        h(
+          'div',
+          null,
           h('h2', null, t('Your profile file')),
           h(
             'p',
@@ -780,6 +960,16 @@ export async function render(root) {
             t(
               'The frosted glass, the moving light and the springy motion ask more of the computer. Turn them down if the app feels slow or the fan starts. This is kept in this browser and applies at once.',
             ),
+          ),
+        ),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', null, t('Look')),
+          h(
+            'select',
+            { value: getLook(), 'data-at-once': true, onchange: (event) => setLook(event.target.value) },
+            LOOKS.map(([value, label]) => h('option', { value }, t(label))),
           ),
         ),
         h(

@@ -526,6 +526,8 @@ export type JobListFilters = {
   archived?: boolean;
   /** Words to find in the title, company, place or description. */
   search?: string;
+  /** Keeps only the jobs this says yes to (read in code, like the search). */
+  keep?: (job: StoredJob) => boolean;
   sort: JobSort;
   limit: number;
   offset: number;
@@ -562,7 +564,8 @@ export function listJobs(
   // Pay is read from the text too, and the search ignores accents, so both
   // need every row; lists are small.
   const matches = searchMatcher(filters.search ?? '');
-  const inCode = filters.sort === 'pay' || matches !== null;
+  const inCode =
+    filters.sort === 'pay' || matches !== null || filters.keep !== undefined;
 
   const rows = getDb()
     .prepare(
@@ -615,6 +618,10 @@ export function listJobs(
   })[];
 
   let ordered = rows;
+  if (filters.keep) {
+    const keep = filters.keep;
+    ordered = ordered.filter((row) => keep(toStoredJob(row)));
+  }
   if (filters.sort === 'pay') {
     ordered = ordered
       .map((row) => ({ row, key: payOrder(toStoredJob(row)) }))

@@ -1,13 +1,16 @@
 import { api } from './api.js';
 import { fill, errorNotice, h, toast } from './dom.js';
 import { mark, t, tParts } from './i18n.js';
+import { startPressLight } from './press-light.js';
 import { menuText, resultText } from './search-status.js';
 import { startSelectMenus } from './select-menu.js';
 import { setupProgress } from './setup-steps.js';
+import { startSlideKeys } from './slide-keys.js';
 import * as answers from './views/form-answers.js';
 import * as interview from './views/interview.js';
 import * as launchpad from './views/launchpad.js';
 import * as matches from './views/matches.js';
+import * as pair from './views/pair.js';
 import * as profile from './views/profile.js';
 import * as search from './views/search.js';
 import * as settings from './views/settings.js';
@@ -115,7 +118,8 @@ function watchSetup(health) {
   }, 4000);
 }
 
-function renderNav(current, health) {
+/** `offline`: say the backend is not answering (not so when it answers but wants the pairing code). */
+function renderNav(current, health, offline = !health) {
   // Practice belongs to a job, so it has no entry of its own in the menu.
   if (current === 'interview') current = 'matches';
   const link = (key) =>
@@ -156,10 +160,10 @@ function renderNav(current, health) {
       : null,
     health ? searchStatus : null,
     incomplete ? setupLink(current, health) : null,
-    health ? null : h('p', { class: 'hint' }, t('Backend offline')),
+    offline ? h('p', { class: 'hint' }, t('Backend offline')) : null,
     tabBar(current),
   );
-  nav.classList.remove('open');
+  nav.classList.remove('open', 'mini');
 }
 
 // Narrow screens: the four everyday pages sit in a bar at the bottom, and "More" opens the rest of the menu above it.
@@ -196,7 +200,39 @@ function closeMenu(event) {
 }
 document.addEventListener('pointerdown', closeMenu);
 document.addEventListener('keydown', closeMenu);
+
+// Phones: scrolling down shrinks the bar to the tab you are on (.mini, drawn in the Liquid look by glass.css);
+// scrolling up, getting back to the top or touching the bar brings it back.
+const phone = matchMedia('(max-width: 800px)');
+const lastTop = new WeakMap();
+document.addEventListener(
+  'scroll',
+  (event) => {
+    const { look, fx } = document.documentElement.dataset;
+    if (!phone.matches || look !== 'liquid' || fx === 'off' || nav.classList.contains('open')) return;
+    const box = event.target === document ? document.scrollingElement : event.target;
+    if (!(box instanceof Element) || box.closest('.selectmenu, .rail')) return;
+    const top = box.scrollTop;
+    const moved = top - (lastTop.get(box) ?? top);
+    lastTop.set(box, top);
+    if (top < 24 || moved < -6) nav.classList.remove('mini');
+    else if (moved > 6) nav.classList.add('mini');
+  },
+  { capture: true, passive: true },
+);
+nav.addEventListener(
+  'click',
+  (event) => {
+    if (!nav.classList.contains('mini') || document.documentElement.dataset.look !== 'liquid') return;
+    event.preventDefault();
+    event.stopPropagation();
+    nav.classList.remove('mini');
+  },
+  true,
+);
 startSelectMenus();
+startSlideKeys();
+startPressLight();
 
 function setupLink(current, health) {
   const { done, total, next } = setupProgress(health);
@@ -220,8 +256,10 @@ async function route() {
   try {
     health = await api.health();
   } catch (error) {
-    renderNav(key, null);
-    fill(main, h('div', { class: 'page' }, h('h1', null, t('Backend not reachable')), errorNotice(error)));
+    renderNav(key, null, error.code !== 'network_sign_in');
+    // Another device on the network, not paired yet: the code first.
+    if (error.code === 'network_sign_in') pair.render(main);
+    else fill(main, h('div', { class: 'page' }, h('h1', null, t('Backend not reachable')), errorNotice(error)));
     return;
   }
   if (id !== renderId) return;

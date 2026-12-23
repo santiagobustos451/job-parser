@@ -37,6 +37,7 @@ import type { SearchRequest } from '../jobs/source.ts';
 import type { Job } from '../jobs/types.ts';
 import { tryGetLLM } from '../llm/slots.ts';
 import type { Target } from '../types/target.ts';
+import { backupIfDue } from '../db/backup.ts';
 
 /**
  * How far back the first search of a new target looks, in hours: the usual few days
@@ -356,6 +357,7 @@ export async function executeSearch(prepared: PreparedSearch): Promise<void> {
     }
     finishSearchRun(id, 'done', null);
     console.log('Search finished');
+    await backupIfDue();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     finishSearchRun(id, 'failed', message);

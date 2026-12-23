@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Job matches: assisted capture",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Sends the job pages you browse to your local Job matches app, marks jobs you have seen, and fills in application forms when you ask.",
   "icons": {
     "16": "icons/icon-16.png",

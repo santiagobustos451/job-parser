@@ -170,15 +170,22 @@ section.block,
   background: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  /* The edge and its rim live on the frost layer below, which would otherwise cover them; see ::before. */
+  border-color: transparent;
+  box-shadow: var(--lift);
+  overflow-clip-margin: 1px;
 }
+/* It also reaches under the border, so the edge sits on glass as on every other panel, not on the bare backdrop. */
 .page:has(> .workspace)::before,
 .page:has(> .matches)::before,
 .page:has(> .studio)::before {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: -1px;
   z-index: -1;
+  border: 1px solid var(--edge);
   border-radius: inherit;
+  box-shadow: var(--rim);
   pointer-events: none;
   background: linear-gradient(to bottom, var(--sheen), transparent 72px), var(--glass);
   -webkit-backdrop-filter: var(--blur);
@@ -190,6 +197,11 @@ section.block,
 .page:has(> .studio),
 .addjob {
   --chalk: var(--veil);
+}
+/* Not .addjob: it scrolls by itself when a long posting is open in it (styles.css). */
+.page:has(> .workspace),
+.page:has(> .matches),
+.page:has(> .studio) {
   overflow: clip;
 }
 .filters,
@@ -548,6 +560,134 @@ button.x:hover:not(:disabled) {
     0 1px 2px rgba(10, 16, 50, 0.16),
     0 0 0 0.5px var(--edge-dim);
 }
+/*
+ * ---- The moving key ----
+ * Where one of several is chosen (.seg, .tabs, .kinds, the menu), js/slide-keys.js puts a layer (.drops) under the
+ * labels with the key in it and says where the chosen one is. The key springs past the spot and back, and on the way it
+ * lifts off as a clear, slightly swollen lens stretched along its path, then settles. Each group shapes its own key.
+ */
+.filters-defs {
+  position: absolute;
+  overflow: hidden;
+}
+[data-slide] {
+  isolation: isolate;
+}
+.seg[data-slide],
+.kinds[data-slide] {
+  overflow: visible;
+}
+.drops {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+[data-slide='none'] > .drops {
+  visibility: hidden;
+}
+.drops i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--pick-w);
+  height: var(--pick-h);
+  translate: var(--pick-x) var(--pick-y);
+}
+.drops .trail {
+  display: none;
+}
+[data-slide='ready'] > .drops i {
+  transition:
+    translate 0.52s cubic-bezier(0.34, 1.42, 0.5, 1),
+    width 0.52s cubic-bezier(0.34, 1.42, 0.5, 1),
+    height 0.3s ease-out;
+}
+.moving > .drops .lead {
+  animation: lens 0.52s cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+@keyframes lens {
+  0% {
+    scale: 1 1;
+  }
+  30% {
+    scale: var(--swell, 1.16 1.14);
+    background: color-mix(in srgb, var(--thumb) 30%, transparent);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.4),
+      inset 0 1px 6px rgba(255, 255, 255, 0.18),
+      0 6px 16px -6px rgba(10, 16, 50, 0.4);
+  }
+  62% {
+    scale: var(--settle, 0.97 1.03);
+  }
+  100% {
+    scale: 1 1;
+  }
+}
+/* A choice of one: the raised key on the track. */
+.seg > .drops .lead {
+  border-radius: 9px;
+  background: var(--thumb);
+  box-shadow:
+    0 1px 2px rgba(10, 16, 50, 0.16),
+    0 0 0 0.5px var(--edge-dim);
+}
+.seg[data-slide] > button[aria-pressed='true'],
+.seg[data-slide] > button[aria-pressed='true']:hover {
+  background: none;
+  box-shadow: none;
+}
+/* Tabs: the underline slides, stretching as it goes. */
+.tabs {
+  --swell: 1.25 1;
+  --settle: 0.96 1;
+}
+.tabs > .drops .lead {
+  height: 2px;
+  translate: var(--pick-x) calc(var(--pick-y) + var(--pick-h) - 2px);
+  border-radius: 1px;
+  background: var(--cobalt);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--cobalt) 60%, transparent);
+}
+.tabs[data-slide] > button[aria-selected='true'] {
+  border-bottom-color: transparent;
+}
+/* The menu: the page you are on is a lit key that glides from the last page to this one. */
+.rail {
+  --swell: 1.03 1.2;
+  --settle: 0.995 0.96;
+}
+.rail > .drops .lead {
+  border: 1px solid color-mix(in srgb, var(--cobalt) 30%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--cobalt) 12%, var(--chosen));
+}
+.rail[data-slide] > a[aria-current='page']:not(.searchstatus) {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+/* Kinds of interview: the chosen card's tint and edge move to the next card. */
+.kinds {
+  --swell: 1.04 1.06;
+  --settle: 0.99 1.01;
+}
+.kinds > .drops .lead {
+  border: 1px solid color-mix(in srgb, var(--cobalt) 45%, transparent);
+  border-radius: 14px;
+  background: var(--fill);
+}
+.kinds[data-slide] > button[aria-pressed='true'],
+.kinds[data-slide] > button[aria-pressed='true']:hover {
+  border-color: transparent;
+  background: none;
+}
+html:is([data-fx='calm'], [data-fx='off']) :is(.drops, .drops i) {
+  transition: none !important;
+  animation: none !important;
+}
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
@@ -616,12 +756,17 @@ textarea:focus-visible {
     inset: 0;
     z-index: -1;
     background: var(--frost);
-    box-shadow: inset 0 -1px 0 var(--edge-dim);
+    /* The same line as the column divider and the rows below, so every line in this panel has one weight. */
+    box-shadow: inset 0 -1px 0 var(--rule);
     -webkit-backdrop-filter: blur(22px) saturate(150%);
     backdrop-filter: blur(22px) saturate(150%);
   }
   .joblist {
     padding-bottom: 32px;
+  }
+  /* The band above already draws this line; a second one on top of it looked thicker. */
+  .joblist .jobs {
+    border-top: 0;
   }
   .joblist .job {
     width: 100%;
@@ -931,10 +1076,32 @@ section.block:hover,
       background-color 0.16s ease-out,
       color 0.16s ease-out;
   }
+  /* The chosen tab is only a brighter fill: the bar's lit edge is the one outline. */
   .tabbar > a[aria-current='page'],
   .tabbar > .more.here,
   .rail.open .tabbar > .more {
-    background: var(--chosen);
+    border-color: transparent;
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    box-shadow: none;
+  }
+  html[data-look='liquid']:not([data-fx='off']) .rail .tabbar > a[aria-current='page'] {
+    box-shadow: none;
+  }
+  /* Once measured, that fill is the moving key (js/slide-keys.js), a capsule inside the capsule. */
+  .tabbar {
+    --swell: 1.08 1.12;
+    --settle: 0.98 1.02;
+  }
+  .tabbar > .drops .lead {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  .tabbar[data-slide] > :is(a[aria-current='page'], .more.here),
+  .rail.open .tabbar[data-slide] > .more {
+    background: none;
+  }
+  html[data-look='liquid']:not([data-fx='off']) .tabbar > .drops i {
+    border-radius: 999px;
   }
   .rail.open .tabbar > a[aria-current='page'] {
     background: none;
@@ -1419,9 +1586,13 @@ html[data-fx='off'] .composer {
   .rail {
     border-radius: 28px;
   }
+  /* Closed, the bar and its chosen tab are both full capsules, so their ends are concentric. */
+  .rail:not(.open) {
+    border-radius: 999px;
+  }
   .tabbar > a,
   .tabbar > .more {
-    border-radius: 22px;
+    border-radius: 999px;
   }
   main::after {
     content: '';
@@ -1430,17 +1601,21 @@ html[data-fx='off'] .composer {
     height: var(--bar-room);
     z-index: 10;
     pointer-events: none;
-    background: linear-gradient(to top, var(--solid) 25%, transparent);
+    /* Under the bar the page goes soft and dim, as glass at the edge of a scroll does, without hiding the light. */
+    background: linear-gradient(to top, color-mix(in srgb, var(--solid) 70%, transparent) 10%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
+    mask-image: linear-gradient(to top, #000 45%, transparent);
   }
+  /* A full page floats as one sheet of glass with its own edge, a little in from the screen's sides. */
   main:has(.workspace),
   main:has(.matches),
   main:has(.studio) {
-    padding: 0;
+    padding: 8px 8px 0;
   }
   .page:has(> :is(.workspace, .matches, .studio)) {
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
+    border-radius: 26px 26px 0 0;
   }
   main:not(:has(.workspace, .matches, .studio)) {
     padding-inline: 16px;
@@ -1686,11 +1861,35 @@ html[data-fx='off'] .composer {
     flex: none;
   }
 }
-/* The phone menu lies over text, so it is denser than other panes, and solid without effects. */
+/*
+ * The phone menu: closed, it is a bar of clear glass that the page scrolls under, blurred hard enough that the text
+ * passing below never competes with its icons. Open, it lies over text as a full menu, so it is denser. Solid without
+ * effects.
+ */
 @media (max-width: 800px) {
   .rail {
     background:
       linear-gradient(to bottom, var(--sheen), transparent 72px), color-mix(in srgb, var(--solid) 82%, transparent);
+  }
+  /* It must read as an object of its own over the dark fade: a lit edge, light along the top, a sheen. */
+  .rail:not(.open) {
+    border-color: color-mix(in srgb, #fff 16%, transparent);
+    background:
+      linear-gradient(to bottom, color-mix(in srgb, #fff 8%, transparent), transparent 70%),
+      color-mix(in srgb, var(--solid) 60%, transparent);
+    box-shadow:
+      var(--lift-high),
+      inset 0 1px 0 color-mix(in srgb, #fff 22%, transparent),
+      inset 0 -1px 0 color-mix(in srgb, #fff 6%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+  html[data-look='liquid']:not([data-fx='off']) .rail:not(.open) {
+    background:
+      linear-gradient(to bottom, color-mix(in srgb, #fff 10%, transparent), transparent 70%),
+      color-mix(in srgb, var(--solid) 42%, transparent);
+    -webkit-backdrop-filter: blur(12px) saturate(200%) brightness(1.05);
+    backdrop-filter: blur(12px) saturate(200%) brightness(1.05);
   }
   html[data-fx='off'] .rail {
     background: var(--solid);
@@ -2102,5 +2301,685 @@ html:is([data-fx='calm'], [data-fx='off'])
     background: currentColor;
     -webkit-mask: var(--icon) center / contain no-repeat;
     mask: var(--icon) center / contain no-repeat;
+  }
+}
+
+/*
+ * ---- Liquid glass (Settings > Appearance > Look) ----
+ * Clearer panes that bend the colour behind them instead of frosting it: less blur and much more saturation, a bright
+ * edge that catches the light top and bottom, a soft glow inside, and controls shaped like drops (as round as their
+ * height allows). Only tokens and shapes change; "off" still wins and draws plain panels.
+ */
+html[data-look='liquid']:not([data-fx='off']) {
+  --glass: rgba(255, 255, 255, 0.3);
+  --glass-strong: rgba(255, 255, 255, 0.42);
+  --veil: rgba(250, 250, 255, 0.46);
+  --frost: rgba(250, 250, 255, 0.36);
+  --key: rgba(255, 255, 255, 0.42);
+  --key-hover: rgba(255, 255, 255, 0.72);
+  --thumb: rgba(255, 255, 255, 0.82);
+  --fill: rgba(48, 84, 222, 0.14);
+  --fill-hover: rgba(48, 84, 222, 0.22);
+  --edge: rgba(255, 255, 255, 0.78);
+  --sheen: rgba(255, 255, 255, 0.34);
+  --rim:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(255, 255, 255, 0.5),
+    inset 1px 0 0 rgba(255, 255, 255, 0.3), inset -1px 0 0 rgba(255, 255, 255, 0.3),
+    inset 0 0 22px rgba(255, 255, 255, 0.2);
+  --drop-rim:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(255, 255, 255, 0.35),
+    0 0 0 0.5px rgba(31, 45, 110, 0.1), 0 2px 6px -2px rgba(31, 45, 110, 0.18);
+  --light-a: #7590ff;
+  --light-b: #ffb08a;
+  --light-c: #5ddcae;
+  --light-strength: 0.55;
+  --blur: blur(14px) saturate(190%) brightness(1.04);
+  --radius: 26px;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-look='liquid']:not([data-fx='off']):not([data-theme='light']) {
+    --glass: rgba(24, 26, 36, 0.3);
+    --glass-strong: rgba(34, 36, 48, 0.38);
+    --veil: rgba(22, 24, 34, 0.42);
+    --frost: rgba(26, 28, 40, 0.36);
+    --key: rgba(255, 255, 255, 0.07);
+    --key-hover: rgba(255, 255, 255, 0.13);
+    --thumb: rgba(255, 255, 255, 0.16);
+    --fill: rgba(96, 124, 255, 0.26);
+    --fill-hover: rgba(96, 124, 255, 0.36);
+    --edge: rgba(255, 255, 255, 0.15);
+    --sheen: rgba(255, 255, 255, 0.05);
+    --rim:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+      inset 1px 0 0 rgba(255, 255, 255, 0.06), inset -1px 0 0 rgba(255, 255, 255, 0.06),
+      inset 0 0 22px rgba(255, 255, 255, 0.035);
+    --drop-rim:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(255, 255, 255, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.45),
+      0 2px 6px -2px rgba(0, 0, 0, 0.5);
+    --light-a: #4f6dff;
+    --light-b: #c9733a;
+    --light-c: #23a37c;
+    --light-strength: 0.36;
+    --blur: blur(14px) saturate(180%) brightness(0.92);
+  }
+}
+/*
+ * Drops: a key is as round as its height allows. Only keys: tabs, job rows, links and the other buttons that are
+ * really rows or words keep their own shape (a tab's underline would bend with the corner).
+ */
+html[data-look='liquid']:not([data-fx='off'])
+  :is(button, .btn):not(.quiet, .linklike, .job, .pick, .sort, .x, .tool, .more, .pastopen, [role='tab']):not(
+    .tabs button,
+    .kinds button
+  ),
+html[data-look='liquid']:not([data-fx='off']) :is(select:not(.tabs select), .seg) {
+  border-radius: 16px;
+}
+html[data-look='liquid']:not([data-fx='off']) .seg button {
+  border-radius: 14px;
+}
+html[data-look='liquid']:not([data-fx='off'])
+  :is(
+    input[type='text'],
+    input[type='number'],
+    input[type='password'],
+    input[type='url'],
+    input[type='search'],
+    input[type='date']
+  ) {
+  border-radius: 16px;
+}
+/*
+ * A text box clips its text to its own corners, so a tall one stays only slightly round (wider corners shave the first
+ * letter of its top and bottom lines), and the frameless one inside the chat box stays square.
+ */
+html[data-look='liquid']:not([data-fx='off']) textarea {
+  border-radius: 12px;
+}
+html[data-look='liquid']:not([data-fx='off']) .composer textarea {
+  border-radius: 0;
+}
+/* Concentric with the sidebar: its 26px corner minus the 10px gap to its keys. */
+html[data-look='liquid']:not([data-fx='off']) .rail a,
+html[data-look='liquid']:not([data-fx='off']) .rail > .drops i {
+  border-radius: 16px;
+}
+html[data-look='liquid']:not([data-fx='off']) .kinds button {
+  border-radius: 18px;
+}
+html[data-look='liquid']:not([data-fx='off']) .rail .tabbar > :is(a, .more) {
+  border-radius: 999px;
+}
+/*
+ * A key is a drop of glass: its own bright edge and a small shadow under it. Not inside a band (title bar, filters,
+ * the bar over a job, a foot line): the band is the glass there, and glass on glass only muddies it, so a key on a
+ * band is a plain fill (below).
+ */
+html[data-look='liquid']:not([data-fx='off'])
+  :is(button, .btn):not(.quiet, .linklike, .job, .pick, .sort, .x, .tool, .more, .pastopen, [role='tab']):not(
+    .seg button,
+    .tabs button,
+    .kinds button,
+    :is(.panehead, .filters, .detailpane .bar, .savebar, .workfoot) *
+  ),
+html[data-look='liquid']:not([data-fx='off'])
+  select:not(.tabs select, :is(.panehead, .filters, .detailpane .bar, .savebar, .workfoot) *),
+html[data-look='liquid']:not([data-fx='off']) .seg button[aria-pressed='true'] {
+  box-shadow: var(--drop-rim);
+}
+html[data-look='liquid']:not([data-fx='off'])
+  :is(.panehead, .filters, .detailpane .bar, .savebar, .workfoot)
+  :is(button, .btn, select, input, .seg) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-look='liquid']:not([data-fx='off']) .seg[data-slide] > button[aria-pressed='true'] {
+  box-shadow: none;
+}
+html[data-look='liquid']:not([data-fx='off']) .rail:not([data-slide]) a[aria-current='page'],
+html[data-look='liquid']:not([data-fx='off']) .rail a.searchstatus {
+  box-shadow: var(--drop-rim);
+}
+/*
+ * The moving key is two drops of glass. The lead jumps ahead on a spring; the trail lets go a moment later, thins and
+ * is pulled after it. The filters in index.html melt the two into one shape, so the key stretches, pinches off and
+ * flows back together like water touching water, and tint that shape as glass. They read only the drops' outline, so
+ * the drops themselves are plain solid shapes here.
+ */
+html[data-look='liquid']:not([data-fx='off']) .drops {
+  filter: url(#drops-light);
+}
+@media (prefers-color-scheme: dark) {
+  html[data-look='liquid']:not([data-fx='off']):not([data-theme='light']) .drops {
+    filter: url(#drops-dark);
+  }
+}
+html[data-look='liquid']:not([data-fx='off']) .drops i {
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: none;
+}
+html[data-look='liquid']:not([data-fx='off']) .drops .trail {
+  display: block;
+}
+html[data-look='liquid']:not([data-fx='off']) [data-slide='ready'] > .drops .trail {
+  transition:
+    translate 0.62s cubic-bezier(0.62, 0, 0.22, 1) 0.05s,
+    width 0.62s cubic-bezier(0.62, 0, 0.22, 1) 0.05s,
+    height 0.3s ease-out;
+}
+/*
+ * Touching a control lifts its key into glass at once: it swells and clears under the finger and stays lifted while
+ * held, then slides and settles when let go (Apple: a control's thumb "transforms into Liquid Glass during interaction").
+ */
+html[data-look='liquid']:not([data-fx='off']) [data-slide='ready'] > .drops .lead {
+  transition:
+    translate 0.52s cubic-bezier(0.34, 1.42, 0.5, 1),
+    width 0.52s cubic-bezier(0.34, 1.42, 0.5, 1),
+    height 0.3s ease-out,
+    scale 0.36s cubic-bezier(0.34, 1.5, 0.5, 1);
+}
+html[data-look='liquid']:not([data-fx='off']) .drops {
+  transition: opacity 0.25s ease-out;
+}
+html[data-look='liquid']:not([data-fx='off']) [data-slide]:has(> :is(button, a, select):active) > .drops .lead {
+  scale: var(--swell, 1.16 1.14);
+}
+html[data-look='liquid']:not([data-fx='off']) [data-slide]:has(> :is(button, a, select):active) > .drops {
+  opacity: 0.62;
+}
+html[data-look='liquid']:not([data-fx='off']) .moving > .drops .lead {
+  animation-name: swell;
+}
+html[data-look='liquid']:not([data-fx='off']) .moving > .drops .trail {
+  animation: pinch 0.66s cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+/* While it travels the glass is clearer, as a lens lifted off the track. */
+html[data-look='liquid']:not([data-fx='off']) .moving > .drops {
+  animation: clear 0.52s ease-out;
+}
+@keyframes swell {
+  30% {
+    scale: var(--swell, 1.16 1.14);
+  }
+  62% {
+    scale: var(--settle, 0.97 1.03);
+  }
+}
+@keyframes pinch {
+  45% {
+    scale: 0.5 0.62;
+  }
+}
+@keyframes clear {
+  30% {
+    opacity: 0.62;
+  }
+}
+html[data-look='liquid']:not([data-fx='off']) .kinds > .drops i {
+  border-radius: 18px;
+}
+html[data-look='liquid']:not([data-fx='off']) .kinds[data-slide] > button[aria-pressed='true'] {
+  border-color: transparent;
+  box-shadow: none;
+}
+/* Tabs become a capsule track, like a Liquid Glass picker, with the drop under the chosen one. */
+html[data-look='liquid']:not([data-fx='off']) .tabs {
+  --swell: 1.14 1.12;
+  --settle: 0.97 1.03;
+  gap: 2px;
+  padding: 3px;
+  border-bottom: 0;
+  border-radius: 999px;
+  background: var(--track);
+}
+html[data-look='liquid']:not([data-fx='off']) .tabs button {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 10px;
+  border-bottom: 0;
+  border-radius: 999px;
+}
+html[data-look='liquid']:not([data-fx='off']) .tabs select {
+  min-width: 0;
+  border-radius: 999px;
+  padding-inline: 8px 0;
+}
+html[data-look='liquid']:not([data-fx='off']) .tabs > .drops i {
+  height: var(--pick-h);
+  translate: var(--pick-x) var(--pick-y);
+  border-radius: 999px;
+}
+html[data-look='liquid']:not([data-fx='off']) .tabs button[aria-selected='true'] {
+  text-shadow: none;
+}
+/*
+ * Touching glass: a key swells a little under the finger and bounces back when let go, and it lights up from the
+ * point touched outward (js/press-light.js gives the point). Keys inside a choice group are left to their moving key.
+ */
+@property --glow {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+html[data-look='liquid']:not([data-fx='off']) button:active:not(:disabled, .job, .pick, [role='tab'], .sort, .linklike),
+html[data-look='liquid']:not([data-fx='off']) .btn:active {
+  transform: scale(1.045);
+}
+html[data-look='liquid']:not([data-fx='off'])
+  :is(
+    button:not(:disabled, .job, .pick, [role='tab'], .sort, .linklike, .seg button, .kinds button, .tabbar > *),
+    .btn
+  ):active {
+  background-image: radial-gradient(
+    circle at var(--tx, 50%) var(--ty, 50%),
+    rgba(255, 255, 255, 0.32),
+    rgba(255, 255, 255, 0.08) calc(var(--glow) * 0.6),
+    transparent var(--glow)
+  );
+  animation: touchglow 0.55s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@keyframes touchglow {
+  from {
+    --glow: 8px;
+  }
+  to {
+    --glow: 160px;
+  }
+}
+/*
+ * A menu is its control turned into a bigger piece of glass: it opens out of the select's own rectangle (measured by
+ * js/select-menu.js) on a spring, its choices appearing as it grows, and closes back into it. Nothing fades as a
+ * whole; the glass only changes shape.
+ */
+html[data-look='liquid'][data-fx='full'] .selectmenu {
+  animation: bloom 0.46s cubic-bezier(0.34, 1.3, 0.5, 1) backwards;
+}
+html[data-look='liquid'][data-fx='full'] .selectmenu > .choice {
+  animation: fadein 0.22s ease-out 0.1s backwards;
+}
+html[data-look='liquid'][data-fx='full'] .selectmenu.closing {
+  pointer-events: none;
+  animation: wilt 0.26s cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+html[data-look='liquid'][data-fx='full'] .selectmenu.closing > .choice {
+  animation: fadeout 0.12s ease-in forwards;
+}
+@keyframes bloom {
+  from {
+    clip-path: inset(var(--from-top) var(--from-right) var(--from-bottom) var(--from-left) round 14px);
+    translate: 0 var(--from-shift);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 14px);
+    translate: 0 0;
+  }
+}
+@keyframes wilt {
+  from {
+    clip-path: inset(0 0 0 0 round 14px);
+    translate: 0 0;
+  }
+  to {
+    clip-path: inset(var(--from-top) var(--from-right) var(--from-bottom) var(--from-left) round 14px);
+    translate: 0 var(--from-shift);
+  }
+}
+@keyframes fadeout {
+  to {
+    opacity: 0;
+  }
+}
+/*
+ * A check box is a switch: a capsule that fills with blue, and a round glass thumb that stretches while it is pressed
+ * and slides across with a spring.
+ */
+html[data-look='liquid']:not([data-fx='off']) input[type='checkbox'] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--track);
+  box-shadow: inset 0 0 0 0.5px var(--edge-dim);
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color 0.25s ease-out;
+}
+html[data-look='liquid']:not([data-fx='off']) input[type='checkbox']::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.25),
+    0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  transition:
+    translate 0.42s cubic-bezier(0.34, 1.42, 0.5, 1),
+    width 0.3s cubic-bezier(0.34, 1.3, 0.5, 1),
+    background-color 0.2s ease-out,
+    scale 0.3s var(--spring);
+}
+html[data-look='liquid']:not([data-fx='off']) input[type='checkbox']:checked {
+  background: var(--cobalt);
+}
+html[data-look='liquid']:not([data-fx='off']) input[type='checkbox']:checked::before {
+  translate: 16px 0;
+}
+html[data-look='liquid']:not([data-fx='off']) input[type='checkbox']:active:not(:disabled)::before {
+  width: 24px;
+  scale: 1.12;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.85),
+    0 2px 8px rgba(0, 0, 0, 0.25);
+}
+html[data-look='liquid']:not([data-fx='off']) input[type='checkbox']:checked:active:not(:disabled)::before {
+  translate: 10px 0;
+}
+html[data-look='liquid']:not([data-fx='off']) input[type='checkbox']:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+html[data-look='liquid']:not([data-fx='off']) input[type='checkbox']:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--cobalt) 60%, transparent);
+  outline-offset: 2px;
+}
+html[data-look='liquid'][data-fx='calm'] :is(.selectmenu, input[type='checkbox'], input[type='checkbox']::before) {
+  animation: none;
+  transition: none;
+}
+/*
+ * The edge is a lens: light gathers on the top-left and bottom-right corners and thins out along the sides. It is the
+ * border itself, drawn as a gradient under a see-through fill, so it never adds width.
+ */
+html[data-look='liquid']:not([data-fx='off']) {
+  --lens: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.98),
+    rgba(255, 255, 255, 0.4) 28%,
+    rgba(255, 255, 255, 0.22) 62%,
+    rgba(255, 255, 255, 0.85)
+  );
+}
+@media (prefers-color-scheme: dark) {
+  html[data-look='liquid']:not([data-fx='off']):not([data-theme='light']) {
+    --lens: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.34),
+      rgba(255, 255, 255, 0.07) 28%,
+      rgba(255, 255, 255, 0.04) 62%,
+      rgba(255, 255, 255, 0.22)
+    );
+    --light-strength: 0.42;
+  }
+}
+/*
+ * Glass is for what floats over the content: the menu, the bars, menus and controls. The content itself (pages, cards,
+ * lists) is plain, as in Apple's design: opaque grouped surfaces with no blur, no lit edge and no shadow, so the glass
+ * above them reads as a separate layer. The light behind the app still shows between cards and through the menu.
+ */
+html[data-look='liquid']:not([data-fx='off']) {
+  --plain-page: #f2f3f8;
+  --plain-card: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-look='liquid']:not([data-fx='off']):not([data-theme='light']) {
+    --plain-page: #101219;
+    --plain-card: #1a1c25;
+  }
+}
+html[data-look='liquid']:not([data-fx='off'])
+  :is(section.block, .launch-group, .page > .empty, .page > .notice, .page > .card, .steps:not(.apply) > li, .addjob) {
+  border-color: transparent;
+  background: var(--plain-card);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-look='liquid']:not([data-fx='off'])
+  :is(.page:has(> .workspace), .page:has(> .matches), .page:has(> .studio)) {
+  box-shadow: none;
+}
+html[data-look='liquid']:not([data-fx='off'])
+  :is(.page:has(> .workspace), .page:has(> .matches), .page:has(> .studio))::before {
+  border-color: transparent;
+  background: var(--plain-page);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* The glass that floats keeps its lit edge, drawn by the lens. */
+html[data-look='liquid']:not([data-fx='off']) :is(.rail, .selectmenu) {
+  border-color: transparent;
+}
+html[data-look='liquid']:not([data-fx='off']) :is(.rail, .selectmenu)::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--lens);
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+/* The sidebar cards keep their blue ring (current page, search running) on top of the drop's edge. */
+html[data-look='liquid']:not([data-fx='off']) .rail a.searchstatus:is([aria-current='page'], .running) {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--cobalt) 34%, transparent),
+    var(--drop-rim);
+}
+/*
+ * Apple's typeface where there is one (San Francisco on a Mac or iPhone); everywhere else Inter, the closest open match,
+ * which ships with the app (fonts/, SIL Open Font License) so every browser has it. The browser only loads the file
+ * when this look is on. Headings are drawn a little tighter, as Apple sets them.
+ */
+@font-face {
+  font-family: 'Inter App';
+  src:
+    local('Inter'),
+    url('fonts/Inter.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+html[data-look='liquid']:not([data-fx='off']) {
+  --sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter App', 'Segoe UI Variable Text', system-ui, sans-serif;
+  --display:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter App', 'Segoe UI Variable Display', system-ui, sans-serif;
+  font-optical-sizing: auto;
+}
+html[data-look='liquid']:not([data-fx='off']) :is(h1, h2, h3) {
+  letter-spacing: -0.015em;
+}
+html[data-look='liquid']:not([data-fx='off']) h1 {
+  letter-spacing: -0.022em;
+}
+/*
+ * Every corner in this look is a squircle, Apple's continuous corner: the curve eases out of the straight side instead
+ * of meeting it as a quarter circle. All of them, capsules and dots included, so no plain round corner sits next to
+ * one. Corners of things inside things are concentric: the inner radius is the outer one minus the gap between them.
+ * A browser without corner-shape keeps the round corners, which then match each other just as well.
+ */
+html[data-look='liquid']:not([data-fx='off']) :is(*, *::before, *::after) {
+  corner-shape: squircle;
+}
+/* Phones: tabs scroll sideways inside their capsule instead of squeezing their counts into the next one. */
+@media (max-width: 800px) {
+  html[data-look='liquid']:not([data-fx='off']) .tabs > :is(button, select) {
+    flex: none;
+  }
+  html[data-look='liquid']:not([data-fx='off']) .tabs button {
+    flex: none;
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+}
+/*
+ * Phones: scrolling down, the bar gives the page the room and shrinks to the tab you are on, a small capsule in the
+ * corner; scrolling up or touching it brings the whole bar back (js/app.js sets .mini). Both ways on a spring.
+ */
+@media (max-width: 800px) {
+  html[data-look='liquid']:not([data-fx='off']) .rail:not(.open) {
+    transition: right 0.5s cubic-bezier(0.34, 1.25, 0.5, 1);
+  }
+  html[data-look='liquid']:not([data-fx='off']) .rail.mini:not(.open) {
+    right: calc(100% - 66px);
+  }
+  html[data-look='liquid']:not([data-fx='off']) .rail.mini:not(.open) .tabbar {
+    gap: 0;
+    overflow: hidden;
+  }
+  html[data-look='liquid']:not([data-fx='off']) .tabbar > :is(a, .more) {
+    transition:
+      flex-basis 0.42s cubic-bezier(0.34, 1.25, 0.5, 1),
+      padding 0.42s cubic-bezier(0.34, 1.25, 0.5, 1),
+      opacity 0.2s ease-out,
+      color 0.16s ease-out;
+  }
+  html[data-look='liquid']:not([data-fx='off']) .rail.mini:not(.open) .tabbar > :not(.drops) {
+    flex: 0 0 0;
+    padding: 0;
+    border-width: 0;
+    min-width: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+  html[data-look='liquid']:not([data-fx='off'])
+    .rail.mini:not(.open)
+    .tabbar
+    > :is(a[aria-current='page'], .more.here) {
+    flex: 0 0 44px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  html[data-look='liquid']:not([data-fx='off'])
+    .rail.mini:not(.open)
+    .tabbar
+    > :is(a[aria-current='page'], .more.here)
+    span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  html[data-look='liquid'][data-fx='calm'] :is(.rail, .tabbar > *) {
+    transition: none;
+  }
+}
+
+/*
+ * Round never meets straight. In Apple's lists the chosen or hovered row is a rounded fill set in from the sides,
+ * the lines between rows are set in as well and step aside around it, and the chosen row is marked by its fill alone.
+ */
+html[data-look='liquid']:not([data-fx='off']) .jobs {
+  border-top: 0;
+  padding: 4px 0;
+}
+html[data-look='liquid']:not([data-fx='off']) :is(.jobs > li > .job, .targetrow) {
+  width: calc(100% - 16px);
+  margin-inline: 8px;
+  border-bottom: 0;
+  border-radius: 14px;
+  box-shadow: none;
+}
+html[data-look='liquid']:not([data-fx='off']) .jobs > li > .job {
+  padding-left: 10px;
+}
+html[data-look='liquid']:not([data-fx='off']) .targetrow .pick {
+  padding: 12px 12px 11px;
+  border-radius: inherit;
+}
+html[data-look='liquid']:not([data-fx='off']) .targetrow .toggle {
+  right: 6px;
+}
+html[data-look='liquid']:not([data-fx='off']) :is(.jobs > li, .targetrow) {
+  position: relative;
+}
+html[data-look='liquid']:not([data-fx='off']) :is(.jobs > li + li, .targetrow + .targetrow)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 20px;
+  height: 1px;
+  background: var(--rule);
+  pointer-events: none;
+}
+html[data-look='liquid']:not([data-fx='off'])
+  :is(
+    .jobs > li:is(:hover, :has(> [aria-current='true'])) + li,
+    .jobs > li + li:is(:hover, :has(> [aria-current='true'])),
+    .targetrow:is(:hover, [aria-current='true']) + .targetrow,
+    .targetrow + .targetrow:is(:hover, [aria-current='true'])
+  )::before {
+  opacity: 0;
+}
+
+/*
+ * A row of tabs under a title is a capsule that floats in the bar with the same room on every side, so its round
+ * key never touches the bar's straight edge. What scrolls passes under it, as under Apple's floating controls.
+ */
+html[data-look='liquid']:not([data-fx='off']) .workbody > .tabs {
+  align-self: flex-start;
+  max-width: calc(100% - 40px);
+  margin: 8px 20px;
+  padding: 3px;
+  overflow: visible;
+  border-radius: 999px;
+  background: var(--track);
+  box-shadow: none;
+}
+html[data-look='liquid']:not([data-fx='off']) .workbody > .tabs button {
+  height: 32px;
+  padding: 0 14px;
+}
+html[data-look='liquid']:not([data-fx='off']) .workbody > .tabs::before {
+  border-radius: inherit;
+  box-shadow: none;
+}
+@media (min-width: 801px) {
+  html[data-look='liquid']:not([data-fx='off']) .workbody:not(:has(> .workalert:not(:empty))) > .tabs {
+    margin-bottom: -46px;
+  }
+}
+@media (max-width: 800px) {
+  html[data-look='liquid']:not([data-fx='off']) .workbody > .tabs {
+    top: 68px;
+    max-width: calc(100% - 32px);
+    margin-inline: 16px;
+    overflow-x: auto;
+  }
+  html[data-look='liquid']:not([data-fx='off']) .workbody > .tabs button {
+    height: 36px;
+    flex: none;
+  }
+}
+
+/* Shrunk to one tab, the bar is a true circle, as Apple's, and so is the fill of the tab inside it. */
+@media (max-width: 800px) {
+  html[data-look='liquid']:not([data-fx='off']) .rail.mini:not(.open),
+  html[data-look='liquid']:not([data-fx='off']) .rail.mini:not(.open) :is(.tabbar > *, .drops i),
+  html[data-look='liquid']:not([data-fx='off']) .rail.mini:not(.open)::before,
+  html[data-look='liquid']:not([data-fx='off']) .rail.mini:not(.open)::after {
+    corner-shape: round;
   }
 }

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Practice form: add a block per past job</title>
+    <link rel="stylesheet" href="practice.css" />
+    <style>
+      .apply-field-extra {
+        position: absolute;
+        left: -9999px;
+      }
+      li.experience {
+        list-style: none;
+        border: 1px solid #ccc;
+        padding: 8px;
+        margin: 8px 0;
+      }
+      li.experience input,
+      li.experience textarea {
+        display: block;
+        margin: 4px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Practice form: add a block per past job</h1>
+    <p class="note">
+      Built like Breezy HR's forms: headings instead of labels, and past jobs and studies added one at a time. Nothing
+      here is sent.
+    </p>
+    <form id="form" novalidate>
+      <div class="section">
+        <div class="section-header"><h2>Datos Personales</h2></div>
+        <h3><span>Nombre completo</span><span class="required">*</span></h3>
+        <input type="text" name="cName" ng-model="candidate.name" placeholder="Nombre completo" />
+        <div class="form-divider"></div>
+        <h3><span>Dirección de correo electrónico</span><span class="required">*</span></h3>
+        <input
+          type="email"
+          name="cEmail"
+          ng-model="candidate.email_address"
+          placeholder="Dirección de correo electrónico"
+        />
+        <div class="form-divider"></div>
+        <h3><span>Número de teléfono</span><span class="required">*</span></h3>
+        <input type="text" name="cPhoneNumber" ng-model="candidate.phone_number" placeholder="Número de teléfono" />
+      </div>
+      <div class="section">
+        <div class="section-header"><h2>Experiencia</h2></div>
+        <h3>Historial de trabajo</h3>
+        <ul id="jobs"></ul>
+        <a href="#" id="addJob" ng-click="e.preventDefault(); addPosition()">Añadir Posición</a>
+        <h3>Educación</h3>
+        <ul id="schools"></ul>
+        <a href="#" id="addSchool" ng-click="e.preventDefault(); addEducation()">Añadir Educación</a>
+        <h3>Experiencia Resumen</h3>
+        <textarea name="cSummary" id="summary"></textarea>
+      </div>
+      <!-- A trap for bots: must stay empty. -->
+      <div class="apply-field-extra">
+        <label for="hp_1">Leave this empty</label>
+        <input id="hp_1" name="hp_1" type="text" />
+      </div>
+      <ul>
+        <li class="question" ng-repeat="question in section.questions">
+          <div>
+            <h3><span>What is your English level?</span><span class="required">*</span></h3>
+            <input type="text" name="section_1_question_0" id="english" ng-model="question.response" />
+          </div>
+        </li>
+      </ul>
+      <button type="submit">Enviar solicitud</button>
+    </form>
+    <script src="repeat.js"></script>
+  </body>
+</html>

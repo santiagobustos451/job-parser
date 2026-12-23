@@ -59,7 +59,7 @@ function keyForm(showClaude) {
   );
   const address = h('input', { type: 'url', placeholder: 'https://…/v1' });
   const addressField = h('label', { class: 'field' }, h('span', null, t('API address')), address);
-  const key = h('input', { type: 'password', autocomplete: 'off', required: true });
+  const key = h('input', { type: 'password', autocomplete: 'new-password', required: true });
   const model = h('input', { type: 'text', autocomplete: 'off', spellcheck: false, required: true });
   const keyHelp = h('span', { class: 'help' });
   const modelHelp = h('span', { class: 'help' });

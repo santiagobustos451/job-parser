@@ -44,7 +44,7 @@ export type HistoryAnswer =
 const GROUPS: [Group, RegExp][] = [
   [
     'experience',
-    /^(posts?|jobs?|experiences?|experiencias?|employments?|works?|trabajos?|empleos?)$/,
+    /^(posts?|jobs?|experiences?|experiencias?|employments?|works?|trabajos?|empleos?|positions?|history|historial)$/,
   ],
   [
     'education',
@@ -183,7 +183,7 @@ function entriesOf(cv: MasterProfile, group: Group): Entry[] {
 const ORGANIZATION =
   /\b(company|organi[sz]ation|employer|empresa|empleador|compania|institu\w+|intitu\w+|school|university|universidad|escuela)\b/;
 const TITLE =
-  /\b(title|titulo|role|job|puesto|position|cargo|degree|carrera|language|idioma)\b/;
+  /\b(title|titulo|role|job|puesto|position|cargo|degree|carrera|study|language|idioma)\b/;
 /** Fields that name the company or job without being it. */
 const NOT_NAME =
   /\b(type|tipo|industr\w+|area|sub ?area|seniority|jerarquia|level|nivel|status|estado|size|date|fecha|month|year|country|pais|location|descri\w+|actual|current\w*)\b/;
@@ -309,6 +309,15 @@ export function historyAnswer(
       ? { left: 'still going on: tick it yourself' }
       : 'skip';
   }
+  // A whole date in one box (type "date"): the first of the month the CV gives.
+  if (field.kind === 'date' && (isStart(part) || isEnd(part))) {
+    const whole = isStart(part) ? entry.start : entry.end;
+    if (whole === null) return 'skip';
+    const [year, month] = whole.split('-');
+    return month
+      ? { value: `${year}-${month}-01`, check: false }
+      : { left: 'your CV only has the year', hint: year! };
+  }
   const date = dateOf(part, entry);
   if (date) {
     if (date.date === null) return 'skip';
@@ -320,7 +329,7 @@ export function historyAnswer(
   }
   if (/\b(country|pais)\b/.test(asks)) return { value: home, check: true };
   if (
-    /\b(descri\w+|responsib\w+|responsabilidades|tareas|duties|funciones)\b/.test(
+    /\b(descri\w+|responsib\w+|responsabilidades|tareas|duties|funciones|summary|resumen)\b/.test(
       asks,
     )
   ) {

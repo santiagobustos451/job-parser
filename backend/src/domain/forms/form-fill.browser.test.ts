@@ -675,3 +675,91 @@ test(
     await page.close();
   },
 );
+
+test(
+  'filler: adds a block per past job and study with the form’s own buttons, as Breezy’s forms want',
+  { skip },
+  async () => {
+    const blockCv = {
+      ...cv,
+      experience: [
+        {
+          ...cv.experience[0]!,
+          organization: 'First Example',
+          role: 'Lead',
+          startDate: '2023-03',
+          endDate: null,
+        },
+        {
+          ...cv.experience[0]!,
+          organization: 'Second Example',
+          role: 'Tester',
+          startDate: '2021-07',
+          endDate: '2022-12',
+        },
+      ],
+      education: [
+        {
+          ...cv.education[0]!,
+          institution: 'Example U',
+          title: 'BSc',
+          startDate: '2015-03',
+          endDate: '2019-12',
+        },
+      ],
+    };
+    const { page, sent, fill } = await open('repeat', (message) => {
+      const { fields = [], filled } = message as Sent & {
+        filled?: FilledField[];
+      };
+      if (message.type === 'form-match') {
+        return {
+          ok: true,
+          reusable: [],
+          ...matchForm(fields, blockCv, answers, null, null, filled),
+        };
+      }
+      return null;
+    });
+    await fill();
+    const at = (list: string, n: number, model: string) =>
+      page
+        .locator(`#${list} > li:nth-child(${n}) [ng-model$=".${model}"]`)
+        .inputValue();
+
+    assert.equal(await page.locator('#jobs > li').count(), 2);
+    assert.equal(await page.locator('#schools > li').count(), 1);
+    assert.equal(await at('jobs', 1, 'company_name'), 'First Example');
+    assert.equal(await at('jobs', 1, 'title'), 'Lead');
+    assert.equal(await at('jobs', 1, 'date_start'), '2023-03-01');
+    // Still going on: the end stays empty.
+    assert.equal(await at('jobs', 1, 'date_end'), '');
+    assert.equal(await at('jobs', 2, 'company_name'), 'Second Example');
+    assert.equal(await at('jobs', 2, 'date_start'), '2021-07-01');
+    assert.equal(await at('jobs', 2, 'date_end'), '2022-12-01');
+    assert.equal(await at('schools', 1, 'school_name'), 'Example U');
+    assert.equal(await at('schools', 1, 'field_of_study'), 'BSc');
+    assert.equal(await at('schools', 1, 'date_end'), '2019-12-01');
+
+    // Labels come from the heading or text just before each box, not the placeholder "Empresa".
+    const asked = sent
+      .filter((m) => m.type === 'form-match')
+      .flatMap((m) => m.fields ?? []);
+    const label = (name: string) => asked.find((f) => f.name === name)?.label;
+    assert.equal(label('cName'), 'Nombre completo');
+    assert.equal(label('work_history.0.date_start'), 'Fecha de inicio');
+    assert.equal(label('education.0.date_end'), 'Fecha de finalización');
+
+    // A job's summary is an open question for the writing model; the trap stays empty; nothing was sent.
+    await page.getByText('Resumen · First Example').waitFor();
+    assert.equal(await value(page, 'hp_1'), '');
+    assert.equal(
+      await page.evaluate('document.body.dataset.sent ?? null'),
+      null,
+    );
+    await page
+      .getByText('Added 3 blocks for your past jobs and studies')
+      .waitFor();
+    await page.close();
+  },
+);

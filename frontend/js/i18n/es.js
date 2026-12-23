@@ -957,6 +957,9 @@ export const es = {
   'Visual effects': 'Efectos visuales',
   'The language of the app. It does not change which jobs are searched or how they are matched.':
     'El idioma de la app. No cambia qué empleos se buscan ni cómo se comparan.',
+  Look: 'Aspecto',
+  'Frosted glass': 'Vidrio esmerilado',
+  'Liquid glass': 'Vidrio líquido',
   'Glass, light and motion': 'Vidrio, luz y movimiento',
   'Glass, nothing moves': 'Vidrio, nada se mueve',
   'Plain: no blur or light (lightest on the computer)':
@@ -1864,4 +1867,51 @@ export const es = {
   'Takes your English level, links and country from your profile. Pay, start date and papers stay yours.':
     'Toma de tu perfil tu nivel de inglés, tus enlaces y tu país. El sueldo, la fecha de inicio y los papeles quedan para ti.',
   '{n} questions for your field added.': ['{n} pregunta de tu área agregada.', '{n} preguntas de tu área agregadas.'],
+  'Backups saved': 'Copias de seguridad guardadas',
+  'For example E:\\Backups\\jobs or /media/usb/jobs': 'Por ejemplo E:\\Copias\\empleos o /media/usb/empleos',
+  'No backup made yet.': 'Todavía no se hizo ninguna copia.',
+  'The last backup failed ({when}): {error}': 'La última copia falló ({when}): {error}',
+  'Last backup: {when}, {file}': 'Última copia: {when}, {file}',
+  'Database backed up.': 'Copia de la base de datos hecha.',
+  Backups: 'Copias de seguridad',
+  'A copy of everything the app keeps (jobs, ratings, profile, settings), saved after a search at most once a day. Pick a folder on another drive, a USB stick or a synced cloud folder.':
+    'Una copia de todo lo que guarda la app (empleos, calificaciones, perfil, ajustes), hecha después de una búsqueda, como mucho una vez por día. Elige una carpeta en otro disco, un pendrive o una carpeta sincronizada en la nube.',
+  'Backup folder': 'Carpeta de copias',
+  'Copies to keep': 'Copias a conservar',
+  'Older copies in that folder are removed. Other files there are left alone.':
+    'Las copias más viejas de esa carpeta se borran. Los demás archivos no se tocan.',
+  'Back up now': 'Hacer una copia ahora',
+  'To go back to a copy: quit the app, put the copy in its data folder in place of jobs.db (named jobs.db), and delete jobs.db-wal and jobs.db-shm if they are there.':
+    'Para volver a una copia: cierra la app, pon la copia en su carpeta de datos en lugar de jobs.db (con el nombre jobs.db) y borra jobs.db-wal y jobs.db-shm si están.',
+  'That code is not right. Look again in Settings on the computer.':
+    'Ese código no es correcto. Míralo otra vez en Configuración, en la computadora.',
+  'Too many wrong codes. Wait ten minutes and try again.':
+    'Demasiados códigos equivocados. Espera diez minutos y vuelve a intentarlo.',
+  'This can only be changed on the computer the app runs on.':
+    'Esto solo se puede cambiar en la computadora donde corre la app.',
+  'Open the app': 'Abrir la app',
+  'Open the app on this device': 'Abrir la app en este dispositivo',
+  'Type the pairing code shown on the computer, in Settings under Other devices. This device then stays signed in.':
+    'Escribe el código de vinculación que aparece en la computadora, en Configuración, en Otros dispositivos. Después este dispositivo queda conectado.',
+  'Pairing code': 'Código de vinculación',
+  'You are on another device. These can only be changed on the computer itself.':
+    'Estás en otro dispositivo. Esto solo se puede cambiar en la computadora misma.',
+  'Make a new code? Every device signed in now has to type the new one.':
+    '¿Hacer un código nuevo? Cada dispositivo conectado tendrá que escribir el nuevo.',
+  'New code made. Other devices were signed out.': 'Código nuevo creado. Los otros dispositivos se desconectaron.',
+  'Open on the other device': 'Abre en el otro dispositivo',
+  'This computer is not connected to a network right now.': 'Esta computadora no está conectada a una red ahora.',
+  'Typed once on each device, which then stays signed in.':
+    'Se escribe una vez en cada dispositivo, que después queda conectado.',
+  'Signed in: {devices}': 'Conectados: {devices}',
+  'No device signed in yet.': 'Todavía no hay dispositivos conectados.',
+  'New code': 'Código nuevo',
+  'Let devices on my network open the app': 'Dejar que los dispositivos de mi red abran la app',
+  Port: 'Puerto',
+  'The first time, Windows may ask whether Node.js can use the network: allow it on private networks.':
+    'La primera vez, Windows puede preguntar si Node.js puede usar la red: permítelo en redes privadas.',
+  'Other devices': 'Otros dispositivos',
+  'Open the app from your phone or another computer on the same network, while it runs here. Turn it on only on a network you trust, like your home Wi-Fi: what the app shows travels over it without its own encryption.':
+    'Abre la app desde tu celular u otra computadora en la misma red, mientras corre aquí. Actívalo solo en una red de confianza, como el Wi-Fi de tu casa: lo que muestra la app viaja por ella sin cifrado propio.',
+  'Only jobs in {country}': 'Solo empleos en {country}',
 };

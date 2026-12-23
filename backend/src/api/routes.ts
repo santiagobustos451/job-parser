@@ -27,7 +27,8 @@ import {
   readFirstDraft,
   readMaterial,
 } from '../runs/profile-build.ts';
-import { COUNTRIES, findCountry } from '../domain/countries.ts';
+import { COUNTRIES, findCountry, inHomeCountry } from '../domain/countries.ts';
+import type { StoredJob } from '../jobs/types.ts';
 import { launchLinks } from '../domain/launchpad.ts';
 import {
   browserAvailability,
@@ -43,6 +44,13 @@ import {
   prefillAnswers,
 } from '../domain/forms/prefill.ts';
 import { getSearchRun, listSearchRuns } from '../db/repos/searches.ts';
+import { backupNow, checkBackupFolder } from '../db/backup.ts';
+import {
+  applyNetwork,
+  networkAddresses,
+  pairingCode,
+  resetPairing,
+} from './network.ts';
 import {
   getClaudePath,
   getSettings,
@@ -51,6 +59,11 @@ import {
   setNotifySettings,
   setPrivacySettings,
   setSearchSettings,
+  setBackupSettings,
+  getLastBackup,
+  getNetworkSettings,
+  setNetworkSettings,
+  getPairedDevices,
   getLearnedWeights,
   chosenCountry,
   getFormAnswers,
@@ -76,7 +89,13 @@ import {
   listTargets,
   updateTarget,
 } from '../db/repos/targets.ts';
-import { claudeAt, findClaude, isClaudeCode } from '../llm/claude-code.ts';
+import {
+  claudeAt,
+  claudeModels,
+  findClaude,
+  isClaudeCode,
+  updateClaude,
+} from '../llm/claude-code.ts';
 import { validateMasterProfile } from '../domain/cv/validate.ts';
 import { remoteEligibility } from '../domain/filters/eligibility.ts';
 import { findTelegramChat, sendTelegram } from '../notify/telegram.ts';
@@ -123,6 +142,8 @@ import { getLLM, providerFor, tryGetLLM } from '../llm/slots.ts';
 import {
   addModel,
   applySlots,
+  chooseClaude,
+  claudeInUse,
   findModel,
   removeModel,
   testModel,
@@ -140,6 +161,31 @@ import { route } from './http.ts';
 import type { Route } from './http.ts';
 
 type Obj = Record<string, unknown>;
+
+function claudeProgram(): string {
+  const path = findClaude(getClaudePath());
+  if (!path) {
+    throw new ApiError(
+      404,
+      'claude_not_found',
+      'Claude Code was not found on this computer',
+    );
+  }
+  return path;
+}
+
+async function offeredModels() {
+  try {
+    return await claudeModels(claudeProgram());
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(
+      502,
+      'claude_models_failed',
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
 
 /** The job the person described, for drafting a target from it. */
 function targetDescription(body: unknown): string {
@@ -271,6 +317,92 @@ function publicNotify(notify: NotifySettings) {
   };
 }
 
+/** Settings that run programs, write files or open the app to the network: only from the computer itself. */
+function localOnly(fromNetwork: boolean, what: string): void {
+  if (fromNetwork) {
+    throw new ApiError(
+      403,
+      'local_only',
+      `${what} can only be changed on the computer the app runs on`,
+    );
+  }
+}
+
+function parseNetworkSettings(value: unknown) {
+  const o = asObject(value, 'network');
+  const next = { ...getNetworkSettings() };
+  if (o.enabled !== undefined) {
+    if (typeof o.enabled !== 'boolean') {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        'network.enabled must be true or false',
+      );
+    }
+    next.enabled = o.enabled;
+  }
+  if (o.port !== undefined) {
+    const n = o.port;
+    if (
+      typeof n !== 'number' ||
+      !Number.isInteger(n) ||
+      n < 1024 ||
+      n > 65535
+    ) {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        'network.port must be an integer from 1024 to 65535',
+      );
+    }
+    next.port = n;
+  }
+  return next;
+}
+
+function networkResponse(fromNetwork: boolean) {
+  const network = getNetworkSettings();
+  return {
+    ...network,
+    addresses: networkAddresses(network.port),
+    devices: getPairedDevices().map(({ label, at }) => ({ label, at })),
+    /** Only shown on the computer: a paired device cannot read it to pair others. */
+    code: fromNetwork ? null : pairingCode(),
+    here: !fromNetwork,
+  };
+}
+
+function parseBackupSettings(value: unknown) {
+  const o = asObject(value, 'backup');
+  const next = { ...getSettings().backup };
+  if (o.folder !== undefined) {
+    if (typeof o.folder !== 'string') {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        'backup.folder must be a string',
+      );
+    }
+    try {
+      next.folder = checkBackupFolder(o.folder);
+    } catch (error) {
+      throw new ApiError(400, 'invalid_settings', (error as Error).message);
+    }
+  }
+  if (o.keep !== undefined) {
+    const n = o.keep;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 100) {
+      throw new ApiError(
+        400,
+        'invalid_settings',
+        'backup.keep must be an integer from 1 to 100',
+      );
+    }
+    next.keep = n;
+  }
+  return next;
+}
+
 function parseNotifySettings(value: unknown): NotifySettings {
   const o = asObject(value, 'notify');
   const next: NotifySettings = { ...getSettings().notify };
@@ -326,7 +458,7 @@ function requireToken(): string {
   return telegramToken;
 }
 
-async function settingsResponse() {
+async function settingsResponse(fromNetwork = false) {
   const settings = getSettings();
   const supportedPlatforms = await Promise.all(
     listSources().map(async (source) => {
@@ -351,6 +483,8 @@ async function settingsResponse() {
     browser: settings.browser,
     notify: publicNotify(settings.notify),
     privacy: settings.privacy,
+    backup: { ...settings.backup, last: getLastBackup() },
+    network: networkResponse(fromNetwork),
     supportedPlatforms,
     countries: COUNTRIES.map(({ name, code, currency }) => ({
       name,
@@ -542,10 +676,10 @@ export const routes: Route[] = [
   })),
 
   // Settings
-  route('GET', '/api/settings', async () => ({
-    body: await settingsResponse(),
+  route('GET', '/api/settings', async ({ fromNetwork }) => ({
+    body: await settingsResponse(fromNetwork),
   })),
-  route('PUT', '/api/settings', async ({ body }) => {
+  route('PUT', '/api/settings', async ({ body, fromNetwork }) => {
     const o = asObject(body);
     // Parse everything first so an invalid field changes nothing.
     const llm = o.llm === undefined ? {} : asObject(o.llm, 'llm');
@@ -556,6 +690,21 @@ export const routes: Route[] = [
     const notify =
       o.notify === undefined ? undefined : parseNotifySettings(o.notify);
     const privacy = o.privacy === undefined ? undefined : asObject(o.privacy);
+    const backup =
+      o.backup === undefined ? undefined : parseBackupSettings(o.backup);
+    const network =
+      o.network === undefined ? undefined : parseNetworkSettings(o.network);
+    const before = getSettings();
+    if (network !== undefined) localOnly(fromNetwork, 'Network access');
+    if (
+      browser !== undefined &&
+      browser.executablePath !== before.browser.executablePath
+    ) {
+      localOnly(fromNetwork, 'The browser program');
+    }
+    if (backup !== undefined && backup.folder !== before.backup.folder) {
+      localOnly(fromNetwork, 'The backup folder');
+    }
     if (
       privacy !== undefined &&
       typeof privacy.shareContactDetails !== 'boolean'
@@ -573,12 +722,54 @@ export const routes: Route[] = [
     if (search !== undefined) setSearchSettings(search);
     if (browser !== undefined) setBrowserSettings(browser);
     if (notify !== undefined) setNotifySettings(notify);
+    if (backup !== undefined) setBackupSettings(backup);
     if (privacy !== undefined) {
       setPrivacySettings({
         shareContactDetails: privacy.shareContactDetails === true,
       });
     }
-    return { body: await settingsResponse() };
+    if (network !== undefined) {
+      const was = getNetworkSettings();
+      setNetworkSettings(network);
+      try {
+        await applyNetwork();
+      } catch (error) {
+        setNetworkSettings(was);
+        await applyNetwork().catch(() => {});
+        const busy = (error as NodeJS.ErrnoException).code === 'EADDRINUSE';
+        throw new ApiError(
+          409,
+          'network_failed',
+          busy
+            ? `Port ${network.port} is already used by another program. Pick another one`
+            : `The app could not open to the network: ${(error as Error).message}`,
+        );
+      }
+    }
+    return { body: await settingsResponse(fromNetwork) };
+  }),
+
+  route('POST', '/api/network/reset', ({ fromNetwork }) => {
+    localOnly(fromNetwork, 'The pairing code');
+    resetPairing();
+    console.log('New pairing code: every device on the network was signed out');
+    return { body: networkResponse(false) };
+  }),
+
+  route('POST', '/api/backup', async () => {
+    if (!getSettings().backup.folder) {
+      throw new ApiError(
+        400,
+        'backup_no_folder',
+        'Choose a backup folder first',
+      );
+    }
+    try {
+      await backupNow();
+    } catch (error) {
+      throw new ApiError(500, 'backup_failed', (error as Error).message);
+    }
+    return { body: getLastBackup() };
   }),
 
   // Daily digest (Telegram)
@@ -641,7 +832,8 @@ export const routes: Route[] = [
       },
     };
   }),
-  route('PUT', '/api/claude-code', async ({ body }) => {
+  route('PUT', '/api/claude-code', async ({ body, fromNetwork }) => {
+    localOnly(fromNetwork, 'Where Claude Code is');
     const typed = asObject(body).path;
     if (typeof typed !== 'string' || typed.length > 1000) {
       throw new ApiError(400, 'invalid_body', 'path must be text');
@@ -658,6 +850,28 @@ export const routes: Route[] = [
     return {
       body: { found: true, path, windows: process.platform === 'win32' },
     };
+  }),
+  // The launcher's model choices: what the signed-in plan has right now.
+  route('GET', '/api/claude-code/models', async () => ({
+    body: { models: await offeredModels(), ...claudeInUse() },
+  })),
+  route('PUT', '/api/claude-code/models', async ({ body }) => {
+    const models = await offeredModels();
+    chooseClaude(body, models);
+    return { body: { models, ...claudeInUse() } };
+  }),
+  route('POST', '/api/claude-code/update', async ({ fromNetwork }) => {
+    localOnly(fromNetwork, 'Updating Claude Code');
+    const path = claudeProgram();
+    try {
+      return { body: { message: await updateClaude(path) } };
+    } catch (error) {
+      throw new ApiError(
+        502,
+        'claude_update_failed',
+        error instanceof Error ? error.message : String(error),
+      );
+    }
   }),
 
   // Browser window
@@ -1033,6 +1247,15 @@ export const routes: Route[] = [
           minScore,
           archived,
           search: (query.get('search') ?? '').slice(0, 200),
+          // "home": only jobs based in the user's country.
+          ...(query.get('place') === 'home'
+            ? {
+                keep: (
+                  (city) => (job: StoredJob) =>
+                    inHomeCountry(job.location ?? '', city)
+                )(getSettings().search.city),
+              }
+            : {}),
           sort: sort as JobSort,
           limit: intParam(query, 'limit', 50, 1, 200),
           offset: intParam(query, 'offset', 0, 0, 1_000_000),

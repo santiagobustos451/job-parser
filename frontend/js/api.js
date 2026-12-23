@@ -24,6 +24,9 @@ const BY_CODE = {
   model_not_found: mark('That model is no longer saved.'),
   interview_not_found: mark('That practice no longer exists.'),
   already_answered: mark('That question was already answered. Reload the page.'),
+  pairing_wrong_code: mark('That code is not right. Look again in Settings on the computer.'),
+  pairing_locked: mark('Too many wrong codes. Wait ten minutes and try again.'),
+  local_only: mark('This can only be changed on the computer the app runs on.'),
 };
 
 export class ApiError extends Error {
@@ -83,6 +86,9 @@ export const api = {
     request('POST', '/api/forms/answers/prefill', { questions, suggest }),
   getSettings: () => request('GET', '/api/settings'),
   putSettings: (settings) => request('PUT', '/api/settings', settings),
+  backupNow: () => request('POST', '/api/backup'),
+  pairDevice: (code) => request('POST', '/api/network/pair', { code }),
+  resetPairing: () => request('POST', '/api/network/reset'),
   findTelegramChat: () => request('POST', '/api/notify/find-chat'),
   testTelegram: () => request('POST', '/api/notify/test'),
   browserScreens: () => request('GET', '/api/browser/screens'),
